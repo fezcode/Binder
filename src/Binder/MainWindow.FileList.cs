@@ -82,22 +82,36 @@ public sealed partial class MainWindow
 
         if (result.Status == ReadStatus.NotFound)
         {
-            NavigateTo(Locations.NearestExisting(folder));
+            string nearest = await Task.Run(() => Locations.NearestExisting(folder));
+            if (loads.IsCurrent(token)) NavigateTo(nearest);
             return;
         }
-        ListMessage.Visibility = result.Status == ReadStatus.AccessDenied ? Visibility.Visible : Visibility.Collapsed;
-        ListMessage.Text = "You don't have permission to see this folder.";
+        ShowFolderMessage(result);
 
+        deepWalk?.Cancel();
         tree.SetRoot(folder, result.Entries);
         SyncRows(forceReset: true);
         if (rows.Count > 0) FileList.ScrollIntoView(rows[0]);
-        freeBytes = FreeSpace(folder);
+        freeBytes = await Task.Run(() => FreeSpace(folder));
+        if (!loads.IsCurrent(token)) return;
         UpdateStatus();
         UpdatePathBar();
         WatchVisibleFolders();
         settings.LastFolder = folder;
         // After layout, so the list's rows exist and focus does not land on the first sidebar button.
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => FileList.Focus(FocusState.Programmatic));
+    }
+
+    /// <summary>Centered message for a folder that could not be listed (denied, or an I/O error with its reason).</summary>
+    private void ShowFolderMessage(ReadResult result)
+    {
+        ListMessage.Text = result.Status switch
+        {
+            ReadStatus.AccessDenied => "You don't have permission to see this folder.",
+            ReadStatus.Error => $"Couldn't read this folder: {result.Message}",
+            _ => "",
+        };
+        ListMessage.Visibility = ListMessage.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static long? FreeSpace(string folder)
@@ -126,14 +140,19 @@ public sealed partial class MainWindow
 
         if (root.Status == ReadStatus.NotFound)
         {
-            NavigateTo(Locations.NearestExisting(folder));
+            string nearest = await Task.Run(() => Locations.NearestExisting(folder));
+            if (string.Equals(tree.Folder, folder, StringComparison.OrdinalIgnoreCase)) NavigateTo(nearest);
             return;
         }
-        tree.SetRoot(folder, root.Entries);
-        foreach (var (p, r) in children)
-            if (tree.IsExpanded(p)) tree.SetChildren(p, r);
+        ShowFolderMessage(root);
+        using (tree.Batch())
+        {
+            tree.SetRoot(folder, root.Entries);
+            foreach (var (p, r) in children)
+                if (tree.IsExpanded(p)) tree.SetChildren(p, r);
+        }
         SyncRows();
-        freeBytes = FreeSpace(folder);
+        freeBytes = await Task.Run(() => FreeSpace(folder));
         UpdateStatus();
         UpdatePathBar();
         WatchVisibleFolders();
@@ -236,31 +255,77 @@ public sealed partial class MainWindow
         e.Handled = true;
         bool deep = (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Menu)
                      & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
-        if (tree.IsExpanded(vm.Entry.Path)) Collapse(vm.Entry.Path);
-        else _ = ExpandAsync(vm.Entry.Path, deep ? 3 : 1);
+        ToggleExpand(vm.Entry.Path, deep ? 3 : 1);
+    }
+
+    // A quick second click on the chevron arrives as DoubleTapped, not Tapped. Treat it as a second toggle and
+    // keep it from bubbling to the list, which would otherwise open (navigate into) the folder.
+    private void ChevronDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (((FrameworkElement)sender).DataContext is RowVm { IsNote: false, Entry.IsFolder: true } vm) ToggleExpand(vm.Entry.Path, 1);
+    }
+
+    private void ToggleExpand(string path, int levels)
+    {
+        if (tree.IsExpanded(path)) Collapse(path);
+        else _ = ExpandAsync(path, levels);
     }
 
     private void Collapse(string path)
     {
+        deepWalk?.Cancel();
         tree.Collapse(path);
         SyncRows();
         WatchVisibleFolders();
     }
 
-    /// <summary>Expands a folder in place; with <paramref name="levels"/> &gt; 1 also its sub-folders (Alt+click).</summary>
+    private CancellationTokenSource? deepWalk;
+    private const int DeepExpandFolderCap = 200;
+
+    /// <summary>
+    /// Expands a folder in place. With <paramref name="levels"/> &gt; 1 (Alt+click) it also expands sub-folders,
+    /// up to <see cref="DeepExpandFolderCap"/> folders, reading everything first and applying it in one batch.
+    /// Navigating away or collapsing cancels the walk.
+    /// </summary>
     private async Task ExpandAsync(string path, int levels)
     {
         string? folder = tree.Folder;
+        deepWalk?.Cancel();
+        var walk = deepWalk = new CancellationTokenSource();
         tree.Expand(path);
         SyncRows();
-        var result = await reader.ReadAsync(path, settings.ShowHidden, default);
-        if (!string.Equals(tree.Folder, folder, StringComparison.OrdinalIgnoreCase) || !tree.IsExpanded(path)) return;
-        tree.SetChildren(path, result);
+
+        var results = new List<(string Path, ReadResult Result)>();
+        var frontier = new List<string> { path };
+        try
+        {
+            for (int level = 0; level < levels && frontier.Count > 0 && results.Count < DeepExpandFolderCap; level++)
+            {
+                var next = new List<string>();
+                foreach (var dir in frontier)
+                {
+                    if (results.Count >= DeepExpandFolderCap) break;
+                    var r = await reader.ReadAsync(dir, settings.ShowHidden, walk.Token);
+                    results.Add((dir, r));
+                    next.AddRange(r.Entries.Where(e => e.IsFolder).Select(e => e.Path));
+                }
+                frontier = next;
+            }
+        }
+        catch (OperationCanceledException) { return; }
+
+        if (walk.IsCancellationRequested || !string.Equals(tree.Folder, folder, StringComparison.OrdinalIgnoreCase) || !tree.IsExpanded(path)) return;
+        using (tree.Batch())
+        {
+            foreach (var (dir, r) in results)
+            {
+                tree.Expand(dir);
+                tree.SetChildren(dir, r);
+            }
+        }
         SyncRows();
         WatchVisibleFolders();
-        if (levels > 1)
-            foreach (var child in result.Entries.Where(e => e.IsFolder).ToList())
-                await ExpandAsync(child.Path, levels - 1);
     }
 
     private void FileListDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)

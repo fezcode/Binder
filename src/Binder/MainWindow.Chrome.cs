@@ -69,7 +69,7 @@ public sealed partial class MainWindow
         Buttons.CloseRequested += (_, _) => Close();
         Buttons.MinimizeRequested += (_, _) => Frame.Minimize();
         Buttons.MaximizeRequested += (_, _) => ToggleMaximized();
-        Buttons.SnapLayoutsRequested += (_, _) => SnapLayouts.Show(WindowNative.GetWindowHandle(this));
+        Buttons.SnapLayoutsRequested += (_, _) => Binder.Core.Shell.SnapLayouts.Show(WindowNative.GetWindowHandle(this));
         Activated += (_, e) => Buttons.IsWindowActive = e.WindowActivationState != WindowActivationState.Deactivated;
 
         Root.SizeChanged += (_, _) => UpdateRegions();
@@ -158,31 +158,5 @@ public sealed partial class MainWindow
         var p = AppWindow.Position;
         var s = AppWindow.Size;
         settings.WindowBounds = [p.X, p.Y, s.Width, s.Height];
-    }
-}
-
-/// <summary>
-/// Opens the Windows 11 snap layouts flyout for a window by sending Win+Z. Only when that window is in the
-/// foreground, so the flyout never targets another app.
-/// </summary>
-internal static class SnapLayouts
-{
-    [StructLayout(LayoutKind.Sequential)]
-    private struct INPUT { public uint type; public KEYBDINPUT ki; private readonly long pad1, pad2; }
-    [StructLayout(LayoutKind.Sequential)]
-    private struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public nint dwExtraInfo; }
-
-    [DllImport("user32.dll")] private static extern uint SendInput(uint count, INPUT[] inputs, int size);
-    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
-
-    private const ushort VK_LWIN = 0x5B, VK_Z = 0x5A;
-    private const uint KEYUP = 0x2;
-
-    public static void Show(nint window)
-    {
-        if (GetForegroundWindow() != window) return;
-        INPUT Key(ushort vk, bool up) => new() { type = 1, ki = new KEYBDINPUT { wVk = vk, dwFlags = up ? KEYUP : 0 } };
-        var inputs = new[] { Key(VK_LWIN, false), Key(VK_Z, false), Key(VK_Z, true), Key(VK_LWIN, true) };
-        SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
     }
 }

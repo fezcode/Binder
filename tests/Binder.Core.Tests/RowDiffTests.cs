@@ -45,10 +45,20 @@ public class RowDiffTests
     }
 
     [Fact]
-    public void Reorder_IsReset()
+    public void SmallReorder_IsInPlaceAndCorrect()
     {
-        var plan = RowDiff.Compute(["a", "b", "c"], ["c", "b", "a"]);
-        Assert.True(plan.Reset);
+        string[] old = ["a", "b", "c"], @new = ["c", "b", "a"];
+        var plan = RowDiff.Compute(old, @new);
+        Assert.False(plan.Reset);
+        Assert.Equal(@new, Apply(old, @new, plan));
+    }
+
+    [Fact]
+    public void FullResort_OfLargeList_IsReset()
+    {
+        var old = Enumerable.Range(0, 3000).Select(i => "k" + i).ToList();
+        var @new = old.AsEnumerable().Reverse().ToList();
+        Assert.True(RowDiff.Compute(old, @new).Reset);
     }
 
     [Fact]

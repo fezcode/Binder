@@ -257,7 +257,8 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="{x:Bind Indent, Mode=OneWay}" Padding="4,0,0,0" Spacing="4">
-                                    <Border Width="20" Height="24" Background="Transparent" Tapped="ChevronTapped" Opacity="{x:Bind ChevronOpacity, Mode=OneWay}">
+                                    <Border Width="20" Height="24" Background="Transparent" Tapped="ChevronTapped" DoubleTapped="ChevronDoubleTapped"
+                                            Opacity="{x:Bind ChevronOpacity, Mode=OneWay}">
                                         <FontIcon Glyph="&#xE76C;" FontSize="10" FontFamily="{StaticResource IconFont}" RenderTransformOrigin="0.5,0.5">
                                             <FontIcon.RenderTransform>
                                                 <RotateTransform Angle="{x:Bind ChevronAngle, Mode=OneWay}" />

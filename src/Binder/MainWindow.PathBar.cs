@@ -21,7 +21,7 @@ public sealed partial class MainWindow
         if (tree.Folder is not { } folder) return;
         string? target = FileList.SelectedItem is RowVm { IsNote: false } vm ? vm.Entry.Path : null;
         string parent = target is null ? folder : Path.GetDirectoryName(target) ?? folder;
-        var crumbs = Breadcrumb.Build(parent, target, SidebarModel.DriveTitle);
+        var crumbs = Breadcrumb.Build(parent, target, DriveTitleFor);
 
         Crumbs.Children.Clear();
         crumbLabels.Clear();

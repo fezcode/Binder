@@ -66,6 +66,7 @@ public sealed partial class RowVm : INotifyPropertyChanged
         RowNote.Loading => "Loading…",
         RowNote.AccessDenied => "You don't have permission to see this folder.",
         RowNote.Empty => "Empty folder",
+        RowNote.Error => "Couldn't read this folder.",
         _ => row.Entry.Name,
     };
 

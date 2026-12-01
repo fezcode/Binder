@@ -1,6 +1,6 @@
 namespace Binder.Core.Model;
 
-public enum RowNote { None, Loading, AccessDenied, Empty }
+public enum RowNote { None, Loading, AccessDenied, Empty, Error }
 
 /// <summary>
 /// One visible row. For a note row (Loading / AccessDenied / Empty) <see cref="Entry"/> is the folder the
@@ -90,8 +90,38 @@ public sealed class ExpandableTree
         }
     }
 
+    private int batchDepth;
+    private bool rebuildPending;
+
+    /// <summary>Groups several changes into one rebuild (and one <see cref="RowsChanged"/>) when disposed.</summary>
+    public IDisposable Batch()
+    {
+        batchDepth++;
+        return new BatchScope(this);
+    }
+
+    private sealed class BatchScope(ExpandableTree tree) : IDisposable
+    {
+        private bool done;
+        public void Dispose()
+        {
+            if (done) return;
+            done = true;
+            if (--tree.batchDepth == 0 && tree.rebuildPending) tree.Rebuild();
+        }
+    }
+
+    /// <summary>The message for an <see cref="RowNote.Error"/> row under <paramref name="folderPath"/>.</summary>
+    public string? ErrorFor(string folderPath) => children.TryGetValue(folderPath, out var r) ? r.Message : null;
+
     private void Rebuild()
     {
+        if (batchDepth > 0)
+        {
+            rebuildPending = true;
+            return;
+        }
+        rebuildPending = false;
         var rows = new List<TreeRow>();
         visibleExpanded.Clear();
         Walk(root, 0, rows);
@@ -111,6 +141,7 @@ public sealed class ExpandableTree
             visibleExpanded.Add(e.Path);
             if (!children.TryGetValue(e.Path, out var r)) rows.Add(new TreeRow(e, depth + 1, false, RowNote.Loading));
             else if (r.Status == ReadStatus.AccessDenied) rows.Add(new TreeRow(e, depth + 1, false, RowNote.AccessDenied));
+            else if (r.Status is ReadStatus.Error or ReadStatus.NotFound) rows.Add(new TreeRow(e, depth + 1, false, RowNote.Error));
             else if (r.Entries.Count == 0) rows.Add(new TreeRow(e, depth + 1, false, RowNote.Empty));
             else Walk(r.Entries, depth + 1, rows);
         }

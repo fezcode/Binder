@@ -15,6 +15,14 @@ Design: `docs/superpowers/specs/2026-12-02-binder-design.md`.
 - `src/Binder` — the WinUI 3 app, a thin view over Core.
 - `tests/Binder.Core.Tests` — xUnit tests (`dotnet test tests/Binder.Core.Tests`).
 
+## Folder watching never holds handles inside watched folders
+
+NTFS refuses to rename or move a folder while any handle is open beneath it, so a
+`FileSystemWatcher` per shown folder would stop other programs renaming its parents.
+`FolderWatcher` uses one recursive watcher per *fixed drive root* (filtered to the
+watched folders) and polls removable/network drives (so USB sticks still eject).
+Keep it that way.
+
 ## Safety rule
 
 Binder must never implement its own copy/move/delete byte-shuffling. File
@@ -47,7 +55,8 @@ Windows swallowed the press, and after the window moved the region stopped recei
 input. A Win32 `WM_NCHITTEST`/`HTTRANSPARENT` subclass of the XAML child windows did not
 receive hit tests either. So: clicking green toggles maximize in XAML, and resting the
 pointer on it for 600 ms sends Win+Z (only when Binder is the foreground window), which
-opens the same Windows 11 snap layouts flyout.
+opens the same Windows 11 snap layouts flyout (`Binder.Core.Shell.SnapLayouts`; its
+`INPUT` struct must stay 40 bytes on x64 or `SendInput` silently fails — there is a test).
 
 ## Self-contained WinUI 3
 

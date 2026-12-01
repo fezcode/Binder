@@ -1,11 +1,24 @@
+using System.Security;
 using Binder.Core.Shell;
 
 namespace Binder.Core.Model;
 
 /// <summary>Reads one folder's direct children on the thread pool.</summary>
-public sealed class FolderReader(IKindProvider kinds)
+public sealed class FolderReader
 {
     private const FileAttributes Protected = FileAttributes.Hidden | FileAttributes.System;
+    private readonly IKindProvider kinds;
+    private readonly Func<string, EnumerationOptions, IEnumerable<FileSystemInfo>> enumerate;
+
+    public FolderReader(IKindProvider kinds)
+        : this(kinds, (folder, options) => new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options)) { }
+
+    /// <param name="enumerate">Lists a folder; replaceable so tests can simulate I/O failures.</param>
+    public FolderReader(IKindProvider kinds, Func<string, EnumerationOptions, IEnumerable<FileSystemInfo>> enumerate)
+    {
+        this.kinds = kinds;
+        this.enumerate = enumerate;
+    }
 
     public Task<ReadResult> ReadAsync(string folder, bool showHidden, CancellationToken ct) =>
         Task.Run(() => Read(folder, showHidden, ct), ct);
@@ -26,7 +39,7 @@ public sealed class FolderReader(IKindProvider kinds)
         try
         {
             int n = 0;
-            foreach (var info in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options))
+            foreach (var info in enumerate(folder, options))
             {
                 if ((++n & 255) == 0) ct.ThrowIfCancellationRequested();
                 var attrs = info.Attributes;
@@ -45,6 +58,8 @@ public sealed class FolderReader(IKindProvider kinds)
         }
         catch (UnauthorizedAccessException) { return ReadResult.Denied; }
         catch (DirectoryNotFoundException) { return ReadResult.Missing; }
+        // Dropped network share, device not ready, cloud provider offline, corrupt folder…
+        catch (Exception e) when (e is IOException or SecurityException) { return ReadResult.Failed(e.Message); }
         ct.ThrowIfCancellationRequested();
         return new ReadResult(list, ReadStatus.Ok);
     }

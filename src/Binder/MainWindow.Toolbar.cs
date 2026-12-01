@@ -33,10 +33,12 @@ public sealed partial class MainWindow
         SyncToolbarMenus();
     }
 
-    /// <summary>Shows <paramref name="folder"/>. A folder that no longer exists falls back to its nearest existing parent.</summary>
+    /// <summary>
+    /// Shows <paramref name="folder"/>. A folder that no longer exists falls back to its nearest existing parent
+    /// once the (off-thread) read reports it missing.
+    /// </summary>
     internal void NavigateTo(string folder, bool addToHistory = true)
     {
-        if (!Directory.Exists(folder)) folder = Locations.NearestExisting(folder);
         if (addToHistory) history.Navigate(folder);
         UpdateChrome(folder);
         OnNavigated(folder);
@@ -47,7 +49,7 @@ public sealed partial class MainWindow
         BackButton.IsEnabled = history.CanGoBack;
         ForwardButton.IsEnabled = history.CanGoForward;
         bool isRoot = Path.GetPathRoot(folder) is { } root && string.Equals(root, folder, StringComparison.OrdinalIgnoreCase);
-        TitleText.Text = isRoot ? SidebarModel.DriveTitle(folder) : Path.GetFileName(folder.TrimEnd('\\'));
+        TitleText.Text = isRoot ? DriveTitleFor(folder) : Path.GetFileName(folder.TrimEnd('\\'));
         Title = TitleText.Text + " — Binder";
         HighlightSidebar();
         TitleIcon.Source = null;

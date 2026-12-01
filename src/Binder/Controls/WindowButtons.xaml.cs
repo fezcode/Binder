@@ -6,8 +6,8 @@ using Microsoft.UI.Xaml.Media;
 namespace Binder.Controls;
 
 /// <summary>
-/// The red/yellow/green window buttons. Close and minimize are handled here; the green circle is a
-/// Windows "maximize" non-client region (set up by the window) so snap layouts appear on hover.
+/// The red/yellow/green window buttons: close, minimize, and maximize/restore. Resting the pointer on the
+/// green circle raises <see cref="SnapLayoutsRequested"/> (the window opens Windows' snap layouts flyout).
 /// </summary>
 public sealed partial class WindowButtons : UserControl
 {

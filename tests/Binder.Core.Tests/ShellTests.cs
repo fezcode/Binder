@@ -47,6 +47,20 @@ public class ShellTests
     }
 
     [Fact]
+    public async Task Icon_ManyParallelFirstRequestsAllVisible()
+    {
+        using var t = new TempTree();
+        var dirs = Enumerable.Range(0, 64).Select(i => t.Dir("p" + i)).ToList();
+        for (int round = 0; round < 6; round++)
+        {
+            var icons = new IconProvider(); // fresh cache each round: the first, racing requests matter
+            var results = await Task.WhenAll(dirs.Select(d => Task.Run(() => icons.Get(d, true, 16)))
+                .Concat(new[] { Task.Run(() => icons.Get(Path.GetPathRoot(Environment.SystemDirectory)!, true, 16)) }));
+            Assert.All(results, r => Assert.True(Enumerable.Range(0, 256).Any(i => r.Bgra[i * 4 + 3] != 0), $"round {round}: transparent icon"));
+        }
+    }
+
+    [Fact]
     public void Icon_DriveRootIsVisible()
     {
         string sys = Path.GetPathRoot(Environment.SystemDirectory)!;

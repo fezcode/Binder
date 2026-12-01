@@ -4,6 +4,39 @@ using static Binder.Core.Shell.NativeMethods;
 
 namespace Binder.Core.Shell;
 
+/// <summary>
+/// One background STA thread for shell icon calls. Shell image APIs expect a single-threaded COM apartment;
+/// called from thread-pool (MTA) threads they intermittently return blank icons inside the app.
+/// </summary>
+internal static class ShellThread
+{
+    private static readonly System.Collections.Concurrent.BlockingCollection<Action> work = [];
+
+    static ShellThread()
+    {
+        var thread = new Thread(() => { foreach (var job in work.GetConsumingEnumerable()) job(); })
+        {
+            IsBackground = true,
+            Name = "Binder shell icons",
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+    }
+
+    public static T Run<T>(Func<T> func)
+    {
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA && Thread.CurrentThread.Name == "Binder shell icons")
+            return func();
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        work.Add(() =>
+        {
+            try { done.SetResult(func()); }
+            catch (Exception e) { done.SetException(e); }
+        });
+        return done.Task.GetAwaiter().GetResult();
+    }
+}
+
 /// <summary>A premultiplied BGRA bitmap, top-down rows.</summary>
 public sealed record IconImage(int Width, int Height, byte[] Bgra);
 
@@ -15,12 +48,23 @@ public sealed class IconProvider
 {
     private static readonly HashSet<string> PerFileExtensions = new(StringComparer.OrdinalIgnoreCase) { ".exe", ".lnk", ".ico", ".url" };
     private static Guid FactoryId = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
-    private readonly ConcurrentDictionary<string, IconImage> cache = new(StringComparer.OrdinalIgnoreCase);
+    // Lazy: concurrent first requests for one icon share a single shell call instead of racing.
+    private readonly ConcurrentDictionary<string, Lazy<IconImage>> cache = new(StringComparer.OrdinalIgnoreCase);
 
     public IconImage Get(string path, bool isFolder, int sizePx)
     {
         string key = CacheKey(path, isFolder) + "|" + sizePx;
-        return cache.GetOrAdd(key, _ => Load(path, isFolder, sizePx));
+        var lazy = cache.GetOrAdd(key, _ => new Lazy<IconImage>(() => ShellThread.Run(() => Load(path, isFolder, sizePx))));
+        var icon = lazy.Value;
+        // Never keep a blank icon: the shell sometimes hands one back transiently. Try again next time.
+        if (IsBlank(icon)) cache.TryRemove(new KeyValuePair<string, Lazy<IconImage>>(key, lazy));
+        return icon;
+    }
+
+    private static bool IsBlank(IconImage icon)
+    {
+        for (int i = 3; i < icon.Bgra.Length; i += 4) if (icon.Bgra[i] != 0) return false;
+        return true;
     }
 
     private static string CacheKey(string path, bool isFolder)
@@ -41,8 +85,10 @@ public sealed class IconProvider
             try
             {
                 factory.GetImage(new SIZE { cx = size, cy = size }, SIIGBF.IconOnly, out nint hbm);
-                try { return FromBitmap(hbm, size); }
+                IconImage image;
+                try { image = FromBitmap(hbm, size); }
                 finally { DeleteObject(hbm); }
+                return IsBlank(image) ? FromTypeIcon(path, isFolder, size) : image;
             }
             finally { Marshal.ReleaseComObject(factory); }
         }

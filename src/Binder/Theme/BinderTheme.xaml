@@ -14,7 +14,7 @@
     <SolidColorBrush x:Key="PillBackground" Color="#2C2C2E" />
     <SolidColorBrush x:Key="PillBorder" Color="#3A3A3D" />
     <SolidColorBrush x:Key="PillHover" Color="#38383B" />
-    <SolidColorBrush x:Key="RowBand" Color="#252527" />
+    <SolidColorBrush x:Key="RowBand" Color="#29292C" />
     <SolidColorBrush x:Key="RowHover" Color="#2E2E31" />
     <SolidColorBrush x:Key="Divider" Color="#333336" />
     <SolidColorBrush x:Key="PrimaryText" Color="#EBEBF0" />

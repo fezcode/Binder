@@ -38,6 +38,46 @@ public class ShellTests
     }
 
     [Fact]
+    public void Icon_PlainFolderIsNotBlank()
+    {
+        using var t = new TempTree();
+        var icon = new IconProvider().Get(t.Dir("plain"), true, 16);
+        Assert.Contains(icon.Bgra, b => b != 0);
+        Assert.True(Enumerable.Range(0, 16 * 16).Any(i => icon.Bgra[i * 4 + 3] != 0), "icon is fully transparent");
+    }
+
+    [Fact]
+    public void Icon_DriveRootIsVisible()
+    {
+        string sys = Path.GetPathRoot(Environment.SystemDirectory)!;
+        var icon = new IconProvider().Get(sys, true, 16);
+        Assert.True(Enumerable.Range(0, 16 * 16).Any(i => icon.Bgra[i * 4 + 3] != 0), "drive icon is fully transparent");
+    }
+
+    [Fact]
+    public void Icon_AlphaIsPremultiplied()
+    {
+        using var t = new TempTree();
+        var icons = new IconProvider();
+        foreach (var icon in new[] { icons.Get(t.Dir("p"), true, 16), icons.Get(t.File("a.txt"), false, 16), icons.Get(t.File("b.md"), false, 32) })
+            for (int i = 0; i < icon.Bgra.Length; i += 4)
+            {
+                byte a = icon.Bgra[i + 3];
+                Assert.True(icon.Bgra[i] <= a && icon.Bgra[i + 1] <= a && icon.Bgra[i + 2] <= a, $"pixel {i / 4} not premultiplied");
+            }
+    }
+
+    [Fact]
+    public async Task Icon_PlainFolderNotBlankUnderConcurrency()
+    {
+        using var t = new TempTree();
+        var icons = new IconProvider();
+        var dirs = Enumerable.Range(0, 8).Select(i => t.Dir("d" + i)).ToList();
+        var results = await Task.WhenAll(dirs.Select(d => Task.Run(() => icons.Get(d, true, 16))));
+        Assert.All(results, r => Assert.Contains(r.Bgra, b => b != 0));
+    }
+
+    [Fact]
     public void Icon_PlainFoldersShareOneEntry()
     {
         using var t = new TempTree();

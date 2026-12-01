@@ -82,8 +82,27 @@ public sealed class IconProvider
         nint dc = CreateCompatibleDC(0);
         try { GetDIBits(dc, hbm, 0, (uint)h, bits, ref header, 0); }
         finally { DeleteDC(dc); }
+        Premultiply(bits);
         var img = new IconImage(w, h, bits);
         return expected > 0 ? Fit(img, expected) : img;
+    }
+
+    /// <summary>
+    /// Shell bitmaps carry straight alpha; XAML wants premultiplied. A bitmap with no alpha at all is opaque.
+    /// </summary>
+    private static void Premultiply(byte[] bgra)
+    {
+        bool hasAlpha = false;
+        for (int i = 3; i < bgra.Length; i += 4) if (bgra[i] != 0) { hasAlpha = true; break; }
+        for (int i = 0; i < bgra.Length; i += 4)
+        {
+            if (!hasAlpha) { bgra[i + 3] = 255; continue; }
+            int a = bgra[i + 3];
+            if (a == 255) continue;
+            bgra[i] = (byte)(bgra[i] * a / 255);
+            bgra[i + 1] = (byte)(bgra[i + 1] * a / 255);
+            bgra[i + 2] = (byte)(bgra[i + 2] * a / 255);
+        }
     }
 
     // Centers (or crops) the bitmap on a size×size canvas so callers always get the size they asked for.

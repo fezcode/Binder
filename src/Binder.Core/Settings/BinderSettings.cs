@@ -23,7 +23,7 @@ public sealed class BinderSettings
     public bool ShowHidden { get; set; }
     public SortSpec Sort { get; set; } = SortSpec.Default;
     /// <summary>Name, Date Modified, Size, Kind — in DIPs.</summary>
-    public double[] ColumnWidths { get; set; } = [480, 340, 180, 220];
+    public double[] ColumnWidths { get; set; } = [330, 190, 100, 160];
     public double SidebarWidth { get; set; } = 220;
     public string? LastFolder { get; set; }
     /// <summary>x, y, width, height in physical pixels.</summary>

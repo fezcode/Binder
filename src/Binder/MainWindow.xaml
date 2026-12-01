@@ -76,7 +76,7 @@
                         </Button.KeyboardAccelerators>
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Image x:Name="TitleIcon" Width="20" Height="20" />
-                            <TextBlock x:Name="TitleText" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"
+                            <TextBlock x:Name="TitleText" FontSize="16" FontFamily="{StaticResource UiFontBold}" VerticalAlignment="Center"
                                        Foreground="{StaticResource PrimaryText}" TextTrimming="CharacterEllipsis" MaxWidth="420" />
                         </StackPanel>
                     </Button>
@@ -187,28 +187,28 @@
                 <Button x:Name="HeaderName" Grid.Column="0" Tag="Name" Click="HeaderClick" Style="{StaticResource GhostButton}"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="4" Padding="50,0,12,0">
                     <Grid>
-                        <TextBlock Text="Name" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource HeaderText}" VerticalAlignment="Center" />
+                        <TextBlock Text="Name" FontFamily="{StaticResource UiFontSemiBold}" FontSize="13" Foreground="{StaticResource HeaderText}" VerticalAlignment="Center" />
                         <FontIcon x:Name="ChevronName" FontSize="10" HorizontalAlignment="Right" Foreground="{StaticResource HeaderText}" FontFamily="{StaticResource IconFont}" />
                     </Grid>
                 </Button>
                 <Button x:Name="HeaderDate" Grid.Column="1" Tag="Modified" Click="HeaderClick" Style="{StaticResource GhostButton}"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="4" Padding="12,0">
                     <Grid>
-                        <TextBlock Text="Date Modified" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource HeaderText}" VerticalAlignment="Center" />
+                        <TextBlock Text="Date Modified" FontFamily="{StaticResource UiFontSemiBold}" FontSize="13" Foreground="{StaticResource HeaderText}" VerticalAlignment="Center" />
                         <FontIcon x:Name="ChevronDate" FontSize="10" HorizontalAlignment="Right" Foreground="{StaticResource HeaderText}" FontFamily="{StaticResource IconFont}" />
                     </Grid>
                 </Button>
                 <Button x:Name="HeaderSize" Grid.Column="2" Tag="Size" Click="HeaderClick" Style="{StaticResource GhostButton}"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="4" Padding="12,0">
                     <Grid>
-                        <TextBlock Text="Size" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource HeaderText}" VerticalAlignment="Center" />
+                        <TextBlock Text="Size" FontFamily="{StaticResource UiFontSemiBold}" FontSize="13" Foreground="{StaticResource HeaderText}" VerticalAlignment="Center" />
                         <FontIcon x:Name="ChevronSize" FontSize="10" HorizontalAlignment="Right" Foreground="{StaticResource HeaderText}" FontFamily="{StaticResource IconFont}" />
                     </Grid>
                 </Button>
                 <Button x:Name="HeaderKind" Grid.Column="3" Tag="Kind" Click="HeaderClick" Style="{StaticResource GhostButton}"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="4" Padding="12,0">
                     <Grid>
-                        <TextBlock Text="Kind" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource HeaderText}" VerticalAlignment="Center" />
+                        <TextBlock Text="Kind" FontFamily="{StaticResource UiFontSemiBold}" FontSize="13" Foreground="{StaticResource HeaderText}" VerticalAlignment="Center" />
                         <FontIcon x:Name="ChevronKind" FontSize="10" HorizontalAlignment="Right" Foreground="{StaticResource HeaderText}" FontFamily="{StaticResource IconFont}" />
                     </Grid>
                 </Button>
@@ -225,16 +225,20 @@
                           ContainerContentChanging="FileListContainerContentChanging" SelectionChanged="FileListSelectionChanged"
                           DoubleTapped="FileListDoubleTapped" PreviewKeyDown="FileListPreviewKeyDown" CharacterReceived="FileListCharacterReceived">
                     <ListView.Resources>
-                        <!-- Replaced from code with the accent in settings. -->
-                        <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#B8327A" />
-                        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#B8327A" />
-                        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#B8327A" />
-                        <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#2E2E31" />
-                        <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="#333336" />
+                        <!-- The row template draws its own rounded pill (RowVm.RowBackground); the item's square
+                             backgrounds stay transparent in every state. -->
+                        <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="Transparent" />
+                        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="Transparent" />
+                        <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
                         <SolidColorBrush x:Key="ListViewItemForeground" Color="#EBEBF0" />
                         <SolidColorBrush x:Key="ListViewItemForegroundSelected" Color="#FFFFFF" />
                         <SolidColorBrush x:Key="ListViewItemForegroundPointerOver" Color="#FFFFFF" />
                         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
+                        <!-- The item template reads its corner radius from this resource, not from CornerRadius:
+                             half the row height gives the screenshot's pill-shaped selection and bands. -->
+                        <CornerRadius x:Key="ListViewItemCornerRadius">12</CornerRadius>
                     </ListView.Resources>
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
@@ -242,14 +246,15 @@
                             <Setter Property="Height" Value="24" />
                             <Setter Property="Padding" Value="0" />
                             <Setter Property="Margin" Value="8,0,20,0" />
-                            <Setter Property="CornerRadius" Value="6" />
+                            <Setter Property="CornerRadius" Value="12" />
                             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                             <Setter Property="FontSize" Value="13" />
                         </Style>
                     </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="local:RowVm">
-                            <Grid Height="24">
+                            <Grid Height="24" CornerRadius="12" Background="{x:Bind RowBackground, Mode=OneWay}"
+                                  PointerEntered="RowPointerEntered" PointerExited="RowPointerExited" PointerCanceled="RowPointerExited">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="{Binding NameWidth, Source={StaticResource Columns}}" />
                                     <ColumnDefinition Width="{Binding DateWidth, Source={StaticResource Columns}}" />
@@ -269,9 +274,9 @@
                                     <TextBlock Text="{x:Bind DisplayName, Mode=OneWay}" FontStyle="{x:Bind NameStyle, Mode=OneWay}"
                                                Opacity="{x:Bind TextOpacity, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="NoWrap" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="1" Text="{x:Bind DateText, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="2" Text="{x:Bind SizeText, Mode=OneWay}" Padding="12,0,16,0" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="3" Text="{x:Bind KindText, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="1" Text="{x:Bind DateText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="2" Text="{x:Bind SizeText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0,16,0" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="3" Text="{x:Bind KindText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>

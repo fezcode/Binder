@@ -85,7 +85,7 @@ public sealed partial class MainWindow
             {
                 Text = section.Title,
                 FontSize = 12,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                FontFamily = (FontFamily)Application.Current.Resources["UiFontSemiBold"],
                 Foreground = (Brush)Application.Current.Resources["SecondaryText"],
                 Margin = new Thickness(10, SidebarPanel.Children.Count == 0 ? 4 : 18, 0, 6),
             });

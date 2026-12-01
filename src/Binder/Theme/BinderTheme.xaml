@@ -15,7 +15,8 @@
     <SolidColorBrush x:Key="PillBorder" Color="#3A3A3D" />
     <SolidColorBrush x:Key="PillHover" Color="#38383B" />
     <SolidColorBrush x:Key="RowBand" Color="#29292C" />
-    <SolidColorBrush x:Key="RowHover" Color="#2E2E31" />
+    <SolidColorBrush x:Key="RowHover" Color="#323236" />
+    <SolidColorBrush x:Key="TransparentBrush" Color="Transparent" />
     <SolidColorBrush x:Key="Divider" Color="#333336" />
     <SolidColorBrush x:Key="PrimaryText" Color="#EBEBF0" />
     <SolidColorBrush x:Key="SecondaryText" Color="#98989F" />
@@ -30,7 +31,18 @@
     <SolidColorBrush x:Key="InactiveButtonFill" Color="#4A4A4D" />
     <SolidColorBrush x:Key="ButtonGlyph" Color="#5A1A12" />
 
-    <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <!-- Inter (bundled, SIL Open Font License: Assets/Fonts/Inter-LICENSE.txt). Medium reads like the
+         reference screenshot's text weight; one file per weight so nothing is synthesized. -->
+    <FontFamily x:Key="UiFont">ms-appx:///Assets/Fonts/Inter-Medium.ttf#Inter</FontFamily>
+    <FontFamily x:Key="UiFontRegular">ms-appx:///Assets/Fonts/Inter-Regular.ttf#Inter</FontFamily>
+    <FontFamily x:Key="UiFontSemiBold">ms-appx:///Assets/Fonts/Inter-SemiBold.ttf#Inter</FontFamily>
+    <FontFamily x:Key="UiFontBold">ms-appx:///Assets/Fonts/Inter-Bold.ttf#Inter</FontFamily>
+    <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/Fonts/Inter-Medium.ttf#Inter</FontFamily>
+    <Style TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+    </Style>
+    <!-- Date, size and kind columns: a grey tone, white on the selected row. -->
+    <SolidColorBrush x:Key="DetailText" Color="#A3A3A8" />
     <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
     <x:Double x:Key="RowHeight">24</x:Double>
     <x:Double x:Key="SidebarRowHeight">32</x:Double>

@@ -6,7 +6,28 @@ public partial class App : Application
 {
     private MainWindow? window;
 
-    public App() => InitializeComponent();
+    /// <summary>Unexpected exceptions are written here so a crash can be diagnosed.</summary>
+    internal static string CrashLog { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Binder", "crash.log");
+
+    public App()
+    {
+        InitializeComponent();
+        UnhandledException += (_, e) => Log("XAML", e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log("AppDomain", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) => { Log("Task", e.Exception); e.SetObserved(); };
+    }
+
+    internal static void Log(string source, Exception? e)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(CrashLog)!);
+            File.AppendAllText(CrashLog, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {source}: {e}{Environment.NewLine}{Environment.NewLine}");
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {

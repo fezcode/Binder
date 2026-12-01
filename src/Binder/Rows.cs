@@ -77,6 +77,34 @@ public sealed partial class RowVm : INotifyPropertyChanged
 
     public ImageSource? Icon { get => icon; set => Set(ref icon, value); }
 
+    private bool isSelected, isHovered, isBand;
+
+    /// <summary>Selected rows show their detail columns in white on the accent pill; others in grey.</summary>
+    public bool IsSelected
+    {
+        get => isSelected;
+        set { if (isSelected != value) { isSelected = value; Raise(nameof(DetailBrush)); Raise(nameof(RowBackground)); } }
+    }
+
+    public bool IsHovered
+    {
+        get => isHovered;
+        set { if (isHovered != value) { isHovered = value; Raise(nameof(RowBackground)); } }
+    }
+
+    /// <summary>Odd rows get the alternating band.</summary>
+    public bool IsBand
+    {
+        get => isBand;
+        set { if (isBand != value) { isBand = value; Raise(nameof(RowBackground)); } }
+    }
+
+    public Brush DetailBrush => (Brush)Application.Current.Resources[isSelected ? "SelectedText" : "DetailText"];
+
+    /// <summary>The row's rounded pill: accent when selected, then hover, then the alternating band.</summary>
+    public Brush RowBackground => (Brush)Application.Current.Resources[
+        isSelected ? "AccentBrush" : isHovered ? "RowHover" : isBand ? "RowBand" : "TransparentBrush"];
+
     /// <summary>Middle-truncates the name to fit <paramref name="width"/> DIPs.</summary>
     public void FitName(double width, Func<string, double> measure)
     {

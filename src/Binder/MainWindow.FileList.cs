@@ -47,9 +47,7 @@ public sealed partial class MainWindow
     {
         if (hex.Length != 7 || hex[0] != '#' || !uint.TryParse(hex[1..], NumberStyles.HexNumber, null, out uint rgb)) return;
         var color = Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
-        foreach (var key in new[] { "ListViewItemBackgroundSelected", "ListViewItemBackgroundSelectedPointerOver", "ListViewItemBackgroundSelectedPressed" })
-            ((SolidColorBrush)FileList.Resources[key]).Color = color;
-        ((SolidColorBrush)Application.Current.Resources["AccentBrush"]).Color = color;
+        ((SolidColorBrush)Application.Current.Resources["AccentBrush"]).Color = color; // the selected row pill
     }
 
     private void HookSplitter(Controls.Splitter splitter, int column)
@@ -199,19 +197,31 @@ public sealed partial class MainWindow
         UpdateStatus();
     }
 
+    /// <summary>Alternating bands follow row position, which shifts when rows are inserted or removed.</summary>
     private void RepaintBands()
     {
-        for (int i = 0; i < rows.Count; i++)
-            if (FileList.ContainerFromIndex(i) is ListViewItem item) PaintBand(item, i);
+        for (int i = 0; i < rows.Count; i++) rows[i].IsBand = i % 2 == 1;
     }
 
-    private static void PaintBand(ListViewItem item, int index) =>
-        item.Background = index % 2 == 1 ? (Brush)Application.Current.Resources["RowBand"] : null;
+    private void RowPointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is RowVm vm) vm.IsHovered = true;
+    }
+
+    private void RowPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is RowVm vm) vm.IsHovered = false;
+    }
 
     private void FileListContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        if (args.InRecycleQueue || args.Item is not RowVm vm) return;
-        PaintBand((ListViewItem)args.ItemContainer, args.ItemIndex);
+        if (args.InRecycleQueue)
+        {
+            if (args.Item is RowVm gone) gone.IsHovered = false;
+            return;
+        }
+        if (args.Item is not RowVm vm) return;
+        vm.IsBand = args.ItemIndex % 2 == 1;
         vm.FitName(NameTextWidth(vm), Measure);
         if (!vm.IconRequested && !vm.IsNote) LoadIcon(vm);
     }
@@ -364,6 +374,8 @@ public sealed partial class MainWindow
 
     private void FileListSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        foreach (var vm in e.RemovedItems.OfType<RowVm>()) vm.IsSelected = false;
+        foreach (var vm in e.AddedItems.OfType<RowVm>()) vm.IsSelected = true;
         UpdateStatus();
         UpdatePathBar();
     }

@@ -65,6 +65,10 @@ public sealed partial class MainWindow
 
         RestoreBounds();
         nonClient = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+        // Layout can still run while the window shuts down; touching the closed non-client source then
+        // throws ObjectDisposedException inside a XAML callback and crashes the app. Stop updating regions first.
+        AppWindow.Closing += (_, _) => nonClient = null;
+        Closed += (_, _) => nonClient = null;
 
         Buttons.CloseRequested += (_, _) => Close();
         Buttons.MinimizeRequested += (_, _) => Frame.Minimize();
@@ -119,11 +123,18 @@ public sealed partial class MainWindow
 
         var caption = new List<RectInt32> { lastToolbarRect };
         if (LeftButtonsSlot.Visibility == Visibility.Visible) caption.Add(ToPixels(LeftButtonsSlot));
-        nonClient.SetRegionRects(NonClientRegionKind.Caption, caption.ToArray());
 
         var through = passthrough.Where(e => e.Visibility == Visibility.Visible && e.ActualWidth > 0).Select(ToPixels).ToList();
         through.Add(lastButtonsRect);
-        nonClient.SetRegionRects(NonClientRegionKind.Passthrough, through.ToArray());
+        try
+        {
+            nonClient.SetRegionRects(NonClientRegionKind.Caption, caption.ToArray());
+            nonClient.SetRegionRects(NonClientRegionKind.Passthrough, through.ToArray());
+        }
+        catch (ObjectDisposedException)
+        {
+            nonClient = null; // the window is closing
+        }
     }
 
     private RectInt32 ToPixels(FrameworkElement e)

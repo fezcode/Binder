@@ -1,0 +1,118 @@
+namespace Binder.Core.Model;
+
+public enum RowNote { None, Loading, AccessDenied, Empty }
+
+/// <summary>
+/// One visible row. For a note row (Loading / AccessDenied / Empty) <see cref="Entry"/> is the folder the
+/// note belongs to and <see cref="Depth"/> is the child depth.
+/// </summary>
+public sealed record TreeRow(FileEntry Entry, int Depth, bool IsExpanded, RowNote Note)
+{
+    /// <summary>Stable identity for list diffing.</summary>
+    public string Key => Note == RowNote.None ? Entry.Path : Entry.Path + "|" + Note;
+}
+
+/// <summary>
+/// The list view's model: a folder's entries with folders expanded in place, flattened into rows.
+/// Collapsing keeps a folder's children and its expanded descendants, so re-expanding restores them.
+/// </summary>
+public sealed class ExpandableTree
+{
+    private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
+    private readonly HashSet<string> expanded = new(Paths);
+    private readonly Dictionary<string, ReadResult> children = new(Paths);
+    private readonly HashSet<string> visibleExpanded = new(Paths);
+    private string? folder;
+    private IReadOnlyList<FileEntry> root = [];
+    private SortSpec sort = SortSpec.Default;
+
+    public IReadOnlyList<TreeRow> Rows { get; private set; } = [];
+    public IReadOnlyCollection<string> ExpandedPaths => visibleExpanded;
+    public string? Folder => folder;
+    public SortSpec CurrentSort => sort;
+    public event Action? RowsChanged;
+
+    public void SetRoot(string folderPath, IReadOnlyList<FileEntry> entries)
+    {
+        if (folder is null || !Paths.Equals(folder, folderPath))
+        {
+            expanded.Clear();
+            children.Clear();
+        }
+        else
+        {
+            Prune(folderPath, entries);
+        }
+        folder = folderPath;
+        root = entries;
+        Rebuild();
+    }
+
+    public bool IsExpanded(string folderPath) => expanded.Contains(folderPath);
+
+    public void Expand(string folderPath)
+    {
+        if (!expanded.Add(folderPath)) return;
+        Rebuild();
+    }
+
+    public void SetChildren(string folderPath, ReadResult result)
+    {
+        if (children.TryGetValue(folderPath, out _)) Prune(folderPath, result.Entries);
+        children[folderPath] = result;
+        Rebuild();
+    }
+
+    public void Collapse(string folderPath)
+    {
+        if (!expanded.Remove(folderPath)) return;
+        Rebuild();
+    }
+
+    public void Sort(SortSpec spec)
+    {
+        sort = spec;
+        Rebuild();
+    }
+
+    // Forget expansion and cached children for sub-folders of parentPath that no longer exist.
+    private void Prune(string parentPath, IReadOnlyList<FileEntry> current)
+    {
+        var alive = new HashSet<string>(current.Where(e => e.IsFolder).Select(e => e.Path), Paths);
+        bool Gone(string p) => Paths.Equals(Path.GetDirectoryName(p), parentPath) && !alive.Contains(p);
+        var dead = expanded.Concat(children.Keys).Where(Gone).Distinct(Paths).ToList();
+        foreach (var d in dead)
+        {
+            string prefix = d.TrimEnd('\\') + "\\";
+            expanded.RemoveWhere(p => Paths.Equals(p, d) || p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+            foreach (var k in children.Keys.Where(k => Paths.Equals(k, d) || k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList())
+                children.Remove(k);
+        }
+    }
+
+    private void Rebuild()
+    {
+        var rows = new List<TreeRow>();
+        visibleExpanded.Clear();
+        Walk(root, 0, rows);
+        Rows = rows;
+        RowsChanged?.Invoke();
+    }
+
+    private void Walk(IReadOnlyList<FileEntry> entries, int depth, List<TreeRow> rows)
+    {
+        var sorted = entries.ToList();
+        sorted.Sort(sort.Compare);
+        foreach (var e in sorted)
+        {
+            bool open = e.IsFolder && expanded.Contains(e.Path);
+            rows.Add(new TreeRow(e, depth, open, RowNote.None));
+            if (!open) continue;
+            visibleExpanded.Add(e.Path);
+            if (!children.TryGetValue(e.Path, out var r)) rows.Add(new TreeRow(e, depth + 1, false, RowNote.Loading));
+            else if (r.Status == ReadStatus.AccessDenied) rows.Add(new TreeRow(e, depth + 1, false, RowNote.AccessDenied));
+            else if (r.Entries.Count == 0) rows.Add(new TreeRow(e, depth + 1, false, RowNote.Empty));
+            else Walk(r.Entries, depth + 1, rows);
+        }
+    }
+}

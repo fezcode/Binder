@@ -1,0 +1,60 @@
+# Binder working and release flows
+
+Binder is a WinUI 3 file manager (C# / .NET 10 / Windows App SDK 1.8) meant to
+replace File Explorer, with a Finder-style look. Windows 11 only. It is published
+unpackaged and self-contained for `win-x64`, and (from phase 5) installed with
+Forge (the sibling `../Forge` project). It is listed in Airlift
+(`properties.piml` holds `(airlift) true`).
+
+Design: `docs/superpowers/specs/2026-12-02-binder-design.md`.
+
+## Layout
+
+- `src/Binder.Core` — model, formatting, folder reading, shell lookups, settings.
+  No WinUI; everything here is unit tested.
+- `src/Binder` — the WinUI 3 app, a thin view over Core.
+- `tests/Binder.Core.Tests` — xUnit tests (`dotnet test tests/Binder.Core.Tests`).
+
+## Safety rule
+
+Binder must never implement its own copy/move/delete byte-shuffling. File
+operations go through the Windows shell (`IFileOperation`, phase 2).
+
+## Commit messages
+
+Use a normal commit title and body. For multiline messages write a temporary
+UTF-8 file and use `git commit -F <file>`; PowerShell 5.1 can split inline quoted
+messages.
+
+## Version source of truth
+
+`src/Binder/Binder.csproj` `<Version>` is the single source of truth.
+`version.ps1` reports, bumps and (from phase 5) keeps `forge.toml` in step:
+
+```powershell
+.\version.ps1                  # report every location + consistency
+.\version.ps1 -RequireBuild    # also check the published dist/win-x64 binary
+.\version.ps1 -Bump patch
+.\version.ps1 -Set 0.2.0
+```
+
+## Self-contained WinUI 3
+
+`WindowsAppSDKSelfContained=true` plus `--self-contained` ship both runtimes in
+the publish folder. `WindowsPackageType=None` keeps it unpackaged. Not a
+single-file build: keep the whole folder (`*.pri`, `*.xbf`, runtime DLLs)
+together. `.\build.ps1` publishes `dist/win-x64` and fails if `Binder.pri`, the
+compiled XAML or `Assets\Binder.ico` is missing.
+
+## RELEASE workflow (phase 5)
+
+Only an explicit request to **RELEASE** triggers this; it mirrors Texticle's
+flow (`../texticle/AGENTS.md`) once `forge.toml` and `installer.ps1` exist.
+Ordinary fixes and builds do not imply a version bump, commit, push, tag, or
+GitHub release.
+
+## Build maintenance
+
+- Never clean all of `dist`; `build.ps1` only replaces `dist/<rid>`.
+- Preferences live in `%LOCALAPPDATA%\Binder`.
+- Keep the Forge ID `com.fezcode.binder` stable.

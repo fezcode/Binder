@@ -13,6 +13,9 @@ public sealed partial class MainWindow : Window
         this.startArgument = startArgument;
         InitializeComponent();
         ConfigureChrome();
+        ConfigureSidebar();
+        ConfigureToolbar();
+        NavigateTo(StartFolder());
         // Window.Close() (our red button) does not raise AppWindow.Closing, so save on both paths.
         AppWindow.Closing += (_, _) => RememberBounds();
         Closed += (_, _) =>
@@ -20,6 +23,19 @@ public sealed partial class MainWindow : Window
             RememberBounds();
             SaveSettings();
         };
+    }
+
+    /// <summary>A path given on the command line, else the last folder, else the user's home folder.</summary>
+    private string StartFolder()
+    {
+        if (startArgument is { } arg)
+        {
+            string trimmed = arg.Trim().Trim('"');
+            if (File.Exists(trimmed)) return Path.GetDirectoryName(Path.GetFullPath(trimmed))!;
+            if (Binder.Core.Model.Locations.TryNormalize(trimmed) is { } dir) return dir;
+        }
+        if (settings.LastFolder is { } last && Directory.Exists(last)) return last;
+        return Binder.Core.Shell.KnownFolders.Home;
     }
 
     private void SaveSettings()

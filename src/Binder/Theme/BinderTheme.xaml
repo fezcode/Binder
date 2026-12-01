@@ -39,6 +39,20 @@
     <CornerRadius x:Key="PillRadius">20</CornerRadius>
     <CornerRadius x:Key="RowRadius">6</CornerRadius>
 
+    <!-- Every Binder button is a quiet ghost button: these override the WinUI defaults app-wide. -->
+    <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
+    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#38383B" />
+    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#303033" />
+    <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+    <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+    <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+    <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+    <SolidColorBrush x:Key="ButtonForeground" Color="#EBEBF0" />
+    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#D0D0D6" />
+    <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#5A5A5F" />
+
     <!-- A borderless toolbar/sidebar button: transparent until hovered. -->
     <Style x:Key="GhostButton" TargetType="Button">
         <Setter Property="Background" Value="Transparent" />

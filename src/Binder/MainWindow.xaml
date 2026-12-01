@@ -29,6 +29,8 @@
             </Grid>
         </Border>
 
+        <controls:Splitter x:Name="SidebarSplitter" Grid.Column="0" HorizontalAlignment="Right" Margin="0,8,-4,8" />
+
         <!-- Main area -->
         <Grid x:Name="MainArea" Grid.Column="1">
             <Grid.RowDefinitions>
@@ -47,6 +49,126 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
+                <!-- Back / forward pill -->
+                <Border x:Name="NavPill" Grid.Column="0" Background="{StaticResource PillBackground}" CornerRadius="{StaticResource PillRadius}"
+                        BorderBrush="{StaticResource PillBorder}" BorderThickness="1" Height="40">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BackButton" Style="{StaticResource GhostButton}" Width="44" Click="BackClick" ToolTipService.ToolTip="Back (Alt+Left)">
+                            <FontIcon Glyph="&#xE76B;" FontSize="15" FontFamily="{StaticResource IconFont}" />
+                        </Button>
+                        <Rectangle Width="1" Height="20" Fill="{StaticResource PillBorder}" VerticalAlignment="Center" />
+                        <Button x:Name="ForwardButton" Style="{StaticResource GhostButton}" Width="44" Click="ForwardClick" ToolTipService.ToolTip="Forward (Alt+Right)">
+                            <FontIcon Glyph="&#xE76C;" FontSize="15" FontFamily="{StaticResource IconFont}" />
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <!-- Folder icon + name; click (or Ctrl+L) to type a path -->
+                <Grid Grid.Column="1" VerticalAlignment="Center">
+                    <Button x:Name="TitleButton" Style="{StaticResource GhostButton}" Height="36" Padding="8,0,10,0" Click="TitleClick" HorizontalAlignment="Left"
+                            ToolTipService.ToolTip="Go to folder (Ctrl+L)">
+                        <Button.KeyboardAccelerators>
+                            <KeyboardAccelerator Key="L" Modifiers="Control" Invoked="GoToAccelerator" />
+                        </Button.KeyboardAccelerators>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Image x:Name="TitleIcon" Width="20" Height="20" />
+                            <TextBlock x:Name="TitleText" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"
+                                       Foreground="{StaticResource PrimaryText}" TextTrimming="CharacterEllipsis" MaxWidth="420" />
+                        </StackPanel>
+                    </Button>
+                    <TextBox x:Name="GoToBox" Visibility="Collapsed" MaxWidth="560" HorizontalAlignment="Stretch" Height="34" VerticalAlignment="Center"
+                             PlaceholderText="Type a folder path, e.g. %USERPROFILE%\Documents" CornerRadius="17" Padding="14,6,14,0"
+                             PreviewKeyDown="GoToKeyDown" LostFocus="GoToLostFocus" TextChanged="GoToTextChanged">
+                        <TextBox.RenderTransform>
+                            <TranslateTransform x:Name="GoToShake" />
+                        </TextBox.RenderTransform>
+                    </TextBox>
+                </Grid>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+                    <!-- Sort / list options -->
+                    <Border x:Name="SortPill" Background="{StaticResource PillBackground}" CornerRadius="{StaticResource PillRadius}"
+                            BorderBrush="{StaticResource PillBorder}" BorderThickness="1" Height="40">
+                        <Button Style="{StaticResource GhostButton}" Padding="14,0" ToolTipService.ToolTip="Sort">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE8FD;" FontSize="16" FontFamily="{StaticResource IconFont}" />
+                                <FontIcon Glyph="&#xE8CB;" FontSize="12" FontFamily="{StaticResource IconFont}" />
+                            </StackPanel>
+                            <Button.Flyout>
+                                <MenuFlyout x:Name="SortMenu" Placement="Bottom">
+                                    <RadioMenuFlyoutItem x:Name="SortName" Text="Name" GroupName="col" Tag="Name" Click="SortColumnClick" />
+                                    <RadioMenuFlyoutItem x:Name="SortModified" Text="Date Modified" GroupName="col" Tag="Modified" Click="SortColumnClick" />
+                                    <RadioMenuFlyoutItem x:Name="SortSize" Text="Size" GroupName="col" Tag="Size" Click="SortColumnClick" />
+                                    <RadioMenuFlyoutItem x:Name="SortKind" Text="Kind" GroupName="col" Tag="Kind" Click="SortColumnClick" />
+                                    <MenuFlyoutSeparator />
+                                    <RadioMenuFlyoutItem x:Name="SortAscending" Text="Ascending" GroupName="dir" Click="SortDirectionClick" />
+                                    <RadioMenuFlyoutItem x:Name="SortDescending" Text="Descending" GroupName="dir" Click="SortDirectionClick" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Border>
+
+                    <!-- View switcher (List only in phase 1) -->
+                    <Border x:Name="ViewPill" Background="{StaticResource PillBackground}" CornerRadius="{StaticResource PillRadius}"
+                            BorderBrush="{StaticResource PillBorder}" BorderThickness="1" Height="40">
+                        <Button Style="{StaticResource GhostButton}" Padding="14,0" ToolTipService.ToolTip="View">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xF0E2;" FontSize="16" FontFamily="{StaticResource IconFont}" />
+                                <FontIcon Glyph="&#xE70D;" FontSize="10" FontFamily="{StaticResource IconFont}" />
+                            </StackPanel>
+                            <Button.Flyout>
+                                <MenuFlyout Placement="Bottom">
+                                    <RadioMenuFlyoutItem Text="as List" IsChecked="True" GroupName="view" />
+                                    <RadioMenuFlyoutItem Text="as Icons (coming later)" GroupName="view" IsEnabled="False" />
+                                    <RadioMenuFlyoutItem Text="as Columns (coming later)" GroupName="view" IsEnabled="False" />
+                                    <RadioMenuFlyoutItem Text="as Gallery (coming later)" GroupName="view" IsEnabled="False" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Border>
+
+                    <!-- Share / tags / more -->
+                    <Border x:Name="ActionPill" Background="{StaticResource PillBackground}" CornerRadius="{StaticResource PillRadius}"
+                            BorderBrush="{StaticResource PillBorder}" BorderThickness="1" Height="40">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource GhostButton}" Width="44" IsEnabled="False" ToolTipService.ToolTip="Share (coming later)">
+                                <FontIcon Glyph="&#xE72D;" FontSize="16" FontFamily="{StaticResource IconFont}" />
+                            </Button>
+                            <Button Style="{StaticResource GhostButton}" Width="44" IsEnabled="False" ToolTipService.ToolTip="Tags (coming later)">
+                                <FontIcon Glyph="&#xE8EC;" FontSize="16" FontFamily="{StaticResource IconFont}" />
+                            </Button>
+                            <Button Style="{StaticResource GhostButton}" Width="44" ToolTipService.ToolTip="More">
+                                <FontIcon Glyph="&#xE712;" FontSize="16" FontFamily="{StaticResource IconFont}" />
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <ToggleMenuFlyoutItem x:Name="ShowHiddenItem" Text="Show Hidden Files" Click="ShowHiddenClick"
+                                                              KeyboardAcceleratorTextOverride="Ctrl+Shift+." />
+                                        <MenuFlyoutSubItem Text="Window Buttons">
+                                            <RadioMenuFlyoutItem x:Name="ButtonsLeftItem" Text="Left" GroupName="wb" Click="WindowButtonsLeftClick" />
+                                            <RadioMenuFlyoutItem x:Name="ButtonsRightItem" Text="Right" GroupName="wb" Click="WindowButtonsRightClick" />
+                                        </MenuFlyoutSubItem>
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem Text="Copy Path" Click="CopyPathClick">
+                                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Text="Open in Terminal" Click="OpenTerminalClick">
+                                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE756;" /></MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Search (phase 3) -->
+                <Border x:Name="SearchPill" Grid.Column="3" Background="{StaticResource PillBackground}" CornerRadius="{StaticResource PillRadius}"
+                        BorderBrush="{StaticResource PillBorder}" BorderThickness="1" Width="40" Height="40">
+                    <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch" Padding="0" IsEnabled="False" ToolTipService.ToolTip="Search (coming later)">
+                        <FontIcon Glyph="&#xE721;" FontSize="16" FontFamily="{StaticResource IconFont}" />
+                    </Button>
+                </Border>
+
                 <Border x:Name="RightButtonsSlot" Grid.Column="4" Padding="6,0,4,0" Visibility="Collapsed" VerticalAlignment="Center" />
             </Grid>
 

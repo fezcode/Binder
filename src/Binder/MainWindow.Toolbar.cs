@@ -1,0 +1,203 @@
+using System.Diagnostics;
+using Binder.Core.Model;
+using Binder.Core.Settings;
+using Binder.Core.Shell;
+using Binder.Core.Sidebar;
+using Binder.Imaging;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.System;
+
+namespace Binder;
+
+public sealed partial class MainWindow
+{
+    private readonly NavigationHistory history = new();
+    private readonly IconProvider icons = new();
+
+    /// <summary>Loads the folder into the list (Task 9 fills this in).</summary>
+    partial void OnNavigated(string folder);
+    partial void OnSortChanged();
+    partial void OnShowHiddenChanged();
+    /// <summary>The selected item's path, if any (Task 9 fills this in).</summary>
+    partial void GetSelectedPath(ref string? path);
+
+    private void ConfigureToolbar()
+    {
+        foreach (var e in new FrameworkElement[] { NavPill, TitleButton, GoToBox, SortPill, ViewPill, ActionPill, SearchPill })
+            AddPassthrough(e);
+        SyncToolbarMenus();
+    }
+
+    /// <summary>Shows <paramref name="folder"/>. A folder that no longer exists falls back to its nearest existing parent.</summary>
+    internal void NavigateTo(string folder, bool addToHistory = true)
+    {
+        if (!Directory.Exists(folder)) folder = Locations.NearestExisting(folder);
+        if (addToHistory) history.Navigate(folder);
+        UpdateChrome(folder);
+        OnNavigated(folder);
+    }
+
+    private void UpdateChrome(string folder)
+    {
+        BackButton.IsEnabled = history.CanGoBack;
+        ForwardButton.IsEnabled = history.CanGoForward;
+        bool isRoot = Path.GetPathRoot(folder) is { } root && string.Equals(root, folder, StringComparison.OrdinalIgnoreCase);
+        TitleText.Text = isRoot ? SidebarModel.DriveTitle(folder) : Path.GetFileName(folder.TrimEnd('\\'));
+        Title = TitleText.Text + " — Binder";
+        HighlightSidebar();
+        TitleIcon.Source = null;
+        Task.Run(() => icons.Get(folder, true, 20)).ContinueWith(t =>
+        {
+            if (t.IsCompletedSuccessfully)
+                DispatcherQueue.TryEnqueue(() => { if (history.Current == folder) TitleIcon.Source = IconImages.ToImageSource(t.Result); });
+        });
+    }
+
+    private void GoBack() { if (history.CanGoBack) NavigateTo(history.GoBack(), addToHistory: false); }
+    private void GoForward() { if (history.CanGoForward) NavigateTo(history.GoForward(), addToHistory: false); }
+    private void BackClick(object sender, RoutedEventArgs e) => GoBack();
+    private void ForwardClick(object sender, RoutedEventArgs e) => GoForward();
+
+    // ---- Go to folder ------------------------------------------------------------------------------
+
+    private void TitleClick(object sender, RoutedEventArgs e) => BeginGoTo();
+
+    private void GoToAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
+    {
+        e.Handled = true;
+        BeginGoTo();
+    }
+
+    private void BeginGoTo()
+    {
+        TitleButton.Visibility = Visibility.Collapsed;
+        GoToBox.Visibility = Visibility.Visible;
+        GoToBox.Text = history.Current ?? "";
+        GoToBox.ClearValue(Control.ForegroundProperty);
+        GoToBox.SelectAll();
+        GoToBox.Focus(FocusState.Keyboard);
+    }
+
+    private void EndGoTo()
+    {
+        GoToBox.Visibility = Visibility.Collapsed;
+        TitleButton.Visibility = Visibility.Visible;
+    }
+
+    private void GoToKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape)
+        {
+            EndGoTo();
+            e.Handled = true;
+        }
+        else if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            if (Locations.TryNormalize(GoToBox.Text) is { } target)
+            {
+                EndGoTo();
+                NavigateTo(target);
+            }
+            else
+            {
+                RejectGoTo();
+            }
+        }
+    }
+
+    private void GoToLostFocus(object sender, RoutedEventArgs e) => EndGoTo();
+
+    private void GoToTextChanged(object sender, TextChangedEventArgs e) => GoToBox.ClearValue(Control.ForegroundProperty);
+
+    /// <summary>Not an existing folder: tint the text red and shake the box.</summary>
+    private void RejectGoTo()
+    {
+        GoToBox.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0x6B, 0x63));
+        var shake = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(320) };
+        double[] xs = [0, -10, 9, -7, 5, -3, 0];
+        for (int i = 0; i < xs.Length; i++)
+            shake.KeyFrames.Add(new LinearDoubleKeyFrame { Value = xs[i], KeyTime = TimeSpan.FromMilliseconds(i * 320.0 / (xs.Length - 1)) });
+        Storyboard.SetTarget(shake, GoToShake);
+        Storyboard.SetTargetProperty(shake, "X");
+        var board = new Storyboard();
+        board.Children.Add(shake);
+        board.Begin();
+    }
+
+    // ---- Menus -------------------------------------------------------------------------------------
+
+    private void SyncToolbarMenus()
+    {
+        var s = settings.Sort;
+        SortName.IsChecked = s.Column == SortColumn.Name;
+        SortModified.IsChecked = s.Column == SortColumn.Modified;
+        SortSize.IsChecked = s.Column == SortColumn.Size;
+        SortKind.IsChecked = s.Column == SortColumn.Kind;
+        SortAscending.IsChecked = s.Ascending;
+        SortDescending.IsChecked = !s.Ascending;
+        ShowHiddenItem.IsChecked = settings.ShowHidden;
+        ButtonsLeftItem.IsChecked = settings.WindowButtons == WindowButtonsPosition.Left;
+        ButtonsRightItem.IsChecked = settings.WindowButtons == WindowButtonsPosition.Right;
+    }
+
+    internal void ApplySort(SortSpec spec)
+    {
+        settings.Sort = spec;
+        SaveSettings();
+        SyncToolbarMenus();
+        OnSortChanged();
+    }
+
+    private void SortColumnClick(object sender, RoutedEventArgs e)
+    {
+        var column = Enum.Parse<SortColumn>((string)((FrameworkElement)sender).Tag);
+        ApplySort(settings.Sort with { Column = column });
+    }
+
+    private void SortDirectionClick(object sender, RoutedEventArgs e) =>
+        ApplySort(settings.Sort with { Ascending = ReferenceEquals(sender, SortAscending) });
+
+    internal void SetShowHidden(bool show)
+    {
+        settings.ShowHidden = show;
+        SaveSettings();
+        SyncToolbarMenus();
+        OnShowHiddenChanged();
+    }
+
+    private void ShowHiddenClick(object sender, RoutedEventArgs e) => SetShowHidden(ShowHiddenItem.IsChecked);
+
+    private void WindowButtonsLeftClick(object sender, RoutedEventArgs e) => ApplyWindowButtonsPosition(WindowButtonsPosition.Left);
+    private void WindowButtonsRightClick(object sender, RoutedEventArgs e) => ApplyWindowButtonsPosition(WindowButtonsPosition.Right);
+
+    private void CopyPathClick(object sender, RoutedEventArgs e)
+    {
+        string? path = null;
+        GetSelectedPath(ref path);
+        path ??= history.Current;
+        if (path is null) return;
+        var data = new DataPackage();
+        data.SetText(path);
+        Clipboard.SetContent(data);
+    }
+
+    private void OpenTerminalClick(object sender, RoutedEventArgs e)
+    {
+        if (history.Current is not { } folder) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo("wt.exe", ["-d", folder]) { UseShellExecute = true })?.Dispose();
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // Windows Terminal not installed: fall back to PowerShell in that folder.
+            Process.Start(new ProcessStartInfo("powershell.exe") { UseShellExecute = true, WorkingDirectory = folder })?.Dispose();
+        }
+    }
+}

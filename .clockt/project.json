@@ -1,0 +1,20 @@
+{
+  "name": "Binder",
+  "tabs": [
+    {
+      "name": "Texticle file explorer with WinUI binder",
+      "layout": {
+        "profile": "powershell",
+        "command": "claude --dangerously-skip-permissions --resume 389ee2a1-7579-4cc8-9a6e-c2996dab3daa"
+      }
+    }
+  ],
+  "monitor": {
+    "strip": true,
+    "column": false,
+    "overview": false,
+    "machine": true
+  },
+  "todos": "todos.md",
+  "instructions": "AGENTS.md"
+}

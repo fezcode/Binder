@@ -1,0 +1,86 @@
+<p align="center"><img src="docs/images/icon.png" width="76" height="76" alt=""></p>
+
+<h1 align="center">Binder</h1>
+
+<p align="center">A native Windows file manager with a calm, Finder-style window.</p>
+
+<p align="center">
+  <a href="#keyboard-shortcuts">Keyboard shortcuts</a>
+  &nbsp; · &nbsp; <a href="#build">Build from source</a>
+  &nbsp; · &nbsp; <a href="#roadmap">Roadmap</a>
+</p>
+
+![Binder showing a Documents folder with two folders expanded in place and a file selected](docs/images/banner.png)
+
+## Browse in place
+
+Folders open in place: click the arrow beside a folder, or select it and press **→**, and its contents
+appear indented underneath. **←** folds it away again. Hold **Alt** while clicking the arrow to open
+three levels at once. Double-click a folder (or press **Enter**) to step into it; double-click a file
+to open it with its usual app.
+
+Sort by clicking a column heading, and click it again to reverse the order. Drag the lines between
+headings to resize the columns. Long names are shortened from the middle, so the end of the name
+and its extension stay visible.
+
+The bar at the bottom shows where you are. Click any part of the path to jump there. Under it,
+Binder tells you how many items are selected and how much space is left on the drive.
+
+## Always up to date
+
+When files change on disk, in Explorer, a download or a build, Binder updates the list within a
+moment and keeps your selection and scroll position. If the folder you are looking at is deleted or
+a USB stick is pulled out, Binder moves to the nearest folder that still exists.
+
+## Get around
+
+The sidebar holds your **Favorites** (Applications, Desktop, Documents, Downloads) and
+**Locations** (OneDrive, your home folder and every drive). Drives appear and disappear as you
+plug them in. Drag the sidebar's edge to make it wider or narrower.
+
+Click the folder name at the top, or press **Ctrl+L**, and type a path. `%USERPROFILE%`-style
+variables work. The **⋯** menu can copy the current path, open a terminal there, show hidden files
+and move the window buttons to the right-hand side.
+
+## Keyboard shortcuts
+
+| Action | Shortcut |
+| --- | --- |
+| Open the selected item | Enter |
+| Expand / collapse a folder | → / ← |
+| Back / forward | Alt+← / Alt+→, Backspace, mouse side buttons |
+| Up to the parent folder | Alt+↑ |
+| Go to a folder by path | Ctrl+L |
+| Refresh | F5 |
+| Show / hide hidden files | Ctrl+Shift+. |
+| Select all | Ctrl+A |
+| Jump to a name | Start typing it |
+
+## Build
+
+Binder uses C#, WinUI 3 and .NET 10 and runs on Windows 11 x64. With the .NET 10 SDK installed,
+run it from the repository root:
+
+```powershell
+dotnet run --project src/Binder              # run
+dotnet run --project src/Binder -- C:\Users  # run, opening a folder
+dotnet test tests/Binder.Core.Tests          # unit tests
+.\build.ps1                                  # self-contained publish into dist\win-x64
+.\version.ps1                                # check the version
+```
+
+## Roadmap
+
+Binder is being built in phases, each tested before the next starts.
+
+1. **Browse** — this release: sidebar, list view, path bar, live updates.
+2. **Operate** — copy, move, rename, delete to the Recycle Bin with undo, drag and drop, the
+   Windows right-click menu.
+3. **Find & places** — search, Recents, network, Recycle Bin, ZIP folders, properties.
+4. **Views & polish** — icon, column and gallery views, quick preview, tags, tabs, settings, and an
+   optional switch to make Binder your default file manager.
+5. **Ship** — installer and releases.
+
+## License
+
+MIT, see [LICENSE.txt](LICENSE.txt).

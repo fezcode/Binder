@@ -38,6 +38,17 @@ messages.
 .\version.ps1 -Set 0.2.0
 ```
 
+## Window buttons and snap layouts
+
+The red/yellow/green circles are plain XAML elements inside a `Passthrough` non-client
+region; the rest of the toolbar strip is the `Caption` (drag) region. WinUI's
+`NonClientRegionKind.Maximize` was tried for native snap layouts but proved unreliable:
+Windows swallowed the press, and after the window moved the region stopped receiving
+input. A Win32 `WM_NCHITTEST`/`HTTRANSPARENT` subclass of the XAML child windows did not
+receive hit tests either. So: clicking green toggles maximize in XAML, and resting the
+pointer on it for 600 ms sends Win+Z (only when Binder is the foreground window), which
+opens the same Windows 11 snap layouts flyout.
+
 ## Self-contained WinUI 3
 
 `WindowsAppSDKSelfContained=true` plus `--self-contained` ship both runtimes in

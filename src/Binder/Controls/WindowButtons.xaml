@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Binder.Controls.WindowButtons"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Height="28">
+    <!-- Close / minimize / maximize as three 12 px circles, 8 px apart. Glyphs show while the group is hovered. -->
+    <StackPanel x:Name="Group" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Padding="2,0"
+                Background="Transparent" PointerEntered="GroupEntered" PointerExited="GroupExited">
+        <Grid x:Name="CloseDot" Width="12" Height="12" Tapped="CloseTapped">
+            <Ellipse x:Name="CloseFill" Fill="{StaticResource CloseButtonFill}" />
+            <TextBlock x:Name="CloseGlyph" Text="&#xE8BB;" FontFamily="{StaticResource IconFont}" FontSize="6"
+                       Foreground="{StaticResource ButtonGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" />
+        </Grid>
+        <Grid x:Name="MinimizeDot" Width="12" Height="12" Tapped="MinimizeTapped">
+            <Ellipse x:Name="MinimizeFill" Fill="{StaticResource MinimizeButtonFill}" />
+            <TextBlock x:Name="MinimizeGlyph" Text="&#xE921;" FontFamily="{StaticResource IconFont}" FontSize="7"
+                       Foreground="{StaticResource ButtonGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" />
+        </Grid>
+        <Grid x:Name="MaximizeDot" Width="12" Height="12" Tapped="MaximizeTapped"
+              PointerEntered="MaximizeEntered" PointerExited="MaximizeExited">
+            <Ellipse x:Name="MaximizeFill" Fill="{StaticResource MaximizeButtonFill}" />
+            <TextBlock x:Name="MaximizeGlyph" Text="&#xE740;" FontFamily="{StaticResource IconFont}" FontSize="6"
+                       Foreground="{StaticResource ButtonGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" />
+        </Grid>
+    </StackPanel>
+</UserControl>

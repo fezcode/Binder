@@ -1,0 +1,40 @@
+using Binder.Core.Model;
+using Binder.Core.Sidebar;
+
+namespace Binder.Core.Places;
+
+/// <summary>Reads any location — real folder, ZIP, or virtual place — into the list's entries.</summary>
+public sealed class LocationReader(FolderReader folders)
+{
+    public Task<ReadResult> ReadAsync(string location, bool showHidden, CancellationToken ct) => Location.KindOf(location) switch
+    {
+        LocationKind.Folder => folders.ReadAsync(location, showHidden, ct),
+        LocationKind.ThisPc => Task.Run(ReadThisPc, ct),
+        _ => Task.FromResult(ReadResult.Failed("This place isn't available yet.")),
+    };
+
+    /// <summary>Every ready drive, as folders named like the sidebar ("Local Disk (C:)").</summary>
+    private static ReadResult ReadThisPc()
+    {
+        var entries = new List<FileEntry>();
+        foreach (var d in DriveInfo.GetDrives())
+        {
+            try
+            {
+                if (!d.IsReady) continue;
+                string kind = d.DriveType switch
+                {
+                    DriveType.Removable => "Removable Disk",
+                    DriveType.Network => "Network Drive",
+                    DriveType.CDRom => "CD Drive",
+                    _ => "Local Disk",
+                };
+                entries.Add(new FileEntry(d.Name, SidebarModel.DriveTitle(d.Name, d.VolumeLabel), true, null,
+                    d.RootDirectory.LastWriteTime, kind, false,
+                    Detail: $"{Formatting.SizeFormatter.FreeSpace(d.AvailableFreeSpace, System.Globalization.CultureInfo.CurrentCulture)} free of {Formatting.SizeFormatter.FreeSpace(d.TotalSize, System.Globalization.CultureInfo.CurrentCulture)}"));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        return new ReadResult(entries, ReadStatus.Ok);
+    }
+}

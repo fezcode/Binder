@@ -1,0 +1,93 @@
+namespace Binder.Core.Places;
+
+public enum LocationKind { Folder, Zip, ThisPc, Recycle, Network, Server, Recents, Shared, Search }
+
+/// <summary>
+/// Where the list is looking. Real folders are plain paths; virtual places use a <c>binder:</c> scheme;
+/// a path that runs through a .zip file is a ZIP location. Kept as strings so history, settings and the
+/// path bar work the same for every kind.
+/// </summary>
+public static class Location
+{
+    public const string ThisPc = "binder:thispc";
+    public const string RecycleBin = "binder:recycle";
+    public const string Network = "binder:network";
+    public const string Recents = "binder:recents";
+    public const string Shared = "binder:shared";
+    private const string SearchPrefix = "binder:search?";
+
+    public static LocationKind KindOf(string location)
+    {
+        switch (location)
+        {
+            case ThisPc: return LocationKind.ThisPc;
+            case RecycleBin: return LocationKind.Recycle;
+            case Network: return LocationKind.Network;
+            case Recents: return LocationKind.Recents;
+            case Shared: return LocationKind.Shared;
+        }
+        if (location.StartsWith(SearchPrefix, StringComparison.Ordinal)) return LocationKind.Search;
+        if (IsServer(location)) return LocationKind.Server;
+        return SplitZip(location) is not null ? LocationKind.Zip : LocationKind.Folder;
+    }
+
+    /// <summary>"\\server" with no share part.</summary>
+    private static bool IsServer(string location) =>
+        location.StartsWith(@"\\", StringComparison.Ordinal) && !location.StartsWith(@"\\?\", StringComparison.Ordinal)
+        && location.TrimEnd('\\').Count(c => c == '\\') == 2;
+
+    public static bool IsVirtual(string location) => KindOf(location) is not (LocationKind.Folder or LocationKind.Zip);
+
+    /// <summary>Only real folders accept pasted, dropped or new items.</summary>
+    public static bool IsWritable(string location) => KindOf(location) == LocationKind.Folder;
+
+    public static string Title(string location) => KindOf(location) switch
+    {
+        LocationKind.ThisPc => "This PC",
+        LocationKind.Recycle => "Recycle Bin",
+        LocationKind.Network => "Network",
+        LocationKind.Recents => "Recents",
+        LocationKind.Shared => "Shared",
+        LocationKind.Search => $"Search “{ParseSearch(location)?.Query}”",
+        LocationKind.Server => location.TrimEnd('\\'),
+        _ => Path.GetFileName(location.TrimEnd('\\')) is { Length: > 0 } name ? name : location,
+    };
+
+    public static string Search(string folder, string query) =>
+        $"{SearchPrefix}in={Uri.EscapeDataString(folder)}&q={Uri.EscapeDataString(query)}";
+
+    public static (string Folder, string Query)? ParseSearch(string location)
+    {
+        if (!location.StartsWith(SearchPrefix, StringComparison.Ordinal)) return null;
+        string? folder = null, query = null;
+        foreach (var part in location[SearchPrefix.Length..].Split('&'))
+        {
+            int eq = part.IndexOf('=');
+            if (eq < 0) continue;
+            string value = Uri.UnescapeDataString(part[(eq + 1)..]);
+            if (part[..eq] == "in") folder = value; else if (part[..eq] == "q") query = value;
+        }
+        return folder is null || query is null ? null : (folder, query);
+    }
+
+    /// <summary>For a path through a .zip file: the archive on disk and the path inside it ("in/x"); otherwise null.</summary>
+    public static (string ZipFile, string Inner)? SplitZip(string location)
+    {
+        if (location.StartsWith("binder:", StringComparison.Ordinal)) return null;
+        string path = location.TrimEnd('\\');
+        // Walk up until an existing item: if it is a .zip file, everything below it lives inside the archive.
+        string? current = path;
+        while (!string.IsNullOrEmpty(current))
+        {
+            if (File.Exists(current))
+            {
+                if (!current.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return null;
+                string inner = path.Length > current.Length ? path[(current.Length + 1)..].Replace('\\', '/') : "";
+                return (current, inner);
+            }
+            if (Directory.Exists(current)) return null;
+            current = Path.GetDirectoryName(current);
+        }
+        return null;
+    }
+}

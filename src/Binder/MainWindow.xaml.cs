@@ -35,10 +35,12 @@ public sealed partial class MainWindow : Window
         if (startArgument is { } arg)
         {
             string trimmed = arg.Trim().Trim('"');
+            if (Binder.Core.Places.Location.IsVirtual(trimmed)) return trimmed; // binder:recycle, \\server …
+            if (trimmed.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && File.Exists(trimmed)) return Path.GetFullPath(trimmed);
             if (File.Exists(trimmed)) return Path.GetDirectoryName(Path.GetFullPath(trimmed))!;
             if (Binder.Core.Model.Locations.TryNormalize(trimmed) is { } dir) return dir;
         }
-        if (settings.LastFolder is { } last && Directory.Exists(last)) return last;
+        if (settings.LastFolder is { } last && (Directory.Exists(last) || Binder.Core.Places.Location.IsVirtual(last))) return last;
         return Binder.Core.Shell.KnownFolders.Home;
     }
 

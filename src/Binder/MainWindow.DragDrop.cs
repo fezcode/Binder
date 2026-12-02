@@ -1,3 +1,4 @@
+using Binder.Core.Places;
 using Binder.Core.Operations;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -48,21 +49,21 @@ public sealed partial class MainWindow
     private void FileListDragOver(object sender, DragEventArgs e)
     {
         var row = (e.OriginalSource as FrameworkElement)?.DataContext as RowVm;
-        var target = row is { IsNote: false, Entry.IsFolder: true } ? row : null;
+        var target = row is { IsNote: false, Entry.IsFolder: true } && Location.IsWritable(row.Entry.Path) ? row : null;
         if (dropRow != target)
         {
             if (dropRow is not null) dropRow.IsDropTarget = false;
             dropRow = target;
             if (target is not null) target.IsDropTarget = true;
         }
-        Accept(e, target?.Entry.Path ?? tree.Folder);
+        Accept(e, target?.Entry.Path ?? TargetFolder(preferSelectedFolder: false));
     }
 
     private void FileListDragLeave(object sender, DragEventArgs e) => ClearDropRow();
 
     private async void FileListDrop(object sender, DragEventArgs e)
     {
-        string? target = dropRow?.Entry.Path ?? tree.Folder;
+        string? target = dropRow?.Entry.Path ?? TargetFolder(preferSelectedFolder: false);
         ClearDropRow();
         await DropAsync(e, target);
     }

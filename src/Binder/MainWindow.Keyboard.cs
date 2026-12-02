@@ -34,6 +34,7 @@ public sealed partial class MainWindow
             case VirtualKey.Up when alt: GoUp(); break;
             case VirtualKey.Back when !TextBoxFocused: GoBack(); break;
             case VirtualKey.F5: _ = RefreshAsync(); break;
+            case VirtualKey.F when ctrl && !shift: OpenSearch(); break;
             case (VirtualKey)190 when ctrl && shift: SetShowHidden(!settings.ShowHidden); break; // Ctrl+Shift+.
             default:
                 if (!TextBoxFocused && FileCommand(e.Key, ctrl, shift)) break;

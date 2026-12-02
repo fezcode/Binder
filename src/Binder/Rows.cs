@@ -73,7 +73,8 @@ public sealed partial class RowVm : INotifyPropertyChanged
     public string DisplayName { get => displayName; private set => Set(ref displayName, value); }
     public string DateText => IsNote ? "" : DateFormatter.Modified(row.Entry.Modified, DateTime.Now, Culture);
     public string SizeText => IsNote ? "" : SizeFormatter.Item(row.Entry.Size, row.Entry.IsFolder, Culture);
-    public string KindText => IsNote ? "" : row.Entry.Kind;
+    /// <summary>The kind, or the entry's context when it has one ("Deleted from …", "In …" for search hits).</summary>
+    public string KindText => IsNote ? "" : row.Entry.Detail ?? row.Entry.Kind;
 
     public ImageSource? Icon { get => icon; set => Set(ref icon, value); }
 

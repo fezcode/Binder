@@ -1,3 +1,4 @@
+using Binder.Core.Places;
 using System.Runtime.InteropServices;
 using Binder.Core.Operations;
 using Microsoft.UI.Xaml;
@@ -37,6 +38,21 @@ public sealed partial class MainWindow
         bool single = selected.Count == 1;
         bool canPaste = FileClipboard.HasFiles();
         var menu = NewMenu();
+        var paths = selected.Select(r => r.Entry.Path).ToList();
+
+        if (CurrentKind == LocationKind.Recycle)
+        {
+            Add(menu, "Put Back", "", () => Fire(() => operations.RestoreRecycledAsync(paths)));
+            Add(menu, "Delete Permanently", "", () => Fire(() => operations.DeleteRecycledAsync(paths)), "Delete");
+            return menu;
+        }
+        if (CurrentKind == LocationKind.Zip)
+        {
+            Add(menu, "Open", "", OpenSelection);
+            if (Location.SplitZip(tree.Folder!) is { } z) Add(menu, "Extract All", "", () => Fire(() => operations.ExtractAllAsync(z.ZipFile)));
+            return menu;
+        }
+
         Add(menu, "Open", "", OpenSelection);
         if (single && !selected[0].Entry.IsFolder)
         {
@@ -54,6 +70,10 @@ public sealed partial class MainWindow
         menu.Items.Add(new MenuFlyoutSeparator());
         Add(menu, "Compress to ZIP", "", () => Fire(() => CompressSelectionAsync()));
         Add(menu, "Copy Path", "", CopySelectedPaths);
+        if (single && selected[0].Entry.IsFolder && Location.IsWritable(selected[0].Entry.Path))
+            Add(menu, "Add to Favorites", "\uE734", () => AddFavorite(selected[0].Entry.Path));
+        if (single && !selected[0].Entry.IsFolder && selected[0].Entry.Path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            Add(menu, "Extract All", "\uE8B7", () => Fire(() => operations.ExtractAllAsync(selected[0].Entry.Path)));
         if (single) Add(menu, "Properties", "", () => ShowProperties(selected[0].Entry.Path));
         menu.Items.Add(new MenuFlyoutSeparator());
         Add(menu, "More options", "", () => ShowNativeMenu(selected.Select(r => r.Entry.Path).ToList()));
@@ -63,6 +83,18 @@ public sealed partial class MainWindow
     private MenuFlyout BackgroundMenu()
     {
         var menu = NewMenu();
+        switch (CurrentKind)
+        {
+            case LocationKind.Recycle:
+                Add(menu, "Empty Recycle Bin", "", () => { RecycleBin.Empty(WindowNative.GetWindowHandle(this)); _ = RefreshAsync(); });
+                return menu;
+            case LocationKind.Zip:
+                if (Location.SplitZip(tree.Folder!) is { } z) Add(menu, "Extract All", "", () => Fire(() => operations.ExtractAllAsync(z.ZipFile)));
+                return menu;
+            case not LocationKind.Folder:
+                Add(menu, "Refresh", "", () => NavigateTo(tree.Folder!, addToHistory: false), "F5");
+                return menu;
+        }
         Add(menu, "New Folder", "", () => Fire(() => NewItemAsync(folderItem: true)), "Ctrl+Shift+N");
         Add(menu, "New Text Document", "", () => Fire(() => NewItemAsync(folderItem: false)));
         if (FileClipboard.HasFiles()) Add(menu, "Paste", "", () => Fire(() => PasteAsync(intoSelectedFolder: false)), "Ctrl+V");

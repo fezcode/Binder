@@ -26,6 +26,8 @@ public sealed class BinderSettings
     public double[] ColumnWidths { get; set; } = [330, 190, 100, 160];
     public double SidebarWidth { get; set; } = 220;
     public string? LastFolder { get; set; }
+    /// <summary>Sidebar favorites in order; null = the defaults (Applications, Desktop, Documents, Downloads).</summary>
+    public List<string>? Favorites { get; set; }
     /// <summary>x, y, width, height in physical pixels.</summary>
     public int[]? WindowBounds { get; set; }
 

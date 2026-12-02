@@ -63,6 +63,21 @@ onto a folder, a sidebar location or a part of the path; drag them out to Explor
 another app. Within one drive a drag moves; across drives it copies; hold **Ctrl** to copy or
 **Shift** to move.
 
+## Places and search
+
+The sidebar opens **Recents** (the files Windows lists as recently used), **Shared** (folders this
+PC shares), **This PC**, **Network** (mapped drives and saved network locations; type `\\server`
+with Ctrl+L to see a server's shares) and the **Recycle Bin**, where you can **Put Back** items,
+delete them for good, or empty the bin. Favorites are yours to edit: right-click a folder and choose
+**Add to Favorites**; right-click a favorite to remove it or move it up or down.
+
+ZIP files open like folders: browse inside, open a file (Binder extracts a temporary copy), or choose
+**Extract All** to unpack the archive into a new folder next to it.
+
+Press **Ctrl+F** (or the magnifying glass) and type to find items whose names contain the text,
+anywhere below the folder on screen. Indexed folders answer from the Windows Search index; others
+are scanned, with results appearing as they're found.
+
 ## Keyboard shortcuts
 
 | Action | Shortcut |
@@ -82,6 +97,7 @@ another app. Within one drive a drag moves; across drives it copies; hold **Ctrl
 | New folder | Ctrl+Shift+N |
 | Move to Recycle Bin / delete permanently | Delete / Shift+Delete |
 | Undo / redo | Ctrl+Z / Ctrl+Y |
+| Search | Ctrl+F |
 
 ## Build
 
@@ -101,9 +117,9 @@ dotnet test tests/Binder.Core.Tests          # unit tests
 Binder is being built in phases, each tested before the next starts.
 
 1. **Browse** — done: sidebar, list view, path bar, live updates.
-2. **Operate** — this release: copy, move, rename, delete to the Recycle Bin with undo, drag and
-   drop, the Windows right-click menu.
-3. **Find & places** — search, Recents, network, Recycle Bin, ZIP folders, properties.
+2. **Operate** — done: copy, move, rename, delete to the Recycle Bin with undo, drag and drop, the
+   Windows right-click menu.
+3. **Find & places** — done: search, Recents, network, Recycle Bin, ZIP folders, favorites.
 4. **Views & polish** — icon, column and gallery views, quick preview, tags, tabs, settings, and an
    optional switch to make Binder your default file manager.
 5. **Ship** — installer and releases.

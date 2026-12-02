@@ -9,35 +9,62 @@ namespace Binder.Core.Tests;
 public class SidebarTests
 {
     [Fact]
-    public void Sidebar_HasFavoritesAndLocations()
+    public void Sidebar_HasTopFavoritesAndLocations()
     {
-        var s = SidebarModel.Build([new DriveSpec(@"C:\", "", true, false), new DriveSpec(@"E:\", "USB STICK", true, true)]);
-        Assert.Equal("Favorites", s[0].Title);
-        Assert.Equal(["Applications", "Desktop", "Documents", "Downloads"], s[0].Items.Select(i => i.Title));
-        Assert.Equal(KnownFolders.Downloads, s[0].Items[3].Path);
-        Assert.Equal("Locations", s[1].Title);
-        Assert.Contains(s[1].Items, i => i.Title == Environment.UserName && i.Icon == SidebarIcon.Home);
-        var c = s[1].Items.Single(i => i.Path == @"C:\");
+        var s = SidebarModel.Build([new DriveSpec(@"C:\", "", true, false), new DriveSpec(@"E:\", "USB STICK", true, true)], favorites: null);
+        Assert.Equal("", s[0].Title); // untitled top section, as in Finder
+        Assert.Equal(["Recents", "Shared"], s[0].Items.Select(i => i.Title));
+        Assert.Equal(Binder.Core.Places.Location.Recents, s[0].Items[0].Path);
+        Assert.Equal("Favorites", s[1].Title);
+        Assert.Equal(["Applications", "Desktop", "Documents", "Downloads"], s[1].Items.Select(i => i.Title));
+        Assert.Equal(KnownFolders.Downloads, s[1].Items[3].Path);
+        Assert.Equal("Locations", s[2].Title);
+        var locations = s[2].Items;
+        Assert.Contains(locations, i => i.Title == Environment.UserName && i.Icon == SidebarIcon.Home);
+        Assert.Contains(locations, i => i.Title == "This PC" && i.Path == Binder.Core.Places.Location.ThisPc);
+        var c = locations.Single(i => i.Path == @"C:\");
         Assert.Equal("Local Disk (C:)", c.Title);
         Assert.Equal(SidebarIcon.Drive, c.Icon);
-        var e = s[1].Items.Single(i => i.Path == @"E:\");
+        var e = locations.Single(i => i.Path == @"E:\");
         Assert.Equal("USB STICK (E:)", e.Title);
         Assert.Equal(SidebarIcon.RemovableDrive, e.Icon);
+        Assert.Equal(["Network", "Recycle Bin"], locations.TakeLast(2).Select(i => i.Title));
     }
+
+    [Fact]
+    public void Sidebar_CustomFavorites_InOrder_SkipsMissing()
+    {
+        using var t = new TempTree();
+        string a = t.Dir("Alpha"), b = t.Dir("Beta");
+        var s = SidebarModel.Build([new DriveSpec(@"C:\", "", true, false)], favorites: [b, Path.Combine(t.Root, "gone"), a]);
+        Assert.Equal(["Beta", "Alpha"], s[1].Items.Select(i => i.Title));
+        Assert.All(s[1].Items, i => Assert.Equal(SidebarIcon.Folder, i.Icon));
+    }
+
+    [Fact]
+    public void Sidebar_KnownFolderFavoritesKeepTheirIcons()
+    {
+        var s = SidebarModel.Build(Array.Empty<DriveSpec>(), favorites: [KnownFolders.Downloads]);
+        Assert.Equal(SidebarIcon.Downloads, Assert.Single(s[1].Items).Icon);
+    }
+
+    [Fact]
+    public void Sidebar_DefaultFavorites_AreTheFourKnownFolders() =>
+        Assert.Equal([KnownFolders.Programs, KnownFolders.Desktop, KnownFolders.Documents, KnownFolders.Downloads], SidebarModel.DefaultFavorites);
 
     [Fact]
     public void Sidebar_SkipsNotReadyDrives()
     {
-        var s = SidebarModel.Build([new DriveSpec(@"C:\", "OS", true, false), new DriveSpec(@"F:\", null, false, true)]);
-        Assert.DoesNotContain(s[1].Items, i => i.Path == @"F:\");
+        var s = SidebarModel.Build([new DriveSpec(@"C:\", "OS", true, false), new DriveSpec(@"F:\", null, false, true)], favorites: null);
+        Assert.DoesNotContain(s[2].Items, i => i.Path == @"F:\");
     }
 
     [Fact]
     public void Sidebar_RealDrivesIncludeSystemDrive()
     {
-        var s = SidebarModel.Build(DriveInfo.GetDrives());
+        var s = SidebarModel.Build(DriveInfo.GetDrives(), favorites: null);
         string sys = Path.GetPathRoot(Environment.SystemDirectory)!;
-        Assert.Contains(s[1].Items, i => string.Equals(i.Path, sys, StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(s[2].Items, i => string.Equals(i.Path, sys, StringComparison.OrdinalIgnoreCase));
     }
 }
 

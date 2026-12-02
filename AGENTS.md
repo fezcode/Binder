@@ -23,6 +23,13 @@ NTFS refuses to rename or move a folder while any handle is open beneath it, so 
 watched folders) and polls removable/network drives (so USB sticks still eject).
 Keep it that way.
 
+## Locations
+
+Locations are strings (`Binder.Core.Places.Location`): real folder paths, paths through a `.zip`
+(read-only ZIP browsing), and virtual places `binder:thispc|recycle|network|recents|shared` and
+`binder:search?in=…&q=…`. `LocationReader` reads any of them into the usual `ReadResult`. Only real
+folders are writable (paste, drop, new item). Recycle Bin rows use the `$R` data path as their path.
+
 ## Safety rules for file operations
 
 - Binder never implements its own copy/move/delete byte-shuffling. Everything goes

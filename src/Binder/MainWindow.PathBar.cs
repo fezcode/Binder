@@ -1,3 +1,4 @@
+using Binder.Core.Places;
 using Binder.Core.Model;
 using Binder.Core.Sidebar;
 using Binder.Imaging;
@@ -20,8 +21,20 @@ public sealed partial class MainWindow
     {
         if (tree.Folder is not { } folder) return;
         string? target = FileList.SelectedItem is RowVm { IsNote: false } vm ? vm.Entry.Path : null;
-        string parent = target is null ? folder : Path.GetDirectoryName(target) ?? folder;
-        var crumbs = Breadcrumb.Build(parent, target, DriveTitleFor);
+        var kind = Location.KindOf(folder);
+        IReadOnlyList<Crumb> crumbs;
+        if (Location.IsVirtual(folder) && (target is null || kind == LocationKind.Recycle))
+        {
+            // A virtual place is one segment; a recycled item's real ($Recycle.Bin) path is never shown.
+            crumbs = [new Crumb(Location.Title(folder), folder, false)];
+            target = null;
+        }
+        else
+        {
+            // Inside search results or Recents, a selected item shows where it really lives.
+            string parent = target is null ? folder : Path.GetDirectoryName(target) ?? folder;
+            crumbs = Breadcrumb.Build(parent, target, DriveTitleFor);
+        }
 
         Crumbs.Children.Clear();
         crumbLabels.Clear();

@@ -1,3 +1,4 @@
+using Binder.Core.Places;
 using System.Runtime.InteropServices;
 using Binder.Core.Operations;
 using Binder.Core.Shell;
@@ -28,10 +29,14 @@ public sealed partial class MainWindow
     /// <summary>A single selected folder (paste/new go into it from its own menu), otherwise the folder on screen.</summary>
     private string? TargetFolder(bool preferSelectedFolder)
     {
-        if (preferSelectedFolder && rows.Where(r => r.IsSelected && !r.IsNote).ToList() is [{ Entry.IsFolder: true } only])
+        if (preferSelectedFolder && rows.Where(r => r.IsSelected && !r.IsNote).ToList() is [{ Entry.IsFolder: true } only]
+            && Location.IsWritable(only.Entry.Path))
             return only.Entry.Path;
-        return tree.Folder;
+        // Virtual places, archives and search results don't take new items.
+        return tree.Folder is { } f && Location.IsWritable(f) ? f : null;
     }
+
+    private LocationKind CurrentKind => tree.Folder is { } f ? Location.KindOf(f) : LocationKind.Folder;
 
     private void CopySelection(bool cut)
     {
@@ -61,12 +66,21 @@ public sealed partial class MainWindow
 
     private Task DuplicateAsync() => SelectedPaths() is { Count: > 0 } p ? operations.DuplicateAsync(p) : Task.CompletedTask;
 
-    private Task DeleteSelectionAsync(bool permanent) =>
-        SelectedPaths() is { Count: > 0 } p ? operations.DeleteAsync(p, permanent) : Task.CompletedTask;
+    private Task DeleteSelectionAsync(bool permanent)
+    {
+        var paths = SelectedPaths();
+        if (paths.Count == 0) return Task.CompletedTask;
+        switch (CurrentKind)
+        {
+            case LocationKind.Recycle: return operations.DeleteRecycledAsync(paths); // already in the bin: delete permanently
+            case LocationKind.Zip: ShowBanner("Items inside an archive can't be deleted here."); return Task.CompletedTask;
+            default: return operations.DeleteAsync(paths, permanent);
+        }
+    }
 
     private async Task NewItemAsync(bool folderItem)
     {
-        if (tree.Folder is not { } folder) return;
+        if (TargetFolder(preferSelectedFolder: false) is not { } folder) return;
         if (await operations.NewItemAsync(folder, folderItem) is { } created && rows.FirstOrDefault(r => !r.IsNote && string.Equals(r.Entry.Path, created, StringComparison.OrdinalIgnoreCase)) is { } vm)
             BeginRename(vm);
     }

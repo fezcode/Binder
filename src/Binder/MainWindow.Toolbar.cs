@@ -1,3 +1,4 @@
+using Binder.Core.Places;
 using System.Diagnostics;
 using Binder.Core.Model;
 using Binder.Core.Settings;
@@ -48,19 +49,21 @@ public sealed partial class MainWindow
     {
         BackButton.IsEnabled = history.CanGoBack;
         ForwardButton.IsEnabled = history.CanGoForward;
-        bool isRoot = Path.GetPathRoot(folder) is { } root && string.Equals(root, folder, StringComparison.OrdinalIgnoreCase);
-        TitleText.Text = isRoot ? DriveTitleFor(folder) : Path.GetFileName(folder.TrimEnd('\\'));
+        bool isRoot = !Location.IsVirtual(folder) && Path.GetPathRoot(folder) is { } root && string.Equals(root, folder, StringComparison.OrdinalIgnoreCase);
+        TitleText.Text = isRoot ? DriveTitleFor(folder) : Location.Title(folder);
         Title = TitleText.Text + " — Binder";
         HighlightSidebar();
         TitleIcon.Source = null;
-        _ = SetTitleIcon(folder);
+        if (!Location.IsVirtual(folder)) _ = SetTitleIcon(folder);
     }
 
     private async Task SetTitleIcon(string folder)
     {
         try
         {
-            var icon = await icons.GetAsync(folder, true, 20); // resumes on the UI thread
+            // Inside an archive the folder doesn't exist on disk: show the archive's own icon.
+            var zip = Location.SplitZip(folder);
+            var icon = zip is { } z ? await icons.GetAsync(z.ZipFile, false, 20) : await icons.GetAsync(folder, true, 20); // resumes on the UI thread
             if (history.Current == folder) TitleIcon.Source = IconImages.ToImageSource(icon);
         }
         catch (Exception e) when (e is System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException or ArgumentException) { }

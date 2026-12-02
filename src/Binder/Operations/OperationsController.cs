@@ -86,6 +86,52 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         });
     }
 
+    /// <summary>Puts recycled items back where they came from (never over something now in their place).</summary>
+    public Task RestoreRecycledAsync(IReadOnlyList<string> dataPaths) =>
+        RunAsync("Restoring", async (_, _) =>
+        {
+            var restored = new List<string>();
+            var blocked = new List<string>();
+            foreach (var data in dataPaths)
+            {
+                if (RecycleBin.FindByData(data) is not { } item) continue;
+                if (await RecycleBin.RestoreItemAsync(item) is { } back) restored.Add(back);
+                else blocked.Add(Path.GetFileName(item.OriginalPath));
+            }
+            if (blocked.Count > 0)
+                host.ShowBanner($"Couldn't restore {string.Join(", ", blocked.Take(3).Select(n => $"“{n}”"))}{(blocked.Count > 3 ? "…" : "")}: something with that name is in its original place.");
+            return [];
+        });
+
+    /// <summary>Permanently deletes recycled items (their content and their bin record), after confirmation.</summary>
+    public async Task DeleteRecycledAsync(IReadOnlyList<string> dataPaths)
+    {
+        var items = dataPaths.Select(RecycleBin.FindByData).OfType<RecycledItem>().ToList();
+        if (items.Count == 0) return;
+        if (!await Dialogs.ConfirmPermanentDeleteAsync(host.XamlRoot, items.Count, Path.GetFileName(items[0].OriginalPath))) return;
+        await RunAsync("Deleting", async (progress, ct) =>
+        {
+            Report(await ShellFileOperation.DeleteAsync(items.SelectMany(i => new[] { i.DataPath, i.InfoFile }).ToList(), permanent: true, progress, ct), "deleted");
+            return [];
+        });
+    }
+
+    public Task ExtractAllAsync(string zipFile) =>
+        RunAsync("Extracting", async (_, ct) =>
+        {
+            try
+            {
+                string folder = await Binder.Core.Places.ZipReader.ExtractAllAsync(zipFile, ct);
+                history.Record(new UndoEntry.Created(folder, Folder: true));
+                return [folder];
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                host.ShowBanner($"Couldn't extract: {e.Message}");
+                return [];
+            }
+        });
+
     /// <returns>The new path, or null if the name was rejected or the rename failed.</returns>
     public async Task<string?> RenameAsync(string path, string newName)
     {

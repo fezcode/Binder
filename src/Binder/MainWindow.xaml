@@ -167,10 +167,23 @@
 
                 <!-- Search (phase 3) -->
                 <Border x:Name="SearchPill" Grid.Column="3" Background="{StaticResource PillBackground}" CornerRadius="{StaticResource PillRadius}"
-                        BorderBrush="{StaticResource PillBorder}" BorderThickness="1" Width="40" Height="40">
-                    <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch" Padding="0" IsEnabled="False" ToolTipService.ToolTip="Search (coming later)">
-                        <FontIcon Glyph="&#xE721;" FontSize="16" FontFamily="{StaticResource IconFont}" />
-                    </Button>
+                        BorderBrush="{StaticResource PillBorder}" BorderThickness="1" MinWidth="40" Height="40">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="SearchButton" Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch" Padding="0" Click="SearchButtonClick"
+                                ToolTipService.ToolTip="Search (Ctrl+F)">
+                            <Button.KeyboardAccelerators>
+                                <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SearchAccelerator" />
+                            </Button.KeyboardAccelerators>
+                            <FontIcon Glyph="&#xE721;" FontSize="16" FontFamily="{StaticResource IconFont}" />
+                        </Button>
+                        <TextBox x:Name="SearchBox" Grid.Column="1" Visibility="Collapsed" Width="180" Height="30" Margin="0,0,8,0" VerticalAlignment="Center"
+                                 PlaceholderText="Search" CornerRadius="15" Padding="10,4,10,0" BorderThickness="0"
+                                 PreviewKeyDown="SearchKeyDown" />
+                    </Grid>
                 </Border>
 
                 <Border x:Name="RightButtonsSlot" Grid.Column="4" Padding="6,0,4,0" Visibility="Collapsed" VerticalAlignment="Center" />
@@ -221,7 +234,7 @@
             </Grid>
 
             <Grid x:Name="ListHost" Grid.Row="2">
-                <ListView x:Name="FileList" SelectionMode="Extended" Padding="0,4,0,8"
+                <ListView x:Name="FileList" SelectionMode="Extended" Padding="0,4,0,8" ShowsScrollingPlaceholders="False"
                           ContainerContentChanging="FileListContainerContentChanging" SelectionChanged="FileListSelectionChanged"
                           DoubleTapped="FileListDoubleTapped" PreviewKeyDown="FileListPreviewKeyDown" CharacterReceived="FileListCharacterReceived"
                           RightTapped="FileListRightTapped" Background="Transparent"

@@ -1,7 +1,9 @@
+using Binder.Core.Places;
 using Binder.Core.Sidebar;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace Binder;
@@ -22,8 +24,45 @@ public sealed partial class MainWindow
         SidebarIcon.Home => "",
         SidebarIcon.Drive => "",
         SidebarIcon.RemovableDrive => "",
-        _ => "",
+        SidebarIcon.Recents => "\uE81C",
+        SidebarIcon.Shared => "\uE716",
+        SidebarIcon.ThisPc => "\uE7F8",
+        SidebarIcon.Network => "\uE968",
+        SidebarIcon.RecycleBin => "\uE74D",
+        _ => "\uE8B7", // folder
     };
+
+    /// <summary>The favorites as stored (defaults until the user changes them).</summary>
+    private List<string> CurrentFavorites() => settings.Favorites ?? [.. SidebarModel.DefaultFavorites];
+
+    private void SetFavorites(List<string> favorites)
+    {
+        settings.Favorites = favorites;
+        SaveSettings();
+        drivesSignature = ""; // force the sidebar to rebuild
+        _ = RefreshSidebarAsync();
+    }
+
+    private void AddFavorite(string folder)
+    {
+        var favs = CurrentFavorites();
+        if (favs.Any(f => string.Equals(f.TrimEnd('\\'), folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))) return;
+        favs.Add(folder);
+        SetFavorites(favs);
+    }
+
+    private void FavoriteMenu(Button button, SidebarItem item, RightTappedRoutedEventArgs e)
+    {
+        var favs = CurrentFavorites();
+        int index = favs.FindIndex(f => string.Equals(f.TrimEnd('\\'), item.Path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+        if (index < 0) return;
+        e.Handled = true;
+        var menu = NewMenu();
+        Add(menu, "Remove from Favorites", "", () => { favs.RemoveAt(index); SetFavorites(favs); });
+        if (index > 0) Add(menu, "Move Up", "", () => { (favs[index - 1], favs[index]) = (favs[index], favs[index - 1]); SetFavorites(favs); });
+        if (index < favs.Count - 1) Add(menu, "Move Down", "", () => { (favs[index + 1], favs[index]) = (favs[index], favs[index + 1]); SetFavorites(favs); });
+        menu.ShowAt(button, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = e.GetPosition(button) });
+    }
 
     private void ConfigureSidebar()
     {
@@ -57,13 +96,14 @@ public sealed partial class MainWindow
     {
         if (sidebarRefreshing) return;
         sidebarRefreshing = true;
+        var favorites = settings.Favorites?.ToList();
         try
         {
             var (signature, sections) = await Task.Run(() =>
             {
                 var drives = DriveInfo.GetDrives();
                 string sig = string.Join("|", drives.Select(d => d.Name + (d.IsReady ? "+" : "-")));
-                return (sig, SidebarModel.Build(drives));
+                return (sig, SidebarModel.Build(drives, favorites));
             });
             if (signature == drivesSignature) return;
             drivesSignature = signature;
@@ -81,14 +121,15 @@ public sealed partial class MainWindow
         if (history.Current is { } current) UpdateChrome(current);
         foreach (var section in sections)
         {
-            SidebarPanel.Children.Add(new TextBlock
-            {
-                Text = section.Title,
-                FontSize = 12,
-                FontFamily = (FontFamily)Application.Current.Resources["UiFontSemiBold"],
-                Foreground = (Brush)Application.Current.Resources["SecondaryText"],
-                Margin = new Thickness(10, SidebarPanel.Children.Count == 0 ? 4 : 18, 0, 6),
-            });
+            if (section.Title.Length > 0)
+                SidebarPanel.Children.Add(new TextBlock
+                {
+                    Text = section.Title,
+                    FontSize = 12,
+                    FontFamily = (FontFamily)Application.Current.Resources["UiFontSemiBold"],
+                    Foreground = (Brush)Application.Current.Resources["SecondaryText"],
+                    Margin = new Thickness(10, SidebarPanel.Children.Count == 0 ? 4 : 18, 0, 6),
+                });
             foreach (var item in section.Items)
             {
                 var button = new Button
@@ -112,7 +153,8 @@ public sealed partial class MainWindow
                 };
                 ToolTipService.SetToolTip(button, item.Path);
                 button.Click += (_, _) => NavigateTo(item.Path);
-                AttachDropTarget(button, () => item.Path);
+                if (Location.IsWritable(item.Path)) AttachDropTarget(button, () => item.Path);
+                if (section.Title == "Favorites") button.RightTapped += (_, e) => FavoriteMenu(button, item, e);
                 sidebarButtons.Add((item, button));
                 SidebarPanel.Children.Add(button);
             }

@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Binder.Core.Formatting;
 using Binder.Core.Model;
+using Binder.Core.Places;
 using Binder.Core.Shell;
 using Binder.Core.Watching;
 using Binder.Imaging;
@@ -16,6 +17,10 @@ namespace Binder;
 public sealed partial class MainWindow
 {
     private readonly FolderReader reader = new(new KindProvider());
+    private LocationReader? places;
+    /// <summary>Reads any location: real folders, ZIP archives, and the virtual places.</summary>
+    private LocationReader Places => places ??= new LocationReader(reader);
+    private bool searching;
     private readonly ExpandableTree tree = new();
     private readonly LatestOnly loads = new();
     private readonly FolderWatcher watcher = new(TimeSpan.FromMilliseconds(150));
@@ -75,29 +80,36 @@ public sealed partial class MainWindow
     private async Task LoadFolderAsync(string folder)
     {
         var token = loads.Begin();
+        var kind = Location.KindOf(folder);
         ReadResult result;
-        try { result = await reader.ReadAsync(folder, settings.ShowHidden, token); }
+        try { result = await Places.ReadAsync(folder, settings.ShowHidden, token); }
         catch (OperationCanceledException) { return; }
         if (!loads.IsCurrent(token)) return;
 
-        if (result.Status == ReadStatus.NotFound)
+        if (result.Status == ReadStatus.NotFound && kind is LocationKind.Folder or LocationKind.Zip)
         {
             string nearest = await Task.Run(() => Locations.NearestExisting(folder));
             if (loads.IsCurrent(token)) NavigateTo(nearest);
             return;
         }
         ShowFolderMessage(result);
+        if (kind == LocationKind.Recents && result.Entries.Count == 0)
+        {
+            ListMessage.Text = "No recent files. Windows may have recent items turned off (Settings › Personalization › Start).";
+            ListMessage.Visibility = Visibility.Visible;
+        }
 
         deepWalk?.Cancel();
         tree.SetRoot(folder, result.Entries);
         SyncRows(forceReset: true);
         if (rows.Count > 0) FileList.ScrollIntoView(rows[0]);
-        freeBytes = await Task.Run(() => FreeSpace(folder));
+        freeBytes = kind is LocationKind.Folder or LocationKind.Zip ? await Task.Run(() => FreeSpace(folder)) : null;
         if (!loads.IsCurrent(token)) return;
         UpdateStatus();
         UpdatePathBar();
         WatchVisibleFolders();
-        settings.LastFolder = folder;
+        if (kind != LocationKind.Search) settings.LastFolder = folder;
+        if (kind == LocationKind.Search) _ = RunSearchAsync(folder, token);
         // After layout, so the list's rows exist and focus does not land on the first sidebar button.
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => FileList.Focus(FocusState.Programmatic));
     }
@@ -120,25 +132,71 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
+    /// <summary>Streams search hits into the list as they arrive; stops when the user navigates away.</summary>
+    private async Task RunSearchAsync(string location, CancellationToken token)
+    {
+        if (Location.ParseSearch(location) is not { } search) return;
+        var hits = new List<FileEntry>();
+        searching = true;
+        UpdateStatus();
+        try
+        {
+            await foreach (var batch in FileSearch.RunAsync(search.Folder, search.Query, settings.ShowHidden, token))
+            {
+                if (!loads.IsCurrent(token)) return;
+                hits.AddRange(batch.Hits);
+                tree.SetRoot(location, hits.ToList());
+                SyncRows();
+            }
+        }
+        catch (OperationCanceledException) { return; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ShowBanner($"Search stopped: {e.Message}"); }
+        finally
+        {
+            if (loads.IsCurrent(token))
+            {
+                searching = false;
+                ListMessage.Text = hits.Count == 0 ? $"No items named like “{search.Query}”." : "";
+                ListMessage.Visibility = hits.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                UpdateStatus();
+            }
+        }
+    }
+
     private void WatchVisibleFolders()
     {
-        if (tree.Folder is { } folder) watcher.Watch(tree.ExpandedPaths.Prepend(folder).ToList());
+        if (tree.Folder is not { } folder) return;
+        switch (Location.KindOf(folder))
+        {
+            case LocationKind.Folder:
+                watcher.Watch(tree.ExpandedPaths.Prepend(folder).ToList());
+                break;
+            case LocationKind.Recycle:
+                // The bin's record folders change whenever anything is recycled, restored or emptied.
+                string sid = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
+                watcher.Watch(DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady)
+                    .Select(d => Path.Combine(d.Name, "$Recycle.Bin", sid)).Where(Directory.Exists).ToList());
+                break;
+            default:
+                watcher.Watch([]);
+                break;
+        }
     }
 
     /// <summary>Re-reads the folder and every expanded sub-folder after a change on disk (or F5).</summary>
     private async Task RefreshAsync()
     {
-        if (tree.Folder is not { } folder) return;
+        if (tree.Folder is not { } folder || Location.KindOf(folder) == LocationKind.Search) return;
         var expanded = tree.ExpandedPaths.ToList();
         bool hidden = settings.ShowHidden;
-        var rootTask = reader.ReadAsync(folder, hidden, default);
-        var childTasks = expanded.Select(p => (p, reader.ReadAsync(p, hidden, default))).ToList();
+        var rootTask = Places.ReadAsync(folder, hidden, default);
+        var childTasks = expanded.Select(p => (p, Places.ReadAsync(p, hidden, default))).ToList();
         var root = await rootTask;
         var children = new List<(string Path, ReadResult Result)>();
         foreach (var (p, t) in childTasks) children.Add((p, await t));
         if (!string.Equals(tree.Folder, folder, StringComparison.OrdinalIgnoreCase)) return; // navigated meanwhile
 
-        if (root.Status == ReadStatus.NotFound)
+        if (root.Status == ReadStatus.NotFound && Location.KindOf(folder) is LocationKind.Folder or LocationKind.Zip)
         {
             string nearest = await Task.Run(() => Locations.NearestExisting(folder));
             if (string.Equals(tree.Folder, folder, StringComparison.OrdinalIgnoreCase)) NavigateTo(nearest);
@@ -152,7 +210,7 @@ public sealed partial class MainWindow
                 if (tree.IsExpanded(p)) tree.SetChildren(p, r);
         }
         SyncRows();
-        freeBytes = await Task.Run(() => FreeSpace(folder));
+        if (Location.KindOf(folder) is LocationKind.Folder or LocationKind.Zip) freeBytes = await Task.Run(() => FreeSpace(folder));
         UpdateStatus();
         UpdatePathBar();
         WatchVisibleFolders();
@@ -327,7 +385,7 @@ public sealed partial class MainWindow
                 foreach (var dir in frontier)
                 {
                     if (results.Count >= DeepExpandFolderCap) break;
-                    var r = await reader.ReadAsync(dir, settings.ShowHidden, walk.Token);
+                    var r = await Places.ReadAsync(dir, settings.ShowHidden, walk.Token);
                     results.Add((dir, r));
                     next.AddRange(r.Entries.Where(e => e.IsFolder).Select(e => e.Path));
                 }
@@ -358,12 +416,23 @@ public sealed partial class MainWindow
     private void Open(RowVm vm)
     {
         if (vm.IsNote) return;
-        if (vm.Entry.IsFolder)
+        string path = vm.Entry.Path;
+        bool insideZip = Location.KindOf(path) == LocationKind.Zip && !path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+        if (vm.Entry.IsFolder || (!insideZip && path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && File.Exists(path)))
         {
-            NavigateTo(vm.Entry.Path);
+            NavigateTo(path); // folders, and ZIP archives browsed like folders
             return;
         }
-        if (Launcher.Open(vm.Entry.Path) is { } error) ShowBanner(error);
+        if (insideZip)
+        {
+            Fire(async () =>
+            {
+                string extracted = await ZipReader.ExtractForOpenAsync(path, default);
+                if (Launcher.Open(extracted) is { } zipError) ShowBanner(zipError);
+            });
+            return;
+        }
+        if (Launcher.Open(path) is { } error) ShowBanner(error);
     }
 
     private void ShowBanner(string text)
@@ -396,7 +465,7 @@ public sealed partial class MainWindow
     {
         int total = rows.Count(r => !r.IsNote);
         int selected = FileList.SelectedItems.OfType<RowVm>().Count(r => !r.IsNote);
-        StatusLine.Text = StatusText.Build(selected, total, freeBytes, CultureInfo.CurrentCulture);
+        StatusLine.Text = StatusText.Build(selected, total, freeBytes, CultureInfo.CurrentCulture) + (searching ? " — searching…" : "");
     }
 
     private void HeaderClick(object sender, RoutedEventArgs e)

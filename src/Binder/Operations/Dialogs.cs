@@ -41,15 +41,17 @@ internal static class Dialogs
         var applyAll = new CheckBox { Content = "Apply to all", Foreground = Res("SecondaryText") };
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        void Add(string text, Resolution r, bool primary)
+        Button Add(string text, Resolution r, bool primary)
         {
             var b = ActionButton(text, primary);
             b.Click += (_, _) => { answer = (r, applyAll.IsChecked == true); dialog.Hide(); };
             buttons.Children.Add(b);
+            return b;
         }
         Add("Skip", Resolution.Skip, false);
         Add("Keep Both", Resolution.KeepBoth, false);
-        Add(clash.BothFolders ? "Merge" : "Replace", clash.BothFolders ? Resolution.Merge : Resolution.Replace, true);
+        var main = Add(clash.BothFolders ? "Merge" : "Replace", clash.BothFolders ? Resolution.Merge : Resolution.Replace, true);
+        dialog.Opened += (_, _) => main.Focus(FocusState.Programmatic);
 
         dialog.Content = new StackPanel
         {
@@ -63,7 +65,8 @@ internal static class Dialogs
                                     ? "Merge combines both folders; you'll be asked about any files with the same name."
                                     : "Replace it with the one you're moving, keep both, or skip this item.",
                                 TextWrapping = TextWrapping.Wrap, Foreground = Res("SecondaryText"), FontSize = 13 },
-                new Grid { Children = { applyAll, buttons } },
+                applyAll,
+                buttons,
             },
         };
         await dialog.ShowAsync();

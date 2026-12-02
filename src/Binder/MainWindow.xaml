@@ -223,7 +223,8 @@
             <Grid x:Name="ListHost" Grid.Row="2">
                 <ListView x:Name="FileList" SelectionMode="Extended" Padding="0,4,0,8"
                           ContainerContentChanging="FileListContainerContentChanging" SelectionChanged="FileListSelectionChanged"
-                          DoubleTapped="FileListDoubleTapped" PreviewKeyDown="FileListPreviewKeyDown" CharacterReceived="FileListCharacterReceived">
+                          DoubleTapped="FileListDoubleTapped" PreviewKeyDown="FileListPreviewKeyDown" CharacterReceived="FileListCharacterReceived"
+                          RightTapped="FileListRightTapped" Background="Transparent">
                     <ListView.Resources>
                         <!-- The row template draws its own rounded pill (RowVm.RowBackground); the item's square
                              backgrounds stay transparent in every state. -->
@@ -253,7 +254,7 @@
                     </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="local:RowVm">
-                            <Grid Height="24" CornerRadius="12" Background="{x:Bind RowBackground, Mode=OneWay}"
+                            <Grid Height="24" CornerRadius="12" Background="{x:Bind RowBackground, Mode=OneWay}" Opacity="{x:Bind RowOpacity, Mode=OneWay}"
                                   PointerEntered="RowPointerEntered" PointerExited="RowPointerExited" PointerCanceled="RowPointerExited">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="{Binding NameWidth, Source={StaticResource Columns}}" />
@@ -272,7 +273,11 @@
                                     </Border>
                                     <Image Source="{x:Bind Icon, Mode=OneWay}" Width="16" Height="16" Opacity="{x:Bind IconOpacity, Mode=OneWay}" Margin="0,0,2,0" />
                                     <TextBlock Text="{x:Bind DisplayName, Mode=OneWay}" FontStyle="{x:Bind NameStyle, Mode=OneWay}"
-                                               Opacity="{x:Bind TextOpacity, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                                               Opacity="{x:Bind TextOpacity, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="NoWrap"
+                                               Visibility="{x:Bind NameVisibility, Mode=OneWay}" Tapped="NameTapped" />
+                                    <TextBox Visibility="{x:Bind RenameVisibility, Mode=OneWay}" MinWidth="180" Height="22" MinHeight="22" Padding="6,1,6,0"
+                                             FontSize="13" CornerRadius="6" VerticalAlignment="Center" BorderThickness="1"
+                                             KeyDown="RenameKeyDown" LostFocus="RenameLostFocus" Loaded="RenameBoxLoaded" />
                                 </StackPanel>
                                 <TextBlock Grid.Column="1" Text="{x:Bind DateText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="2" Text="{x:Bind SizeText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0,16,0" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />

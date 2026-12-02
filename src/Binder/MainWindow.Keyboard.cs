@@ -35,9 +35,29 @@ public sealed partial class MainWindow
             case VirtualKey.Back when !TextBoxFocused: GoBack(); break;
             case VirtualKey.F5: _ = RefreshAsync(); break;
             case (VirtualKey)190 when ctrl && shift: SetShowHidden(!settings.ShowHidden); break; // Ctrl+Shift+.
-            default: return;
+            default:
+                if (!TextBoxFocused && FileCommand(e.Key, ctrl, shift)) break;
+                return;
         }
         e.Handled = true;
+    }
+
+    /// <summary>File commands (Windows shortcuts). Not while typing in a text box (rename, go-to).</summary>
+    private bool FileCommand(VirtualKey key, bool ctrl, bool shift)
+    {
+        switch (key)
+        {
+            case VirtualKey.C when ctrl && !shift: CopySelection(cut: false); return true;
+            case VirtualKey.X when ctrl && !shift: CopySelection(cut: true); return true;
+            case VirtualKey.V when ctrl && !shift: Fire(() => PasteAsync(intoSelectedFolder: false)); return true;
+            case VirtualKey.D when ctrl && !shift: Fire(() => DuplicateAsync()); return true;
+            case VirtualKey.Z when ctrl && !shift: Fire(() => operations.UndoAsync()); return true;
+            case VirtualKey.Y when ctrl && !shift: Fire(() => operations.RedoAsync()); return true;
+            case VirtualKey.N when ctrl && shift: Fire(() => NewItemAsync(folderItem: true)); return true;
+            case VirtualKey.F2 when !ctrl: BeginRenameSelection(); return true;
+            case VirtualKey.Delete when !ctrl: Fire(() => DeleteSelectionAsync(permanent: shift)); return true;
+            default: return false;
+        }
     }
 
     private void RootPointerPressed(object sender, PointerRoutedEventArgs e)
@@ -54,7 +74,7 @@ public sealed partial class MainWindow
 
     private void FileListPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (IsDown(VirtualKey.Menu)) return; // Alt+arrows are history, handled at the root
+        if (IsDown(VirtualKey.Menu) || TextBoxFocused) return; // Alt+arrows are history; a rename box keeps its keys
         var vm = FileList.SelectedItem as RowVm;
         switch (e.Key)
         {
@@ -101,7 +121,7 @@ public sealed partial class MainWindow
     /// <summary>Type a name's first letters to jump to it (prefix resets after a second's pause).</summary>
     private void FileListCharacterReceived(UIElement sender, CharacterReceivedRoutedEventArgs e)
     {
-        if (char.IsControl(e.Character)) return;
+        if (char.IsControl(e.Character) || TextBoxFocused) return;
         var now = DateTime.UtcNow;
         typeAhead = (now - typeAheadAt).TotalSeconds > 1 ? e.Character.ToString() : typeAhead + e.Character;
         typeAheadAt = now;

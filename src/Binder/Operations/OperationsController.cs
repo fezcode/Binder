@@ -34,6 +34,9 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
 
     public void CancelRunning() => running?.Cancel();
 
+    /// <summary>True while a clash prompt is open (the progress panel stays hidden meanwhile).</summary>
+    internal bool Prompting { get; private set; }
+
     public Task CopyOrMoveAsync(TransferKind kind, IReadOnlyList<string> sources, string destination) =>
         RunAsync(kind == TransferKind.Copy ? "Copying" : "Moving", async (progress, ct) =>
         {
@@ -145,7 +148,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     {
         await oneAtATime.WaitAsync();
         using var cts = running = new CancellationTokenSource();
-        var shown = new DispatcherQueueTimerHolder(host, verb);
+        var shown = new DispatcherQueueTimerHolder(host, verb, () => Prompting);
         var progress = new Progress<OpProgress>(p => shown.Update(p)); // reports arrive on the UI thread
         try
         {
@@ -177,8 +180,11 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         var answer = new TaskCompletionSource<(Resolution, bool)?>();
         host.Dispatcher.TryEnqueue(async () =>
         {
+            Prompting = true;
+            host.ShowProgress(null, 0); // nothing is copying while the user decides
             try { answer.SetResult(await Dialogs.AskClashAsync(host.XamlRoot, clash)); }
             catch (Exception e) { answer.SetException(e); }
+            finally { Prompting = false; }
         });
         var result = await answer.Task.WaitAsync(ct);
         return result ?? throw new OperationCanceledException(); // Esc cancels the whole operation
@@ -189,14 +195,16 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     {
         private readonly IOperationsHost host;
         private readonly string verb;
+        private readonly Func<bool> prompting;
         private readonly DispatcherQueueTimer timer;
         private OpProgress? last;
         private bool visible;
 
-        public DispatcherQueueTimerHolder(IOperationsHost host, string verb)
+        public DispatcherQueueTimerHolder(IOperationsHost host, string verb, Func<bool> prompting)
         {
             this.host = host;
             this.verb = verb;
+            this.prompting = prompting;
             timer = host.Dispatcher.CreateTimer();
             timer.Interval = TimeSpan.FromMilliseconds(400);
             timer.IsRepeating = false;
@@ -212,6 +220,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
 
         private void Render()
         {
+            if (prompting()) return;
             var p = last;
             string text = p is null ? $"{verb}…"
                 : p.TotalItems > 1 ? $"{verb} {Math.Min(p.DoneItems + 1, p.TotalItems)} of {p.TotalItems} — {p.CurrentName}"

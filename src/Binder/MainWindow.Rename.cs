@@ -1,0 +1,104 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
+
+namespace Binder;
+
+/// <summary>Inline rename: F2, the context menu, a slow second click on a selected name, or a new item.</summary>
+public sealed partial class MainWindow
+{
+    private RowVm? renaming;
+    private bool renameCommitting;
+    private DispatcherTimer? slowClick;
+    private RowVm? slowClickRow;
+
+    private void BeginRename(RowVm vm)
+    {
+        if (vm.IsNote) return;
+        if (renaming is not null && renaming != vm) renaming.IsRenaming = false;
+        FileList.SelectedItem = vm;
+        FileList.ScrollIntoView(vm);
+        renaming = vm;
+        vm.IsRenaming = true; // RenameBoxLoaded focuses the box once it is visible
+    }
+
+    private void BeginRenameSelection()
+    {
+        if (rows.Where(r => r.IsSelected && !r.IsNote).ToList() is [var one]) BeginRename(one);
+    }
+
+    private void RenameBoxLoaded(object sender, RoutedEventArgs e)
+    {
+        var box = (TextBox)sender;
+        box.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => PrepareRenameBox(box));
+        PrepareRenameBox(box);
+    }
+
+    private void PrepareRenameBox(TextBox box)
+    {
+        if (box.Visibility != Visibility.Visible || box.DataContext is not RowVm vm || !vm.IsRenaming) return;
+        string name = vm.Entry.Name;
+        box.Text = name;
+        // Select the name without its extension, as Explorer does (whole name for folders).
+        int stem = vm.Entry.IsFolder ? name.Length : (Path.GetExtension(name) is { Length: > 0 } ext && ext.Length < name.Length ? name.Length - ext.Length : name.Length);
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            box.Focus(FocusState.Programmatic);
+            box.Select(0, stem);
+        });
+    }
+
+    private async void RenameKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter) { e.Handled = true; await CommitRenameAsync((TextBox)sender); }
+        else if (e.Key == VirtualKey.Escape) { e.Handled = true; CancelRename(); }
+    }
+
+    private async void RenameLostFocus(object sender, RoutedEventArgs e) => await CommitRenameAsync((TextBox)sender);
+
+    private void CancelRename()
+    {
+        if (renaming is { } vm) vm.IsRenaming = false;
+        renaming = null;
+        FileList.Focus(FocusState.Programmatic);
+    }
+
+    private async Task CommitRenameAsync(TextBox box)
+    {
+        if (renameCommitting || box.DataContext is not RowVm vm || !vm.IsRenaming) return;
+        renameCommitting = true;
+        try
+        {
+            string newName = box.Text.Trim();
+            vm.IsRenaming = false;
+            renaming = null;
+            if (newName.Length > 0 && newName != vm.Entry.Name) await operations.RenameAsync(vm.Entry.Path, newName);
+            FileList.Focus(FocusState.Programmatic);
+        }
+        finally { renameCommitting = false; }
+    }
+
+    /// <summary>A second, unhurried click on an already-selected name starts rename (not a double-click).</summary>
+    private void NameTapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not RowVm vm || vm.IsNote) return;
+        bool wasOnlySelection = vm.IsSelected && rows.Count(r => r.IsSelected) == 1;
+        slowClick?.Stop();
+        if (!wasOnlySelection) return;
+        slowClickRow = vm;
+        slowClick ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(650) };
+        slowClick.Tick -= SlowClickTick;
+        slowClick.Tick += SlowClickTick;
+        slowClick.Start();
+    }
+
+    private void SlowClickTick(object? sender, object e)
+    {
+        slowClick?.Stop();
+        if (slowClickRow is { IsSelected: true } vm && rows.Count(r => r.IsSelected) == 1) BeginRename(vm);
+    }
+
+    /// <summary>Double-clicks open the item, so they must not also start a slow-click rename.</summary>
+    private void CancelSlowClick() => slowClick?.Stop();
+}

@@ -196,6 +196,8 @@ public sealed partial class MainWindow
             for (int i = 0; i < next.Count; i++) rows[i].Update(next[i]);
         }
         RepaintBands();
+        if (cutPaths.Count > 0)
+            foreach (var vm in rows) vm.IsCut = !vm.IsNote && cutPaths.Contains(vm.Entry.Path);
         UpdateStatus();
     }
 
@@ -349,7 +351,8 @@ public sealed partial class MainWindow
 
     private void FileListDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if ((e.OriginalSource as FrameworkElement)?.DataContext is RowVm vm) Open(vm);
+        CancelSlowClick();
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is RowVm { IsRenaming: false } vm) Open(vm);
     }
 
     private void Open(RowVm vm)

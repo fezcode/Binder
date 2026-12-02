@@ -14,7 +14,32 @@ public sealed partial class MainWindow : IOperationsHost
     {
         operations = new OperationsController(this);
         ShellFileOperation.OwnerWindow = WindowNative.GetWindowHandle(this); // owner of any stock Windows prompt
+        UseDarkWin32Menus();
     }
+
+    /// <summary>
+    /// Makes classic Win32 popup menus ("More options") dark like the rest of Binder. Uses the uxtheme
+    /// entry points Explorer itself uses (ordinals 135/136, undocumented but stable since Windows 10 1903);
+    /// if they are missing the menus simply stay light.
+    /// </summary>
+    private static void UseDarkWin32Menus()
+    {
+        try
+        {
+            nint uxtheme = System.Runtime.InteropServices.NativeLibrary.Load("uxtheme.dll");
+            nint setMode = GetProcAddress(uxtheme, 135);
+            nint flush = GetProcAddress(uxtheme, 136);
+            if (setMode == 0 || flush == 0) return;
+            unsafe
+            {
+                ((delegate* unmanaged<int, int>)setMode)(2); // PreferredAppMode.ForceDark
+                ((delegate* unmanaged<void>)flush)();        // FlushMenuThemes
+            }
+        }
+        catch (DllNotFoundException) { }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern nint GetProcAddress(nint module, nint ordinal);
 
     XamlRoot IOperationsHost.XamlRoot => Root.XamlRoot;
     DispatcherQueue IOperationsHost.Dispatcher => DispatcherQueue;

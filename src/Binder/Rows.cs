@@ -77,6 +77,27 @@ public sealed partial class RowVm : INotifyPropertyChanged
 
     public ImageSource? Icon { get => icon; set => Set(ref icon, value); }
 
+    private bool isRenaming, isCut;
+
+    /// <summary>The name cell shows an edit box while true.</summary>
+    public bool IsRenaming
+    {
+        get => isRenaming;
+        set { if (isRenaming != value) { isRenaming = value; Raise(nameof(NameVisibility)); Raise(nameof(RenameVisibility)); } }
+    }
+
+    public Visibility NameVisibility => isRenaming ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility RenameVisibility => isRenaming ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Cut to the clipboard: shown dimmed until pasted (Explorer behaviour).</summary>
+    public bool IsCut
+    {
+        get => isCut;
+        set { if (isCut != value) { isCut = value; Raise(nameof(RowOpacity)); } }
+    }
+
+    public double RowOpacity => isCut ? 0.5 : 1;
+
     private bool isSelected, isHovered, isBand;
 
     /// <summary>Selected rows show their detail columns in white on the accent pill; others in grey.</summary>

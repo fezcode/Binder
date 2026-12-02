@@ -17,7 +17,7 @@ namespace Binder;
 
 public sealed partial class MainWindow
 {
-    private readonly NavigationHistory history = new();
+    private NavigationHistory history = new(); // the active tab's history
     private readonly IconProvider icons = new();
 
     /// <summary>Loads the folder into the list (Task 9 fills this in).</summary>
@@ -43,6 +43,7 @@ public sealed partial class MainWindow
         if (addToHistory) history.Navigate(folder);
         UpdateChrome(folder);
         OnNavigated(folder);
+        RenderTabs();
     }
 
     private void UpdateChrome(string folder)

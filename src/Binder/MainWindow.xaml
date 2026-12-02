@@ -39,6 +39,7 @@
         <Grid x:Name="MainArea" Grid.Column="1">
             <Grid.RowDefinitions>
                 <RowDefinition Height="60" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="30" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="34" />
@@ -145,6 +146,8 @@
                                 <FontIcon Glyph="&#xE712;" FontSize="16" FontFamily="{StaticResource IconFont}" />
                                 <Button.Flyout>
                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuFlyoutItem Text="Settings…" Click="SettingsClick" KeyboardAcceleratorTextOverride="Ctrl+," />
+                                        <MenuFlyoutSeparator />
                                         <ToggleMenuFlyoutItem x:Name="ShowHiddenItem" Text="Show Hidden Files" Click="ShowHiddenClick"
                                                               KeyboardAcceleratorTextOverride="Ctrl+Shift+." />
                                         <MenuFlyoutSubItem Text="Window Buttons">
@@ -190,7 +193,16 @@
             </Grid>
 
             <!-- Column headers: Name / Date Modified / Size / Kind -->
-            <Grid x:Name="ListHeaderHost" Grid.Row="1" Margin="8,0,20,0" BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1">
+            <!-- Tabs (shown with two or more) -->
+            <Grid x:Name="TabStripHost" Grid.Row="1" Visibility="Collapsed" Padding="12,0,12,6" ColumnSpacing="6">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Grid x:Name="TabStrip" ColumnSpacing="6" />
+                <Button Grid.Column="1" Style="{StaticResource GhostButton}" Width="30" Height="28" CornerRadius="8" Click="NewTabClick" ToolTipService.ToolTip="New Tab (Ctrl+T)">
+                    <FontIcon Glyph="&#xE710;" FontSize="12" FontFamily="{StaticResource IconFont}" />
+                </Button>
+            </Grid>
+
+            <Grid x:Name="ListHeaderHost" Grid.Row="2" Margin="8,0,20,0" BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="{Binding NameWidth, Source={StaticResource Columns}}" />
                     <ColumnDefinition Width="{Binding DateWidth, Source={StaticResource Columns}}" />
@@ -233,7 +245,7 @@
                 <controls:Splitter x:Name="SplitSize" Grid.Column="2" HorizontalAlignment="Right" Margin="0,0,-3,0" />
             </Grid>
 
-            <Grid x:Name="ListHost" Grid.Row="2">
+            <Grid x:Name="ListHost" Grid.Row="3">
                 <ListView x:Name="FileList" SelectionMode="Extended" Padding="0,4,0,8" ShowsScrollingPlaceholders="False"
                           ContainerContentChanging="FileListContainerContentChanging" SelectionChanged="FileListSelectionChanged"
                           DoubleTapped="FileListDoubleTapped" PreviewKeyDown="FileListPreviewKeyDown" CharacterReceived="FileListCharacterReceived"
@@ -412,11 +424,11 @@
                 </Border>
             </Grid>
 
-            <Grid x:Name="PathBarHost" Grid.Row="3" BorderBrush="{StaticResource Divider}" BorderThickness="0,1,0,0" Padding="16,0">
+            <Grid x:Name="PathBarHost" Grid.Row="4" BorderBrush="{StaticResource Divider}" BorderThickness="0,1,0,0" Padding="16,0">
                 <StackPanel x:Name="Crumbs" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2" />
             </Grid>
             <!-- Quick Look (Space) -->
-            <Grid x:Name="PreviewOverlay" Grid.Row="0" Grid.RowSpan="5" Visibility="Collapsed" Background="#99000000" Tapped="PreviewOverlayTapped">
+            <Grid x:Name="PreviewOverlay" Grid.Row="0" Grid.RowSpan="6" Visibility="Collapsed" Background="#99000000" Tapped="PreviewOverlayTapped">
                 <Border x:Name="PreviewCard" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="40" MaxWidth="900" MaxHeight="620"
                         Background="#262629" BorderBrush="#3A3A3D" BorderThickness="1" CornerRadius="16" Padding="18" Tapped="PreviewCardTapped">
                     <Grid RowSpacing="12">
@@ -440,7 +452,7 @@
                 </Border>
             </Grid>
 
-            <Grid x:Name="StatusHost" Grid.Row="4">
+            <Grid x:Name="StatusHost" Grid.Row="5">
                 <TextBlock x:Name="StatusLine" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13"
                            Foreground="{StaticResource SecondaryText}" />
             </Grid>

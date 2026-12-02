@@ -54,6 +54,7 @@ public sealed partial class MainWindow
         }
 
         Add(menu, "Open", "", OpenSelection);
+        if (single && selected[0].Entry.IsFolder) Add(menu, "Open in New Tab", "\uE8A7", () => OpenTab(selected[0].Entry.Path));
         if (single && !selected[0].Entry.IsFolder)
         {
             var openWith = new MenuFlyoutSubItem { Text = "Open With", Icon = Glyph("") };

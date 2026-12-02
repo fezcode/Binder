@@ -41,6 +41,10 @@ public sealed partial class MainWindow
             case VirtualKey.Number2 when ctrl && !TextBoxFocused: ApplyView(Binder.Core.Settings.ViewMode.Icons, save: true); break;
             case VirtualKey.Number3 when ctrl && !TextBoxFocused: ApplyView(Binder.Core.Settings.ViewMode.Columns, save: true); break;
             case VirtualKey.Number4 when ctrl && !TextBoxFocused: ApplyView(Binder.Core.Settings.ViewMode.Gallery, save: true); break;
+            case VirtualKey.T when ctrl && !shift && !TextBoxFocused: OpenTab(tree.Folder ?? Binder.Core.Shell.KnownFolders.Home); break;
+            case VirtualKey.W when ctrl && !shift: if (tabs.Count > 1) CloseTab(activeTab); else Close(); break;
+            case VirtualKey.Tab when ctrl: CycleTab(shift ? -1 : 1); break;
+            case (VirtualKey)188 when ctrl: _ = ShowSettingsAsync(); break; // Ctrl+,
             case (VirtualKey)190 when ctrl && shift: SetShowHidden(!settings.ShowHidden); break; // Ctrl+Shift+.
             default:
                 if (!TextBoxFocused && FileCommand(e.Key, ctrl, shift)) break;
@@ -72,6 +76,7 @@ public sealed partial class MainWindow
         var props = e.GetCurrentPoint(Root).Properties;
         if (props.IsXButton1Pressed) { GoBack(); e.Handled = true; }
         else if (props.IsXButton2Pressed) { GoForward(); e.Handled = true; }
+        else if (props.IsMiddleButtonPressed && MiddleClickOpensTab(e.OriginalSource)) e.Handled = true;
     }
 
     private void GoUp()

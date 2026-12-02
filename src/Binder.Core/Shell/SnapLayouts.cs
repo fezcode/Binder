@@ -35,6 +35,17 @@ public static class SnapLayouts
     /// <summary>Size passed to SendInput (exposed for a regression test).</summary>
     public static int InputSize => Marshal.SizeOf<INPUT>();
 
+    /// <summary>Presses and releases one key (used by the Win+E hook's dummy key).</summary>
+    internal static bool Tap(ushort vk)
+    {
+        var inputs = new[]
+        {
+            new INPUT { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { wVk = vk } } },
+            new INPUT { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { wVk = vk, dwFlags = KEYEVENTF_KEYUP } } },
+        };
+        return SendInput((uint)inputs.Length, inputs, InputSize) == inputs.Length;
+    }
+
     /// <returns>True if the shortcut was sent.</returns>
     public static bool Show(nint window)
     {

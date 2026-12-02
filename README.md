@@ -144,6 +144,7 @@ dotnet run --project src/Binder -- C:\Users  # run, opening a folder
 dotnet test tests/Binder.Core.Tests          # unit tests
 .\build.ps1                                  # self-contained publish into dist\win-x64
 .\version.ps1                                # check the version
+.\installer.ps1                              # build dist\installer\Binder-Setup-<version>.exe (needs ..\Forge)
 ```
 
 ## Roadmap
@@ -156,7 +157,7 @@ Binder is being built in phases, each tested before the next starts.
 3. **Find & places** — done: search, Recents, network, Recycle Bin, ZIP folders, favorites.
 4. **Views & polish** — done: icon, column and gallery views, quick preview, tags, tabs, settings,
    and an optional switch to make Binder your default file manager.
-5. **Ship** — installer and releases.
+5. **Ship** — done: a Forge installer; uninstalling always restores File Explorer.
 
 ## License
 

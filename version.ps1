@@ -4,7 +4,7 @@
   those places agree.
 
 .DESCRIPTION
-  forge.toml arrives in phase 5; until then only the csproj is checked.
+  forge.toml [app] version, wizard strings and registry Version are checked too.
 
   The version appears in src\Binder\Binder.csproj (<Version>) and in forge.toml (the [app]
   version, the "Binder x.y.z" wizard strings, and the registry Version data).

@@ -2,8 +2,8 @@
 
 Binder is a WinUI 3 file manager (C# / .NET 10 / Windows App SDK 1.8) meant to
 replace File Explorer, with a Finder-style look. Windows 11 only. It is published
-unpackaged and self-contained for `win-x64`, and (from phase 5) installed with
-Forge (the sibling `../Forge` project). It is listed in Airlift
+unpackaged and self-contained for `win-x64`, and installed with Forge (the sibling
+`../Forge` project). It is listed in Airlift
 (`properties.piml` holds `(airlift) true`).
 
 Design: `docs/superpowers/specs/2026-12-02-binder-design.md`.
@@ -52,7 +52,7 @@ messages.
 ## Version source of truth
 
 `src/Binder/Binder.csproj` `<Version>` is the single source of truth.
-`version.ps1` reports, bumps and (from phase 5) keeps `forge.toml` in step:
+`version.ps1` reports, bumps and keeps `forge.toml` in step:
 
 ```powershell
 .\version.ps1                  # report every location + consistency
@@ -94,12 +94,21 @@ single-file build: keep the whole folder (`*.pri`, `*.xbf`, runtime DLLs)
 together. `.\build.ps1` publishes `dist/win-x64` and fails if `Binder.pri`, the
 compiled XAML or `Assets\Binder.ico` is missing.
 
-## RELEASE workflow (phase 5)
+## RELEASE workflow
 
-Only an explicit request to **RELEASE** triggers this; it mirrors Texticle's
-flow (`../texticle/AGENTS.md`) once `forge.toml` and `installer.ps1` exist.
-Ordinary fixes and builds do not imply a version bump, commit, push, tag, or
-GitHub release.
+Only an explicit request to **RELEASE** triggers this; it mirrors Texticle's flow
+(`../texticle/AGENTS.md`). Ordinary fixes and builds do not imply a version bump,
+commit, push, tag, or GitHub release.
+
+1. `.\version.ps1 -Bump patch` (or `-Set x.y.z`).
+2. `.\installer.ps1` publishes `dist/win-x64`, checks the published binary's version
+   (`version.ps1 -RequireBuild`), validates `forge.toml` and writes
+   `dist/installer/Binder-Setup-<version>.exe`. Needs `../Forge/build/forge.exe`.
+3. Commit, tag `vX.Y.Z`, push, and
+   `gh release create vX.Y.Z dist/installer/Binder-Setup-X.Y.Z.exe --title "Binder vX.Y.Z" --notes-file <file>`.
+
+The uninstaller's `before_uninstall` hook runs `Binder.exe --restore-explorer`, which
+quits a running Binder over the pipe and undoes "Open folders with Binder".
 
 ## Build maintenance
 

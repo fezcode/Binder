@@ -1,0 +1,122 @@
+# Binder installer -- built with Forge (https://github.com/fezcode/Forge)
+#
+#   .\installer.ps1                publish + build dist/installer/Binder-Setup-<version>.exe
+#
+# Keep [app] version in step with <Version> in src/Binder/Binder.csproj (use .\version.ps1).
+# Everything else reads it back as ${app.version}.
+
+[app]
+name    = "Binder"
+version = "0.1.0"
+id      = "com.fezcode.binder"
+icon    = "src/Binder/Assets/Binder.ico"
+
+[meta]
+publisher   = "Fezcode"
+homepage    = "https://github.com/fezcode/Binder"
+support_url = "https://github.com/fezcode/Binder/issues"
+comments    = "A native Windows file manager with a calm, Finder-style window"
+
+[ui]
+# available themes: glass, huh, console, mica
+theme        = "glass"
+window_title = "Binder ${app.version} Setup"
+
+[install]
+default_dir = "${LOCALAPPDATA}/Programs/Binder"
+
+[uninstall]
+keep = []
+
+# Preferences (window, sidebar, favorites, view) live here. A plain uninstall keeps
+# them; "Also remove my settings and data" (--purge-settings) deletes them.
+settings_dirs = ["${LOCALAPPDATA}/Binder"]
+
+# Written by Binder itself when "Open folders with Binder" is on. The before_uninstall
+# hook below already restores Explorer; these make sure nothing is left behind.
+registry_values = ["HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\Binder"]
+registry_keys   = ["HKCU\\Software\\Fezcode\\Binder\\SavedDefaults"]
+
+[[steps]]
+type  = "welcome"
+title = "Binder ${app.version}"
+body  = "This wizard will install Binder ${app.version} on your computer.\n\nBinder is a native Windows file manager with a calm, Finder-style window: folders that open in place, icon, column and gallery views, quick preview, tags and tabs.\n\nClick Next to continue."
+
+[[steps]]
+type  = "license"
+title = "License Agreement"
+body  = "Binder is released under the MIT License. Please review the terms below before continuing."
+file  = "LICENSE.txt"
+
+[[steps]]
+type  = "folder"
+title = "Select Folder"
+body  = "Choose where to install Binder ${app.version}."
+
+[[steps]]
+type  = "shortcuts"
+title = "Select Optional Tasks"
+body  = "Check the items you would like the installer to perform."
+
+[[steps]]
+type  = "install"
+title = "Installing..."
+body  = "Copying files to your system."
+
+[[steps]]
+type  = "finish"
+title = "Installation Complete"
+body  = "Binder has been installed successfully.\n\nTo use Binder instead of File Explorer, open Settings (Ctrl+,) and turn on \"Open folders with Binder\". Uninstalling Binder always puts File Explorer back.\n\nClick Finish to close the installer."
+
+[[steps.launches]]
+kind    = "app"
+target  = "${INSTALLDIR}/Binder.exe"
+label   = "Open Binder"
+checked = true
+
+# Application payload -- the self-contained publish folder.
+[[dirs]]
+src = "dist/win-x64"
+dst = "${INSTALLDIR}"
+
+# Before files are removed: quit a running (background) Binder and undo "Open folders with Binder",
+# so folders, drives and Win+E go back to File Explorer.
+[[run]]
+when     = "before_uninstall"
+exe      = "${INSTALLDIR}/Binder.exe"
+args     = ["--restore-explorer"]
+wait     = true
+hidden   = true
+timeout  = 30
+on_error = "ignore"
+modes    = ["uninstall"]
+
+[[shortcuts]]
+target   = "${INSTALLDIR}/Binder.exe"
+location = "${DESKTOP}/Binder.lnk"
+name     = "Binder"
+icon     = "${INSTALLDIR}/Binder.exe"
+label    = "Create Desktop Shortcut"
+optional = true
+default  = true
+
+[[shortcuts]]
+target   = "${INSTALLDIR}/Binder.exe"
+location = "${STARTMENU}/Binder/Binder.lnk"
+name     = "Binder"
+icon     = "${INSTALLDIR}/Binder.exe"
+label    = "Create Start Menu Entry"
+optional = true
+default  = true
+
+[[registry]]
+hive  = "HKCU"
+key   = "Software\\Fezcode\\Binder"
+value = "InstallDir"
+data  = "${INSTALLDIR}"
+
+[[registry]]
+hive  = "HKCU"
+key   = "Software\\Fezcode\\Binder"
+value = "Version"
+data  = "${app.version}"

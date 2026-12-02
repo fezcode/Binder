@@ -51,7 +51,9 @@ public partial class App : Application
         bool startInBackground = cli.Contains("--background", StringComparer.OrdinalIgnoreCase);
         if (cli.Contains("--restore-explorer", StringComparer.OrdinalIgnoreCase))
         {
-            // Used by the uninstaller: undo "Open folders with Binder" and quit.
+            // Used by the uninstaller: stop a running Binder (it holds the install folder), undo "Open folders
+            // with Binder", and quit.
+            if (InstancePipe.TrySend(PipeName, "--quit", TimeSpan.FromMilliseconds(500))) WaitForOtherInstances(TimeSpan.FromSeconds(5));
             new DefaultFileManager().Restore();
             Exit();
             return;
@@ -68,12 +70,21 @@ public partial class App : Application
         ui = DispatcherQueue.GetForCurrentThread();
         pipeServer = new InstancePipe(PipeName).Serve(received => ui.TryEnqueue(() =>
         {
-            if (received == "--background") { if (new DefaultFileManager().IsEnabled) SetBackgroundMode(true); }
+            if (received == "--quit") Quit();
+            else if (received == "--background") { if (new DefaultFileManager().IsEnabled) SetBackgroundMode(true); }
             else OpenWindow(received.Length == 0 ? null : received);
         }));
 
         if (startInBackground) SetBackgroundMode(true);
         else OpenWindow(path);
+    }
+
+    private static void WaitForOtherInstances(TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        int me = Environment.ProcessId;
+        while (DateTime.UtcNow < deadline && System.Diagnostics.Process.GetProcessesByName("Binder").Any(p => p.Id != me))
+            Thread.Sleep(100);
     }
 
     internal void OpenWindow(string? path)

@@ -28,7 +28,11 @@ public static class FileSearch
         {
             try
             {
-                if (!IndexSearch(folder, query, channel.Writer, ct)) Scan(folder, query, showHidden, channel.Writer, ct);
+                // Index hits arrive first; the scan then finds what the index doesn't cover (excluded subfolders,
+                // results past its cap), skipping anything already reported.
+                var reported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                IndexSearch(folder, query, channel.Writer, reported, ct);
+                Scan(folder, query, showHidden, channel.Writer, reported, ct);
                 channel.Writer.TryComplete();
             }
             catch (Exception e) { channel.Writer.TryComplete(e); }
@@ -55,9 +59,10 @@ public static class FileSearch
     // ---- Windows Search ---------------------------------------------------------------------------------
 
     /// <returns>False if the index can't answer for this folder (not indexed, service off): scan instead.</returns>
-    private static bool IndexSearch(string folder, string query, ChannelWriter<SearchBatch> output, CancellationToken ct)
+    private static bool IndexSearch(string folder, string query, ChannelWriter<SearchBatch> output, HashSet<string> reported, CancellationToken ct)
     {
         if (!IsIndexed(folder)) return false;
+        var batch = new List<FileEntry>();
         try
         {
             using var conn = new OleDbConnection(Connection);
@@ -66,18 +71,21 @@ public static class FileSearch
             using var cmd = new OleDbCommand(
                 $"SELECT TOP 5000 System.ItemPathDisplay FROM SystemIndex WHERE SCOPE='{Scope(folder)}' AND System.FileName LIKE '%{like}%'", conn);
             using var reader = cmd.ExecuteReader();
-            var batch = new List<FileEntry>();
             var flushed = Stopwatch.StartNew();
             while (reader is not null && reader.Read())
             {
                 ct.ThrowIfCancellationRequested();
-                if (reader.GetValue(0) is string path && Entry(path) is { } hit) batch.Add(hit);
+                if (reader.GetValue(0) is string path && Entry(path) is { } hit && reported.Add(hit.Path)) batch.Add(hit);
                 Flush(batch, flushed, output, "index", done: false);
             }
-            output.TryWrite(new SearchBatch(batch.ToList(), true, "index"));
+            if (batch.Count > 0) output.TryWrite(new SearchBatch(batch.ToList(), false, "index"));
             return true;
         }
-        catch (Exception e) when (e is OleDbException or InvalidOperationException) { return false; }
+        catch (Exception e) when (e is OleDbException or InvalidOperationException)
+        {
+            if (batch.Count > 0) output.TryWrite(new SearchBatch(batch.ToList(), false, "index")); // keep what was found
+            return false;
+        }
     }
 
     private static string Scope(string folder) => "file:" + folder.Replace('\\', '/').TrimEnd('/').Replace("'", "''");
@@ -88,7 +96,7 @@ public static class FileSearch
 
     // ---- filename scan ----------------------------------------------------------------------------------
 
-    private static void Scan(string folder, string query, bool showHidden, ChannelWriter<SearchBatch> output, CancellationToken ct)
+    private static void Scan(string folder, string query, bool showHidden, ChannelWriter<SearchBatch> output, HashSet<string> reported, CancellationToken ct)
     {
         var options = new EnumerationOptions
         {
@@ -114,7 +122,7 @@ public static class FileSearch
                     ct.ThrowIfCancellationRequested();
                     bool isFolder = (child.Attributes & FileAttributes.Directory) != 0;
                     if (isFolder) pending.Enqueue((DirectoryInfo)child);
-                    if (child.Name.Contains(query, StringComparison.OrdinalIgnoreCase)) batch.Add(Entry(child, isFolder));
+                    if (child.Name.Contains(query, StringComparison.OrdinalIgnoreCase) && reported.Add(child.FullName)) batch.Add(Entry(child, isFolder));
                     Flush(batch, flushed, output, "scan", done: false);
                 }
             }

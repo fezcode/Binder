@@ -75,6 +75,8 @@ public static class Location
     {
         if (location.StartsWith("binder:", StringComparison.Ordinal)) return null;
         string path = location.TrimEnd('\\');
+        // Only a path with a ".zip" segment can be inside an archive; anything else needs no disk check.
+        if (!HasZipSegment(path)) return null;
         // Walk up until an existing item: if it is a .zip file, everything below it lives inside the archive.
         string? current = path;
         while (!string.IsNullOrEmpty(current))
@@ -89,5 +91,12 @@ public static class Location
             current = Path.GetDirectoryName(current);
         }
         return null;
+    }
+
+    private static bool HasZipSegment(string path)
+    {
+        for (int i = path.IndexOf(".zip", StringComparison.OrdinalIgnoreCase); i >= 0; i = path.IndexOf(".zip", i + 1, StringComparison.OrdinalIgnoreCase))
+            if (i + 4 == path.Length || path[i + 4] == '\\') return true;
+        return false;
     }
 }

@@ -38,10 +38,22 @@ public sealed partial class MainWindow
 
     private LocationKind CurrentKind => tree.Folder is { } f ? Location.KindOf(f) : LocationKind.Folder;
 
+    /// <summary>
+    /// Rename, cut, duplicate, delete and drag-out act on real items only: not inside the Recycle Bin (its $R files
+    /// belong to $I records), a ZIP, or This PC / Network / Shared (rows there are drives, shares and shortcut targets).
+    /// </summary>
+    private bool CanModifySelection(string action)
+    {
+        if (CurrentKind is LocationKind.Folder or LocationKind.Search or LocationKind.Recents) return true;
+        ShowBanner($"{action} isn't available here.");
+        return false;
+    }
+
     private void CopySelection(bool cut)
     {
         var paths = SelectedPaths();
         if (paths.Count == 0) return;
+        if (CurrentKind is LocationKind.Recycle or LocationKind.Zip || (cut && !CanModifySelection("Cut"))) { if (!cut) ShowBanner("Copy isn't available here."); return; }
         if (!FileClipboard.SetFiles(paths, cut)) { ShowBanner("The clipboard is busy. Try again."); return; }
         MarkCut(cut ? paths : []);
     }
@@ -64,7 +76,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private Task DuplicateAsync() => SelectedPaths() is { Count: > 0 } p ? operations.DuplicateAsync(p) : Task.CompletedTask;
+    private Task DuplicateAsync() => SelectedPaths() is { Count: > 0 } p && CanModifySelection("Duplicate") ? operations.DuplicateAsync(p) : Task.CompletedTask;
 
     private Task DeleteSelectionAsync(bool permanent)
     {
@@ -74,7 +86,8 @@ public sealed partial class MainWindow
         {
             case LocationKind.Recycle: return operations.DeleteRecycledAsync(paths); // already in the bin: delete permanently
             case LocationKind.Zip: ShowBanner("Items inside an archive can't be deleted here."); return Task.CompletedTask;
-            default: return operations.DeleteAsync(paths, permanent);
+            case LocationKind.Folder or LocationKind.Search or LocationKind.Recents: return operations.DeleteAsync(paths, permanent);
+            default: ShowBanner("These items can't be deleted here."); return Task.CompletedTask;
         }
     }
 

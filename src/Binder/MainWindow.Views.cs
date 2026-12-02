@@ -47,6 +47,11 @@ public sealed partial class MainWindow
     private void ApplyView(ViewMode mode, bool save)
     {
         var keep = SelectedPaths();
+        // Hidden lists must not keep a selection that commands (Enter, Space, the path bar) could act on.
+        FileList.SelectedItems.Clear();
+        IconGrid.SelectedItems.Clear();
+        GalleryStrip.SelectedItems.Clear();
+        columnLast?.SelectedItems.Clear();
         foreach (var vm in rows) vm.IsSelected = false;
         settings.View = mode;
         if (save) SaveSettings();

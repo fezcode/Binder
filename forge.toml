@@ -35,7 +35,12 @@ settings_dirs = ["${LOCALAPPDATA}/Binder"]
 # Written by Binder itself when "Open folders with Binder" is on. The before_uninstall
 # hook below already restores Explorer; these make sure nothing is left behind.
 registry_values = ["HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\Binder"]
-registry_keys   = ["HKCU\\Software\\Fezcode\\Binder\\SavedDefaults"]
+registry_keys   = [
+  "HKCU\\Software\\Fezcode\\Binder\\SavedDefaults",
+  "HKCU\\Software\\Classes\\Directory\\shell\\BinderOpen",
+  "HKCU\\Software\\Classes\\Drive\\shell\\BinderOpen",
+  "HKCU\\Software\\Classes\\Folder\\shell\\BinderOpen",
+]
 
 [[steps]]
 type  = "welcome"

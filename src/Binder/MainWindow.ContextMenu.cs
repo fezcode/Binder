@@ -23,12 +23,12 @@ public sealed partial class MainWindow
                 ActiveList.SelectedItems.Clear();
                 ActiveList.SelectedItem = vm;
             }
-            ItemMenu().ShowAt(FileList, new FlyoutShowOptions { Position = e.GetPosition(FileList) });
+            ItemMenu().ShowAt(ActiveList, new FlyoutShowOptions { Position = e.GetPosition(ActiveList) });
         }
         else
         {
             ActiveList.SelectedItems.Clear();
-            BackgroundMenu().ShowAt(FileList, new FlyoutShowOptions { Position = e.GetPosition(FileList) });
+            BackgroundMenu().ShowAt(ActiveList, new FlyoutShowOptions { Position = e.GetPosition(ActiveList) });
         }
     }
 

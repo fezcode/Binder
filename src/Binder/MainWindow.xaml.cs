@@ -5,7 +5,8 @@ namespace Binder;
 
 public sealed partial class MainWindow : Window
 {
-    private readonly BinderSettings settings = BinderSettings.Load(BinderSettings.DefaultFile);
+    // Shared by every window, so one window saving never erases another's changes (favorites, view…).
+    private readonly BinderSettings settings = App.Settings;
     private readonly string? startArgument;
 
     public MainWindow(string? startArgument)

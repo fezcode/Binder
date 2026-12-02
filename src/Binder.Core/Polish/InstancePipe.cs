@@ -18,8 +18,7 @@ public sealed class InstancePipe(string name)
             {
                 try
                 {
-                    // Only this user's processes can connect (the pipe's default security).
-                    using var server = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                    using var server = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                     await server.WaitForConnectionAsync(stop.Token);
                     using var reader = new StreamReader(server, Encoding.UTF8);
                     if (await reader.ReadLineAsync(stop.Token) is { Length: > 0 } path) onPath(path);
@@ -36,15 +35,19 @@ public sealed class InstancePipe(string name)
     {
         try
         {
-            using var client = new NamedPipeClientStream(".", name, PipeDirection.Out);
+            using var client = new NamedPipeClientStream(".", name, PipeDirection.Out, PipeOptions.CurrentUserOnly);
             client.Connect((int)timeout.TotalMilliseconds);
             using var writer = new StreamWriter(client, new UTF8Encoding(false));
             writer.WriteLine(path);
+            // Let the running instance bring its new window to the front (we are the foreground launch).
+            AllowSetForegroundWindow(-1);
             writer.Flush();
             return true;
         }
         catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException) { return false; }
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int processId);
 
     private sealed class Stopper(CancellationTokenSource stop) : IDisposable
     {

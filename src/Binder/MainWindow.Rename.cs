@@ -1,3 +1,4 @@
+using Binder.Core.Places;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -15,7 +16,7 @@ public sealed partial class MainWindow
 
     private void BeginRename(RowVm vm)
     {
-        if (vm.IsNote) return;
+        if (vm.IsNote || !CanModifySelection("Rename")) return;
         if (renaming is not null && renaming != vm) renaming.IsRenaming = false;
         ActiveList.SelectedItem = vm;
         ActiveList.ScrollIntoView(vm);
@@ -82,7 +83,7 @@ public sealed partial class MainWindow
     /// <summary>A second, unhurried click on an already-selected name starts rename (not a double-click).</summary>
     private void NameTapped(object sender, TappedRoutedEventArgs e)
     {
-        if (((FrameworkElement)sender).DataContext is not RowVm vm || vm.IsNote) return;
+        if (((FrameworkElement)sender).DataContext is not RowVm vm || vm.IsNote || CurrentKind is not (LocationKind.Folder or LocationKind.Search or LocationKind.Recents)) return;
         bool wasOnlySelection = vm.IsSelected && rows.Count(r => r.IsSelected) == 1;
         slowClick?.Stop();
         if (!wasOnlySelection) return;

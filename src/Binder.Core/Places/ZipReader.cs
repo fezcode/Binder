@@ -66,6 +66,7 @@ public static class ZipReader
                     ?? throw new FileNotFoundException("That item isn't in the archive.", zipLocation);
         ct.ThrowIfCancellationRequested();
         entry.ExtractToFile(target, overwrite: true); // Binder's own temp copy, never a user file
+        CopyZone(zip, [target]);
         return target;
     }, ct);
 
@@ -77,6 +78,23 @@ public static class ZipReader
         string folder = Path.Combine(parent, name);
         ct.ThrowIfCancellationRequested();
         ZipFile.ExtractToDirectory(zipFile, folder); // rejects entries that would escape the folder
+        CopyZone(zipFile, Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories));
         return folder;
     }, ct);
+
+    /// <summary>
+    /// Mark-of-the-Web: files from a downloaded archive carry its Zone.Identifier, as Explorer does, so SmartScreen
+    /// and Office Protected View still warn when they are opened.
+    /// </summary>
+    private static void CopyZone(string zipFile, IEnumerable<string> files)
+    {
+        string zone;
+        try { zone = File.ReadAllText(zipFile + ":Zone.Identifier"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException) { return; }
+        foreach (var file in files)
+        {
+            try { File.WriteAllText(file + ":Zone.Identifier", zone); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException) { }
+        }
+    }
 }

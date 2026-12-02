@@ -15,7 +15,8 @@ internal sealed class TrayIcon : IDisposable
 
     private readonly Action onNew, onSettings, onQuit;
     private readonly WndProc proc; // kept alive: the native window calls it
-    private readonly nint hwnd, icon;
+    private readonly nint hwnd, icon, instance;
+    private readonly string className;
     private readonly uint taskbarCreated;
     private bool added;
 
@@ -25,10 +26,12 @@ internal sealed class TrayIcon : IDisposable
         this.onSettings = onSettings;
         this.onQuit = onQuit;
         proc = Proc;
-        string cls = "BinderTray" + Environment.ProcessId;
-        var wc = new WNDCLASS { lpfnWndProc = Marshal.GetFunctionPointerForDelegate(proc), hInstance = GetModuleHandle(null), lpszClassName = cls };
+        // A fresh class per instance (unregistered in Dispose): a reused class would call a collected delegate.
+        className = "BinderTray" + Environment.ProcessId + "." + Guid.NewGuid().ToString("N");
+        instance = GetModuleHandle(null);
+        var wc = new WNDCLASS { lpfnWndProc = Marshal.GetFunctionPointerForDelegate(proc), hInstance = instance, lpszClassName = className };
         RegisterClass(ref wc);
-        hwnd = CreateWindowEx(0, cls, "Binder", 0, 0, 0, 0, 0, 0, 0, wc.hInstance, 0);
+        hwnd = CreateWindowEx(0, className, "Binder", 0, 0, 0, 0, 0, 0, 0, wc.hInstance, 0);
         icon = LoadImage(0, Path.Combine(AppContext.BaseDirectory, "Assets", "Binder.ico"), 1 /*IMAGE_ICON*/, 16, 16, 0x10 /*LR_LOADFROMFILE*/);
         taskbarCreated = RegisterWindowMessage("TaskbarCreated");
         Add();
@@ -87,6 +90,7 @@ internal sealed class TrayIcon : IDisposable
     {
         if (added) { var data = Data(); Shell_NotifyIcon(NIM_DELETE, ref data); added = false; }
         if (hwnd != 0) DestroyWindow(hwnd);
+        UnregisterClass(className, instance);
         if (icon != 0) DestroyIcon(icon);
     }
 
@@ -116,6 +120,7 @@ internal sealed class TrayIcon : IDisposable
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern ushort RegisterClass(ref WNDCLASS wc);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint CreateWindowEx(uint ex, string cls, string name, uint style, int x, int y, int w, int h, nint parent, nint menu, nint inst, nint param);
     [DllImport("user32.dll")] private static extern bool DestroyWindow(nint hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool UnregisterClass(string cls, nint inst);
     [DllImport("user32.dll")] private static extern nint DefWindowProc(nint hwnd, uint msg, nint wParam, nint lParam);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessage(string name);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint LoadImage(nint inst, string name, uint type, int cx, int cy, uint flags);

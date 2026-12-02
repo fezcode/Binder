@@ -16,6 +16,9 @@ public partial class App : Application
 
     internal static new App Current => (App)Application.Current;
 
+    internal static Binder.Core.Settings.BinderSettings Settings { get; } =
+        Binder.Core.Settings.BinderSettings.Load(Binder.Core.Settings.BinderSettings.DefaultFile);
+
     /// <summary>One pipe per user session, so another user's Binder is never reached.</summary>
     internal static string PipeName { get; } = $"Binder.Instance.{Environment.UserName}.{System.Diagnostics.Process.GetCurrentProcess().SessionId}";
 
@@ -89,6 +92,15 @@ public partial class App : Application
 
     internal void OpenWindow(string? path)
     {
+        // Control Panel, This PC and other virtual shell folders arrive as ::{CLSID} or shell: names when Binder
+        // opens folders; Binder can't show those, so File Explorer does.
+        if (path is not null && (path.TrimStart('"').StartsWith("::", StringComparison.Ordinal) || path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)))
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", path.Trim('"')) { UseShellExecute = false })?.Dispose(); }
+            catch (System.ComponentModel.Win32Exception) { }
+            if (windows.Count == 0 && !background) Quit();
+            return;
+        }
         var window = new MainWindow(path);
         windows.Add(window);
         window.Closed += (_, _) =>

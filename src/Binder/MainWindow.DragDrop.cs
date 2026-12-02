@@ -23,7 +23,7 @@ public sealed partial class MainWindow
     private void FileListDragItemsStarting(object sender, DragItemsStartingEventArgs e)
     {
         var paths = e.Items.OfType<RowVm>().Where(r => !r.IsNote).Select(r => r.Entry.Path).ToList();
-        if (paths.Count == 0) { e.Cancel = true; return; }
+        if (paths.Count == 0 || CurrentKind is not (LocationKind.Folder or LocationKind.Search or LocationKind.Recents)) { e.Cancel = true; return; }
         e.Data.Properties[InternalFormat] = string.Join('\n', paths); // fast path for drops inside Binder
         e.Data.RequestedOperation = DataPackageOperation.Copy | DataPackageOperation.Move;
         // Other apps get real StorageItems, created only if they actually ask for them.

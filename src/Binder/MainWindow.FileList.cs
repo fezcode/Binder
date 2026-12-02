@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Binder.Core.Formatting;
@@ -69,6 +70,7 @@ public sealed partial class MainWindow
     // ---- Loading -----------------------------------------------------------------------------------
 
     partial void OnNavigated(string folder) => _ = LoadFolderAsync(folder);
+
 
     private async Task LoadFolderAsync(string folder)
     {
@@ -230,10 +232,17 @@ public sealed partial class MainWindow
     {
         vm.IconRequested = true;
         var entry = vm.Entry;
-        Task.Run(() => icons.Get(entry.Path, entry.IsFolder, 16)).ContinueWith(t =>
+        _ = Apply();
+
+        async Task Apply()
         {
-            if (t.IsCompletedSuccessfully) DispatcherQueue.TryEnqueue(() => vm.Icon = IconImages.ToImageSource(t.Result));
-        });
+            try
+            {
+                var icon = await icons.GetAsync(entry.Path, entry.IsFolder, 16); // resumes on the UI thread
+                vm.Icon = IconImages.ToImageSource(icon);
+            }
+            catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException or ArgumentException) { }
+        }
     }
 
     private double NameTextWidth(RowVm vm) => Math.Max(20, columns.Name - NameChrome - vm.Row.Depth * 20);

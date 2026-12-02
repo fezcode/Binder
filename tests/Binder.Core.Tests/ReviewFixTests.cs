@@ -5,6 +5,7 @@ using Binder.Core.Watching;
 namespace Binder.Core.Tests;
 
 /// <summary>Regression tests for the final-review findings (C1, I1, I3, I4, I6).</summary>
+[Collection(DiskHeavy.Name)]
 public class ReviewFixTests
 {
     // C1: watching a folder must not stop other programs renaming its ancestors.

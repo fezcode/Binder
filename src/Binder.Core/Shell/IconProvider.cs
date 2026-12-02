@@ -4,60 +4,51 @@ using static Binder.Core.Shell.NativeMethods;
 
 namespace Binder.Core.Shell;
 
-/// <summary>
-/// One background STA thread for shell icon calls. Shell image APIs expect a single-threaded COM apartment;
-/// called from thread-pool (MTA) threads they intermittently return blank icons inside the app.
-/// </summary>
-internal static class ShellThread
-{
-    private static readonly System.Collections.Concurrent.BlockingCollection<Action> work = [];
-
-    static ShellThread()
-    {
-        var thread = new Thread(() => { foreach (var job in work.GetConsumingEnumerable()) job(); })
-        {
-            IsBackground = true,
-            Name = "Binder shell icons",
-        };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-    }
-
-    public static T Run<T>(Func<T> func)
-    {
-        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA && Thread.CurrentThread.Name == "Binder shell icons")
-            return func();
-        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        work.Add(() =>
-        {
-            try { done.SetResult(func()); }
-            catch (Exception e) { done.SetException(e); }
-        });
-        return done.Task.GetAwaiter().GetResult();
-    }
-}
-
 /// <summary>A premultiplied BGRA bitmap, top-down rows.</summary>
 public sealed record IconImage(int Width, int Height, byte[] Bgra);
 
 /// <summary>
-/// File and folder icons from the Windows shell. Call from a background thread, never the UI thread.
-/// Icons that look the same for every file of a type share one cache entry.
+/// File and folder icons from the Windows shell, loaded on <see cref="ShellWorkers"/> (STA threads, newest
+/// request first). Icons that look the same for every file of a type share one cache entry.
 /// </summary>
 public sealed class IconProvider
 {
     private static readonly HashSet<string> PerFileExtensions = new(StringComparer.OrdinalIgnoreCase) { ".exe", ".lnk", ".ico", ".url" };
     private static Guid FactoryId = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
-    // Lazy: concurrent first requests for one icon share a single shell call instead of racing.
-    private readonly ConcurrentDictionary<string, Lazy<IconImage>> cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ShellWorkers Workers = new(Math.Clamp(Environment.ProcessorCount / 2, 2, 4));
+    // One task per icon: concurrent first requests for the same icon share a single shell call.
+    private readonly ConcurrentDictionary<string, Task<IconImage>> cache = new(StringComparer.OrdinalIgnoreCase);
 
-    public IconImage Get(string path, bool isFolder, int sizePx)
+    /// <summary>Safe to call from the UI thread: all disk and shell work happens on the shell workers.</summary>
+    public async Task<IconImage> GetAsync(string path, bool isFolder, int sizePx)
     {
-        string key = CacheKey(path, isFolder) + "|" + sizePx;
-        var lazy = cache.GetOrAdd(key, _ => new Lazy<IconImage>(() => ShellThread.Run(() => Load(path, isFolder, sizePx))));
-        var icon = lazy.Value;
+        // A folder's key needs a disk check (desktop.ini), so it is worked out on a worker too.
+        string key = (isFolder ? await Workers.RunAsync(() => CacheKey(path, true)) : CacheKey(path, false)) + "|" + sizePx;
+        var task = cache.GetOrAdd(key, _ => Workers.RunAsync(() => LoadWithRetry(path, isFolder, sizePx)));
+        IconImage icon;
+        try { icon = await task; }
+        catch
+        {
+            cache.TryRemove(new KeyValuePair<string, Task<IconImage>>(key, task));
+            throw;
+        }
         // Never keep a blank icon: the shell sometimes hands one back transiently. Try again next time.
-        if (IsBlank(icon)) cache.TryRemove(new KeyValuePair<string, Lazy<IconImage>>(key, lazy));
+        if (IsBlank(icon)) cache.TryRemove(new KeyValuePair<string, Task<IconImage>>(key, task));
+        return icon;
+    }
+
+    /// <summary>Blocking form for background callers and tests. Never call from a shell worker.</summary>
+    public IconImage Get(string path, bool isFolder, int sizePx) => GetAsync(path, isFolder, sizePx).GetAwaiter().GetResult();
+
+    /// <summary>The shell occasionally returns an empty bitmap under concurrent load; it succeeds when asked again.</summary>
+    private static IconImage LoadWithRetry(string path, bool isFolder, int size)
+    {
+        var icon = Load(path, isFolder, size);
+        for (int attempt = 0; attempt < 2 && IsBlank(icon); attempt++)
+        {
+            Thread.Sleep(15);
+            icon = Load(path, isFolder, size);
+        }
         return icon;
     }
 

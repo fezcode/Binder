@@ -53,11 +53,17 @@ public sealed partial class MainWindow
         Title = TitleText.Text + " — Binder";
         HighlightSidebar();
         TitleIcon.Source = null;
-        Task.Run(() => icons.Get(folder, true, 20)).ContinueWith(t =>
+        _ = SetTitleIcon(folder);
+    }
+
+    private async Task SetTitleIcon(string folder)
+    {
+        try
         {
-            if (t.IsCompletedSuccessfully)
-                DispatcherQueue.TryEnqueue(() => { if (history.Current == folder) TitleIcon.Source = IconImages.ToImageSource(t.Result); });
-        });
+            var icon = await icons.GetAsync(folder, true, 20); // resumes on the UI thread
+            if (history.Current == folder) TitleIcon.Source = IconImages.ToImageSource(icon);
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException or ArgumentException) { }
     }
 
     private void GoBack() { if (history.CanGoBack) NavigateTo(history.GoBack(), addToHistory: false); }

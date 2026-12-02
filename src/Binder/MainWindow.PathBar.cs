@@ -61,12 +61,15 @@ public sealed partial class MainWindow
             crumbParts.Add(button);
 
             string path = crumb.Path;
-            Task.Run(() => icons.Get(path, !isFile, 16)).ContinueWith(t =>
-            {
-                if (t.IsCompletedSuccessfully) DispatcherQueue.TryEnqueue(() => image.Source = IconImages.ToImageSource(t.Result));
-            });
+            _ = SetCrumbIcon(image, path, !isFile);
         }
         FitCrumbs();
+    }
+
+    private async Task SetCrumbIcon(Image image, string path, bool isFolder)
+    {
+        try { image.Source = IconImages.ToImageSource(await icons.GetAsync(path, isFolder, 16)); }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException or ArgumentException) { }
     }
 
     /// <summary>

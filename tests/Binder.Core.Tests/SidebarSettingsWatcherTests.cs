@@ -96,6 +96,7 @@ public class SettingsTests
     }
 }
 
+[Collection(DiskHeavy.Name)]
 public class WatcherTests
 {
     private static async Task<int> CountAsync(Func<Task> act, FolderWatcher w, int waitMs = 1000)

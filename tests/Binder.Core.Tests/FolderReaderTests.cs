@@ -6,6 +6,7 @@ using Binder.Core.Shell;
 
 namespace Binder.Core.Tests;
 
+[Collection(DiskHeavy.Name)]
 public class FolderReaderTests
 {
     private static readonly FolderReader reader = new(new KindProvider());

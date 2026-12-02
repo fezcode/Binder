@@ -34,7 +34,7 @@ public sealed partial class MainWindow
         async Task Apply()
         {
             var tags = await Task.Run(() => Tags.Read(path));
-            if (tags.Count > 0) vm.TagBrushes = tags.Select(t => TagBrushCache[t]).ToList();
+            ShowTags(vm, tags);
         }
     }
 
@@ -45,7 +45,8 @@ public sealed partial class MainWindow
     private void FillTagMenu(IList<MenuFlyoutItemBase> items)
     {
         var selected = rows.Where(r => r.IsSelected && !r.IsNote).ToList();
-        var current = selected.Select(r => Tags.Read(r.Entry.Path)).ToList();
+        // Rows not yet shown (e.g. after Ctrl+A in a big folder) count as untagged until their tags are read.
+        var current = selected.Select(r => r.TagList).ToList();
         foreach (var color in Enum.GetValues<TagColor>())
         {
             var item = new ToggleMenuFlyoutItem
@@ -64,24 +65,43 @@ public sealed partial class MainWindow
         items.Add(clear);
     }
 
-    private void SetTag(IReadOnlyList<RowVm> targets, TagColor color, bool on)
+    private static void ShowTags(RowVm vm, IReadOnlyList<TagColor> tags)
     {
-        int failed = 0;
-        foreach (var vm in targets)
+        vm.TagList = tags;
+        vm.TagBrushes = tags.Select(t => TagBrushCache[t]).ToList();
+    }
+
+    /// <summary>Adds or removes one colour on every target; the files are read and written off the UI thread.</summary>
+    private async void SetTag(IReadOnlyList<RowVm> targets, TagColor color, bool on)
+    {
+        var paths = targets.Select(r => r.Entry.Path).ToList();
+        var results = await Task.Run(() => paths.Select(path =>
         {
-            var tags = Tags.Read(vm.Entry.Path).ToList();
+            var tags = Tags.Read(path).ToList();
             tags.Remove(color);
             if (on) tags.Add(color);
-            if (Tags.Write(vm.Entry.Path, tags)) vm.TagBrushes = tags.Select(t => TagBrushCache[t]).ToList();
+            return Tags.Write(path, tags) ? tags : null;
+        }).ToList());
+        int failed = 0;
+        for (int i = 0; i < targets.Count; i++)
+        {
+            if (results[i] is { } tags) ShowTags(targets[i], tags);
             else failed++;
         }
         if (failed > 0) ShowBanner(failed == targets.Count ? "Tags can't be saved here." : $"Tags couldn't be saved for {failed} item(s).");
     }
 
-    private void ClearTags(IReadOnlyList<RowVm> targets)
+    private async void ClearTags(IReadOnlyList<RowVm> targets)
     {
-        foreach (var vm in targets)
-            if (Tags.Write(vm.Entry.Path, [])) vm.TagBrushes = [];
+        var paths = targets.Select(r => r.Entry.Path).ToList();
+        var ok = await Task.Run(() => paths.Select(p => Tags.Write(p, [])).ToList());
+        int failed = 0;
+        for (int i = 0; i < targets.Count; i++)
+        {
+            if (ok[i]) ShowTags(targets[i], []);
+            else failed++;
+        }
+        if (failed > 0) ShowBanner($"Tags couldn't be removed from {failed} item(s).");
     }
 
     private void TagsButtonClick(object sender, RoutedEventArgs e)

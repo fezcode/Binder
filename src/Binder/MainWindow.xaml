@@ -328,7 +328,7 @@
                 <!-- Icons view: tiles over the same rows (top-level only). -->
                 <GridView x:Name="IconGrid" Visibility="Collapsed" SelectionMode="Extended" Padding="16,8,16,16" ShowsScrollingPlaceholders="False"
                           SelectionChanged="FileListSelectionChanged" DoubleTapped="FileListDoubleTapped" RightTapped="FileListRightTapped"
-                          PreviewKeyDown="FileListPreviewKeyDown" ContainerContentChanging="TileContainerContentChanging"
+                          PreviewKeyDown="FileListPreviewKeyDown" ContainerContentChanging="TileContainerContentChanging" CharacterReceived="FileListCharacterReceived"
                           CanDragItems="True" AllowDrop="True" DragItemsStarting="FileListDragItemsStarting" DragOver="FileListDragOver" Drop="FileListDrop" DragLeave="FileListDragLeave">
                     <GridView.Resources>
                         <SolidColorBrush x:Key="GridViewItemBackgroundSelected" Color="Transparent" />
@@ -374,7 +374,8 @@
                               ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                               ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
                               SelectionChanged="FileListSelectionChanged" DoubleTapped="FileListDoubleTapped" RightTapped="FileListRightTapped"
-                              PreviewKeyDown="FileListPreviewKeyDown" ContainerContentChanging="TileContainerContentChanging">
+                              PreviewKeyDown="FileListPreviewKeyDown" ContainerContentChanging="TileContainerContentChanging" CharacterReceived="FileListCharacterReceived"
+                              CanDragItems="True" AllowDrop="True" DragItemsStarting="FileListDragItemsStarting" DragOver="FileListDragOver" Drop="FileListDrop" DragLeave="FileListDragLeave">
                         <GridView.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <ItemsStackPanel Orientation="Horizontal" />

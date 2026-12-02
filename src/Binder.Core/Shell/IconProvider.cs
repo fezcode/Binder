@@ -61,6 +61,13 @@ public sealed class IconProvider
         return IsBlank(icon) ? null : icon;
     });
 
+    /// <summary>The item's icon only (never reads file content).</summary>
+    internal static Task<IconImage?> LoadIconOnlyAsync(string path, int size) => Workers.RunAsync(() =>
+    {
+        var icon = LoadWithRetry(path, Directory.Exists(path), Math.Min(size, 256));
+        return IsBlank(icon) ? null : icon;
+    });
+
     /// <summary>Blocking form for background callers and tests. Never call from a shell worker.</summary>
     public IconImage Get(string path, bool isFolder, int sizePx) => GetAsync(path, isFolder, sizePx).GetAwaiter().GetResult();
 

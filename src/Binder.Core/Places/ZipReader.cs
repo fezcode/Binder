@@ -53,13 +53,36 @@ public static class ZipReader
 
     private static string Child(string zipFile, string innerPath) => Path.Combine(zipFile, innerPath.Replace('/', '\\'));
 
+    /// <summary>Binder's folder for files opened from archives.</summary>
+    public static string TempRoot { get; } = Path.Combine(Path.GetTempPath(), "Binder", "zip");
+
+    /// <summary>Removes copies opened from archives longer ago than <paramref name="maxAge"/> (in use ones are skipped).</summary>
+    /// <returns>How many copies were removed.</returns>
+    public static int CleanTemp(string root, TimeSpan maxAge)
+    {
+        int removed = 0;
+        try
+        {
+            if (!Directory.Exists(root)) return 0;
+            foreach (var dir in Directory.EnumerateDirectories(root))
+            {
+                if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(dir) < maxAge) continue;
+                try { Directory.Delete(dir, recursive: true); removed++; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // still open in an app
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return removed;
+    }
+
     /// <summary>Extracts one file from a ZIP location to Binder's temp folder (for opening) and returns its path.</summary>
     public static Task<string> ExtractForOpenAsync(string zipLocation, CancellationToken ct) => Task.Run(() =>
     {
         var (zip, inner) = Location.SplitZip(zipLocation) ?? throw new FileNotFoundException("Not inside an archive.", zipLocation);
         string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(zip.ToLowerInvariant() + "|" + inner)))[..16];
-        string folder = Path.Combine(Path.GetTempPath(), "Binder", "zip", key);
+        string folder = Path.Combine(TempRoot, key);
         Directory.CreateDirectory(folder);
+        Directory.SetLastWriteTimeUtc(folder, DateTime.UtcNow); // freshly used: keep it through cleanup
         string target = Path.Combine(folder, Path.GetFileName(inner.Replace('/', '\\')));
         using var archive = ZipFile.OpenRead(zip);
         var entry = archive.Entries.FirstOrDefault(e => string.Equals(e.FullName.Replace('\\', '/'), inner, StringComparison.OrdinalIgnoreCase))

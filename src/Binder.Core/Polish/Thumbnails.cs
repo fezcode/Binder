@@ -6,5 +6,7 @@ namespace Binder.Core.Polish;
 public static class Thumbnails
 {
     /// <returns>The thumbnail, or the item's icon when the shell has no thumbnail for it; null if neither is available.</returns>
-    public static Task<IconImage?> GetAsync(string path, int size) => IconProvider.LoadThumbnailAsync(path, size);
+    /// Online-only cloud files get their icon: a thumbnail would download the whole file.
+    public static Task<IconImage?> GetAsync(string path, int size) =>
+        CloudFiles.IsOnlineOnly(path) ? IconProvider.LoadIconOnlyAsync(path, size) : IconProvider.LoadThumbnailAsync(path, size);
 }

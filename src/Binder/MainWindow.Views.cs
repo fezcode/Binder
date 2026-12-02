@@ -41,7 +41,9 @@ public sealed partial class MainWindow
     /// <summary>Small icons for rows shown outside List view (its own loader only runs while it is visible).</summary>
     private void SmallIconContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        if (!args.InRecycleQueue && args.Item is RowVm { IsNote: false, IconRequested: false } vm) LoadIcon(vm);
+        if (args.InRecycleQueue || args.Item is not RowVm { IsNote: false } vm) return;
+        if (!vm.IconRequested) LoadIcon(vm);
+        LoadTags(vm);
     }
 
     private void ApplyView(ViewMode mode, bool save)
@@ -86,7 +88,9 @@ public sealed partial class MainWindow
     /// <summary>Thumbnails and large icons for tiles, loaded as tiles appear.</summary>
     private void TileContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        if (args.InRecycleQueue || args.Item is not RowVm vm || vm.IsNote || vm.LargeIconRequested) return;
+        if (args.InRecycleQueue || args.Item is not RowVm vm || vm.IsNote) return;
+        LoadTags(vm);
+        if (vm.LargeIconRequested) return;
         vm.LargeIconRequested = true;
         string path = vm.Entry.Path;
         _ = Load();
@@ -126,6 +130,13 @@ public sealed partial class MainWindow
         columnLast.RightTapped += FileListRightTapped;
         columnLast.PreviewKeyDown += FileListPreviewKeyDown;
         columnLast.ContainerContentChanging += SmallIconContainerContentChanging;
+        columnLast.CharacterReceived += FileListCharacterReceived;
+        columnLast.CanDragItems = true;
+        columnLast.AllowDrop = true;
+        columnLast.DragItemsStarting += FileListDragItemsStarting;
+        columnLast.DragOver += FileListDragOver;
+        columnLast.Drop += FileListDrop;
+        columnLast.DragLeave += FileListDragLeave;
         columnLast.ItemTemplate = ColumnTemplate();
         columnLast.ItemsSource = rows;
         ColumnsPanel.Children.Add(columnLast);

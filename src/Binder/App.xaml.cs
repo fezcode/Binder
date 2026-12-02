@@ -84,7 +84,12 @@ public partial class App : Application
         }
 
         ui = DispatcherQueue.GetForCurrentThread();
-        if (isPrimary) pipeServer = new InstancePipe(PipeName).Serve(OnHandOff);
+        if (isPrimary)
+        {
+            pipeServer = new InstancePipe(PipeName).Serve(OnHandOff);
+            // Files opened from archives in earlier sessions are no longer needed.
+            _ = Task.Run(() => Binder.Core.Places.ZipReader.CleanTemp(Binder.Core.Places.ZipReader.TempRoot, TimeSpan.FromDays(1)));
+        }
 
         if (startInBackground) SetBackgroundMode(true);
         else OpenWindow(path);

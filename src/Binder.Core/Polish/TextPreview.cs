@@ -9,6 +9,7 @@ public static class TextPreview
 
     public static string? Read(string path)
     {
+        if (CloudFiles.IsOnlineOnly(path)) return null; // reading would download it
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

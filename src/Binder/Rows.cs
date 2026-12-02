@@ -86,6 +86,9 @@ public sealed partial class RowVm : INotifyPropertyChanged
     private IReadOnlyList<Brush> tagBrushes = [];
     /// <summary>Colour dots for the item's tags (read lazily).</summary>
     public IReadOnlyList<Brush> TagBrushes { get => tagBrushes; set => Set(ref tagBrushes, value); }
+
+    /// <summary>The item's tags as last read or written (so menus never read files on the UI thread).</summary>
+    public IReadOnlyList<Binder.Core.Polish.TagColor> TagList { get; set; } = [];
     public bool TagsRequested { get; set; }
 
     /// <summary>The tile pill in the Icons view: accent when selected, grey on hover.</summary>

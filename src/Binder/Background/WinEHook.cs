@@ -21,6 +21,8 @@ internal sealed class WinEHook : IDisposable
     private uint threadId;
     private nint hook;
     private bool swallowing; // between a taken-over E press and its release
+    // Test seam: lets an automated (injected) Win+E through, so the hook can be checked without a person at the keyboard.
+    private static readonly bool AcceptInjected = Environment.GetEnvironmentVariable("BINDER_TEST_INJECTED_WINE") == "1";
 
     public WinEHook(Action onWinE)
     {
@@ -48,7 +50,7 @@ internal sealed class WinEHook : IDisposable
             var info = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
             int msg = (int)wParam;
             bool down = msg is WM_KEYDOWN or WM_SYSKEYDOWN, up = msg is WM_KEYUP or WM_SYSKEYUP;
-            bool injected = (info.flags & LLKHF_INJECTED) != 0;
+            bool injected = (info.flags & LLKHF_INJECTED) != 0 && !(AcceptInjected && info.vkCode == VK_E);
             if (swallowing && !injected && info.vkCode == VK_E)
             {
                 if (up) swallowing = false;

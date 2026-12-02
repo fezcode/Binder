@@ -84,6 +84,10 @@ background mode. "Open folders with Binder" (`DefaultFileManager`) writes only H
 records what it replaced; `Binder.exe --restore-explorer` undoes it. Tests use
 `HKCU\Software\BinderTests\…` and never enable the real mode.
 
+The running instance confirms each hand-off once its UI thread acted on it; a per-session mutex picks
+the primary. For automated runs next to the user's own Binder, set `BINDER_INSTANCE=.test` (separate
+pipe and mutex); `BINDER_TEST_INJECTED_WINE=1` lets a synthetic Win+E reach the hook.
+
 Tags live in the `:Binder.Tags` NTFS stream (`Tags`), restoring LastWriteTime and read-only.
 
 ## Self-contained WinUI 3

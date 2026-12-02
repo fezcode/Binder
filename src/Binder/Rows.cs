@@ -98,6 +98,16 @@ public sealed partial class RowVm : INotifyPropertyChanged
 
     public double RowOpacity => isCut ? 0.5 : 1;
 
+    private bool isDropTarget;
+    /// <summary>A folder row being dragged over: outlined with the accent.</summary>
+    public bool IsDropTarget
+    {
+        get => isDropTarget;
+        set { if (isDropTarget != value) { isDropTarget = value; Raise(nameof(DropOutline)); } }
+    }
+
+    public Brush DropOutline => (Brush)Application.Current.Resources[isDropTarget ? "AccentBrush" : "TransparentBrush"];
+
     private bool isSelected, isHovered, isBand;
 
     /// <summary>Selected rows show their detail columns in white on the accent pill; others in grey.</summary>

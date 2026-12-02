@@ -224,7 +224,9 @@
                 <ListView x:Name="FileList" SelectionMode="Extended" Padding="0,4,0,8"
                           ContainerContentChanging="FileListContainerContentChanging" SelectionChanged="FileListSelectionChanged"
                           DoubleTapped="FileListDoubleTapped" PreviewKeyDown="FileListPreviewKeyDown" CharacterReceived="FileListCharacterReceived"
-                          RightTapped="FileListRightTapped" Background="Transparent">
+                          RightTapped="FileListRightTapped" Background="Transparent"
+                          CanDragItems="True" AllowDrop="True" DragItemsStarting="FileListDragItemsStarting"
+                          DragOver="FileListDragOver" Drop="FileListDrop" DragLeave="FileListDragLeave">
                     <ListView.Resources>
                         <!-- The row template draws its own rounded pill (RowVm.RowBackground); the item's square
                              backgrounds stay transparent in every state. -->
@@ -255,6 +257,7 @@
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="local:RowVm">
                             <Grid Height="24" CornerRadius="12" Background="{x:Bind RowBackground, Mode=OneWay}" Opacity="{x:Bind RowOpacity, Mode=OneWay}"
+                                  BorderBrush="{x:Bind DropOutline, Mode=OneWay}" BorderThickness="2"
                                   PointerEntered="RowPointerEntered" PointerExited="RowPointerExited" PointerCanceled="RowPointerExited">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="{Binding NameWidth, Source={StaticResource Columns}}" />

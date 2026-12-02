@@ -112,6 +112,7 @@ public sealed partial class MainWindow
                 };
                 ToolTipService.SetToolTip(button, item.Path);
                 button.Click += (_, _) => NavigateTo(item.Path);
+                AttachDropTarget(button, () => item.Path);
                 sidebarButtons.Add((item, button));
                 SidebarPanel.Children.Add(button);
             }

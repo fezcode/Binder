@@ -1,0 +1,128 @@
+using Binder.Core.Operations;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.ApplicationModel.DataTransfer.DragDrop;
+using Windows.Storage;
+
+namespace Binder;
+
+/// <summary>
+/// Drag and drop with Explorer's rules: same drive moves, another drive copies; Ctrl forces copy, Shift
+/// forces move. Drops land on the folder row under the pointer, a sidebar item, a path segment, or the
+/// folder on screen. Dragging out offers real files to Explorer, the desktop and other apps.
+/// </summary>
+public sealed partial class MainWindow
+{
+    private const string InternalFormat = "Binder.Paths";
+    private RowVm? dropRow;
+
+    // ---- drag out -------------------------------------------------------------------------------------
+
+    private void FileListDragItemsStarting(object sender, DragItemsStartingEventArgs e)
+    {
+        var paths = e.Items.OfType<RowVm>().Where(r => !r.IsNote).Select(r => r.Entry.Path).ToList();
+        if (paths.Count == 0) { e.Cancel = true; return; }
+        e.Data.Properties[InternalFormat] = string.Join('\n', paths); // fast path for drops inside Binder
+        e.Data.RequestedOperation = DataPackageOperation.Copy | DataPackageOperation.Move;
+        // Other apps get real StorageItems, created only if they actually ask for them.
+        e.Data.SetDataProvider(StandardDataFormats.StorageItems, async request =>
+        {
+            var deferral = request.GetDeferral();
+            try
+            {
+                var items = new List<IStorageItem>();
+                foreach (var p in paths)
+                {
+                    try { items.Add(Directory.Exists(p) ? await StorageFolder.GetFolderFromPathAsync(p) : await StorageFile.GetFileFromPathAsync(p)); }
+                    catch (Exception ex) when (ex is FileNotFoundException or UnauthorizedAccessException or ArgumentException) { }
+                }
+                request.SetData(items);
+            }
+            finally { deferral.Complete(); }
+        });
+    }
+
+    // ---- drop in: the list ------------------------------------------------------------------------------
+
+    private void FileListDragOver(object sender, DragEventArgs e)
+    {
+        var row = (e.OriginalSource as FrameworkElement)?.DataContext as RowVm;
+        var target = row is { IsNote: false, Entry.IsFolder: true } ? row : null;
+        if (dropRow != target)
+        {
+            if (dropRow is not null) dropRow.IsDropTarget = false;
+            dropRow = target;
+            if (target is not null) target.IsDropTarget = true;
+        }
+        Accept(e, target?.Entry.Path ?? tree.Folder);
+    }
+
+    private void FileListDragLeave(object sender, DragEventArgs e) => ClearDropRow();
+
+    private async void FileListDrop(object sender, DragEventArgs e)
+    {
+        string? target = dropRow?.Entry.Path ?? tree.Folder;
+        ClearDropRow();
+        await DropAsync(e, target);
+    }
+
+    private void ClearDropRow()
+    {
+        if (dropRow is not null) dropRow.IsDropTarget = false;
+        dropRow = null;
+    }
+
+    // ---- drop in: sidebar items and path segments ----------------------------------------------------
+
+    /// <summary>Makes an element accept drops into the folder <paramref name="folder"/> returns.</summary>
+    private void AttachDropTarget(UIElement element, Func<string?> folder)
+    {
+        element.AllowDrop = true;
+        element.DragOver += (_, e) => Accept(e, folder());
+        element.Drop += async (_, e) => await DropAsync(e, folder());
+    }
+
+    // ---- shared ------------------------------------------------------------------------------------------
+
+    private void Accept(DragEventArgs e, string? target)
+    {
+        if (target is null || !(e.DataView.Properties.ContainsKey(InternalFormat) || e.DataView.Contains(StandardDataFormats.StorageItems)))
+        {
+            e.AcceptedOperation = DataPackageOperation.None;
+            return;
+        }
+        var kind = ChooseKind(e, SourcesFast(e), target);
+        e.AcceptedOperation = kind == TransferKind.Copy ? DataPackageOperation.Copy : DataPackageOperation.Move;
+        e.DragUIOverride.Caption = (kind == TransferKind.Copy ? "Copy to " : "Move to ") + FolderName(target);
+        e.DragUIOverride.IsCaptionVisible = true;
+    }
+
+    private async Task DropAsync(DragEventArgs e, string? target)
+    {
+        if (target is null) return;
+        var deferral = e.GetDeferral();
+        try
+        {
+            var paths = SourcesFast(e);
+            if (paths.Count == 0 && e.DataView.Contains(StandardDataFormats.StorageItems))
+                paths = (await e.DataView.GetStorageItemsAsync()).Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList();
+            if (paths.Count == 0) return;
+            if (DropRules.IsNoOp(paths, target)) return; // back into its own folder, or a folder onto itself
+            var kind = ChooseKind(e, paths, target);
+            Fire(() => operations.CopyOrMoveAsync(kind, paths, target));
+        }
+        finally { deferral.Complete(); }
+    }
+
+    private static List<string> SourcesFast(DragEventArgs e) =>
+        e.DataView.Properties.TryGetValue(InternalFormat, out var v) && v is string s
+            ? s.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList()
+            : [];
+
+    private static TransferKind ChooseKind(DragEventArgs e, IReadOnlyList<string> sources, string target) =>
+        DropRules.ChooseKind(e.Modifiers.HasFlag(DragDropModifiers.Control), e.Modifiers.HasFlag(DragDropModifiers.Shift), sources, target);
+
+    private static string FolderName(string folder) =>
+        Path.GetFileName(folder.TrimEnd('\\')) is { Length: > 0 } n ? n : folder;
+}

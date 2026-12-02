@@ -56,7 +56,11 @@ public sealed partial class MainWindow
                 Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { image, label } },
             };
             ToolTipService.SetToolTip(button, crumb.Path);
-            if (!isFile) button.Click += (_, _) => NavigateTo(crumb.Path);
+            if (!isFile)
+            {
+                button.Click += (_, _) => NavigateTo(crumb.Path);
+                AttachDropTarget(button, () => crumb.Path);
+            }
             Crumbs.Children.Add(button);
             crumbParts.Add(button);
 

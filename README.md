@@ -78,6 +78,36 @@ Press **Ctrl+F** (or the magnifying glass) and type to find items whose names co
 anywhere below the folder on screen. Indexed folders answer from the Windows Search index; others
 are scanned, with results appearing as they're found.
 
+## Views, preview and tags
+
+Switch between **List**, **Icons**, **Columns** and **Gallery** with the view button or
+**Ctrl+1** to **Ctrl+4**. Icons and Gallery show real thumbnails of photos, videos and documents;
+Columns shows the folders above you side by side with a preview of the selected file. Every view
+supports the same selection, shortcuts, menus and dragging.
+
+Press **Space** to preview the selected item without opening it: pictures, the start of text files,
+or a large icon with details for everything else. The arrow keys move through the folder while the
+preview is open; **Space** or **Esc** closes it.
+
+Give items colour tags (red, orange, yellow, green, blue, purple, gray) from the tag button or the
+right-click menu. The dots appear after the name. Tags are stored with the file on NTFS drives and never
+change its contents or its modified date. **Share** sends selected files through the Windows share sheet.
+
+## Tabs and settings
+
+**Ctrl+T** opens a new tab, **Ctrl+W** closes it and **Ctrl+Tab** switches. Middle-click a folder, or
+right-click it and choose **Open in New Tab**. Each tab keeps its own back and forward history.
+
+**Settings** (in the **⋯** menu, or **Ctrl+,**) chooses the window button side, the accent colour,
+hidden files and the default view.
+
+## Use Binder instead of File Explorer
+
+In Settings, turn on **Open folders with Binder**. Folders and drives you open anywhere, and **Win+E**,
+then open in Binder, which starts quietly at sign-in with a tray icon so new windows appear instantly.
+Only your own user settings change. Turning the switch off, pressing **Restore Explorer**, or
+uninstalling Binder puts File Explorer back exactly as it was.
+
 ## Keyboard shortcuts
 
 | Action | Shortcut |
@@ -98,6 +128,10 @@ are scanned, with results appearing as they're found.
 | Move to Recycle Bin / delete permanently | Delete / Shift+Delete |
 | Undo / redo | Ctrl+Z / Ctrl+Y |
 | Search | Ctrl+F |
+| Quick preview | Space |
+| List / Icons / Columns / Gallery | Ctrl+1 / 2 / 3 / 4 |
+| New tab / close tab / next tab | Ctrl+T / Ctrl+W / Ctrl+Tab |
+| Settings | Ctrl+, |
 
 ## Build
 
@@ -120,8 +154,8 @@ Binder is being built in phases, each tested before the next starts.
 2. **Operate** — done: copy, move, rename, delete to the Recycle Bin with undo, drag and drop, the
    Windows right-click menu.
 3. **Find & places** — done: search, Recents, network, Recycle Bin, ZIP folders, favorites.
-4. **Views & polish** — icon, column and gallery views, quick preview, tags, tabs, settings, and an
-   optional switch to make Binder your default file manager.
+4. **Views & polish** — done: icon, column and gallery views, quick preview, tags, tabs, settings,
+   and an optional switch to make Binder your default file manager.
 5. **Ship** — installer and releases.
 
 ## License

@@ -73,6 +73,19 @@ pointer on it for 600 ms sends Win+Z (only when Binder is the foreground window)
 opens the same Windows 11 snap layouts flyout (`Binder.Core.Shell.SnapLayouts`; its
 `INPUT` struct must stay 40 bytes on x64 or `SendInput` silently fails — there is a test).
 
+## Single instance and background mode
+
+Every launch first offers its folder to a running Binder over the per-user pipe
+(`App.PipeName`, `Binder.Core.Polish.InstancePipe`); if one answers, the new process exits.
+`--background` runs with no window, a tray icon and a Win+E low-level keyboard hook
+(`Background/`; the hook swallows E and taps VK 0xE8 so Start doesn't open). The app uses
+`DispatcherShutdownMode.OnExplicitShutdown` and quits on the last window only when not in
+background mode. "Open folders with Binder" (`DefaultFileManager`) writes only HKCU and
+records what it replaced; `Binder.exe --restore-explorer` undoes it. Tests use
+`HKCU\Software\BinderTests\…` and never enable the real mode.
+
+Tags live in the `:Binder.Tags` NTFS stream (`Tags`), restoring LastWriteTime and read-only.
+
 ## Self-contained WinUI 3
 
 `WindowsAppSDKSelfContained=true` plus `--self-contained` ship both runtimes in

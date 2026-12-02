@@ -67,8 +67,8 @@ public sealed partial class MainWindow : IOperationsHost
         var wanted = new HashSet<string>(paths.Select(p => p.TrimEnd('\\')), StringComparer.OrdinalIgnoreCase);
         var matches = rows.Where(r => !r.IsNote && wanted.Contains(r.Entry.Path.TrimEnd('\\'))).ToList();
         if (matches.Count == 0) return;
-        FileList.SelectedItems.Clear();
-        foreach (var vm in matches) FileList.SelectedItems.Add(vm);
-        FileList.ScrollIntoView(matches[0]);
+        ActiveList.SelectedItems.Clear();
+        foreach (var vm in matches) ActiveList.SelectedItems.Add(vm);
+        ActiveList.ScrollIntoView(matches[0]);
     }
 }

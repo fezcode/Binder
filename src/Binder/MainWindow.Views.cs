@@ -1,0 +1,223 @@
+using Binder.Core.Model;
+using Binder.Core.Places;
+using Binder.Core.Polish;
+using Binder.Core.Settings;
+using Binder.Imaging;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+
+namespace Binder;
+
+/// <summary>
+/// List, Icons, Columns and Gallery views. All four show the same rows (the current folder), so selection,
+/// commands, menus and drag-and-drop work identically; only List view expands folders in place.
+/// </summary>
+public sealed partial class MainWindow
+{
+    private ListView? columnLast; // the current folder's column in Columns view
+
+    /// <summary>The control showing the current folder's rows in the active view.</summary>
+    private ListViewBase ActiveList => settings.View switch
+    {
+        ViewMode.Icons => IconGrid,
+        ViewMode.Gallery => GalleryStrip,
+        ViewMode.Columns when columnLast is not null => columnLast,
+        _ => FileList,
+    };
+
+    private void ConfigureViews() => ApplyView(settings.View, save: false);
+
+    private void ViewMenuClick(object sender, RoutedEventArgs e) =>
+        ApplyView(Enum.Parse<ViewMode>((string)((FrameworkElement)sender).Tag), save: true);
+
+    /// <summary>After a navigation: Columns view rebuilds its columns; Gallery shows the first item.</summary>
+    private void OnViewNavigated()
+    {
+        if (settings.View == ViewMode.Columns) { BuildColumns(); BindRows(); }
+        UpdateGalleryPreview();
+    }
+
+    /// <summary>Small icons for rows shown outside List view (its own loader only runs while it is visible).</summary>
+    private void SmallIconContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (!args.InRecycleQueue && args.Item is RowVm { IsNote: false, IconRequested: false } vm) LoadIcon(vm);
+    }
+
+    private void ApplyView(ViewMode mode, bool save)
+    {
+        var keep = SelectedPaths();
+        foreach (var vm in rows) vm.IsSelected = false;
+        settings.View = mode;
+        if (save) SaveSettings();
+        if (mode != ViewMode.List)
+        {
+            // Only List view expands folders in place: the others show the folder's own items.
+            foreach (var path in tree.ExpandedPaths.ToList()) tree.Collapse(path);
+            SyncRows();
+        }
+        FileList.Visibility = mode == ViewMode.List ? Visibility.Visible : Visibility.Collapsed;
+        ListHeaderHost.Visibility = mode == ViewMode.List ? Visibility.Visible : Visibility.Collapsed;
+        IconGrid.Visibility = mode == ViewMode.Icons ? Visibility.Visible : Visibility.Collapsed;
+        ColumnsHost.Visibility = mode == ViewMode.Columns ? Visibility.Visible : Visibility.Collapsed;
+        GalleryHost.Visibility = mode == ViewMode.Gallery ? Visibility.Visible : Visibility.Collapsed;
+        if (mode == ViewMode.Columns) BuildColumns();
+        BindRows();
+        SyncViewMenu();
+        SelectPaths(keep);
+        UpdateGalleryPreview();
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ActiveList.Focus(FocusState.Programmatic));
+    }
+
+    /// <summary>Points every view at the current row collection (after a rebuild).</summary>
+    private void BindRows()
+    {
+        FileList.ItemsSource = rows;
+        IconGrid.ItemsSource = settings.View == ViewMode.Icons ? rows : null;
+        GalleryStrip.ItemsSource = settings.View == ViewMode.Gallery ? rows : null;
+        if (columnLast is not null) columnLast.ItemsSource = settings.View == ViewMode.Columns ? rows : null;
+    }
+
+    /// <summary>Thumbnails and large icons for tiles, loaded as tiles appear.</summary>
+    private void TileContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.InRecycleQueue || args.Item is not RowVm vm || vm.IsNote || vm.LargeIconRequested) return;
+        vm.LargeIconRequested = true;
+        string path = vm.Entry.Path;
+        _ = Load();
+        async Task Load()
+        {
+            var image = Location.KindOf(path) == LocationKind.Zip ? null : await Thumbnails.GetAsync(path, 96);
+            image ??= await icons.GetAsync(path, vm.Entry.IsFolder, 48);
+            vm.LargeIcon = IconImages.ToImageSource(image);
+        }
+    }
+
+    // ---- Columns ----------------------------------------------------------------------------------------
+
+    /// <summary>Up to two ancestor columns (with the next folder highlighted), then the current folder.</summary>
+    private void BuildColumns()
+    {
+        ColumnsPanel.Children.Clear();
+        columnLast = null;
+        if (tree.Folder is not { } folder) return;
+        if (Location.IsWritable(folder))
+        {
+            var chain = new List<string>();
+            for (string? p = Path.GetDirectoryName(folder.TrimEnd('\\')); p is not null && chain.Count < 2; p = Path.GetDirectoryName(p.TrimEnd('\\')))
+                chain.Insert(0, p);
+            string next = folder;
+            for (int i = chain.Count - 1; i >= 0; i--)
+            {
+                ColumnsPanel.Children.Insert(0, AncestorColumn(chain[i], next));
+                next = chain[i];
+            }
+        }
+        columnLast = NewColumn();
+        columnLast.SelectionMode = ListViewSelectionMode.Extended;
+        columnLast.SelectionChanged += FileListSelectionChanged;
+        columnLast.SelectionChanged += (_, _) => UpdateColumnPreview();
+        columnLast.DoubleTapped += FileListDoubleTapped;
+        columnLast.RightTapped += FileListRightTapped;
+        columnLast.PreviewKeyDown += FileListPreviewKeyDown;
+        columnLast.ContainerContentChanging += SmallIconContainerContentChanging;
+        columnLast.ItemTemplate = ColumnTemplate();
+        columnLast.ItemsSource = rows;
+        ColumnsPanel.Children.Add(columnLast);
+        ColumnsPanel.Children.Add(new Border { Width = 260, CornerRadius = new CornerRadius(12), Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x22, 0x22, 0x25)), Child = new StackPanel { Padding = new Thickness(16), Spacing = 10 } });
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ColumnsHost.ChangeView(ColumnsHost.ScrollableWidth, null, null, true));
+    }
+
+    private static ListView NewColumn() => new()
+    {
+        Width = 240,
+        CornerRadius = new CornerRadius(12),
+        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x22, 0x22, 0x25)),
+        Padding = new Thickness(4),
+    };
+
+    private ListView AncestorColumn(string folder, string highlighted)
+    {
+        var column = NewColumn();
+        column.SelectionMode = ListViewSelectionMode.Single;
+        column.ItemTemplate = ColumnTemplate();
+        column.ContainerContentChanging += SmallIconContainerContentChanging;
+        _ = Fill();
+        return column;
+
+        async Task Fill()
+        {
+            var result = await Places.ReadAsync(folder, settings.ShowHidden, default);
+            var items = result.Entries.OrderBy(e => e, Comparer<FileEntry>.Create(settings.Sort.Compare)).Select(e => new RowVm(new TreeRow(e, 0, false, RowNote.None))).ToList();
+            column.ItemsSource = items;
+            if (items.FirstOrDefault(v => string.Equals(v.Entry.Path.TrimEnd('\\'), highlighted.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) is { } on)
+            {
+                column.SelectedItem = on;
+                column.ScrollIntoView(on);
+            }
+            column.SelectionChanged += (_, _) =>
+            {
+                if (column.SelectedItem is RowVm { Entry.IsFolder: true } picked && !string.Equals(picked.Entry.Path, highlighted, StringComparison.OrdinalIgnoreCase))
+                    NavigateTo(picked.Entry.Path);
+            };
+        }
+    }
+
+    private static DataTemplate ColumnTemplate() => (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+        """
+        <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+            <Grid Height="26" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Image Source="{Binding Icon}" Width="16" Height="16" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Entry.Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="13" />
+                <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="9" Opacity="{Binding ChevronOpacity}" FontFamily="Segoe Fluent Icons" />
+            </Grid>
+        </DataTemplate>
+        """);
+
+    /// <summary>The preview column: what the selected file is.</summary>
+    private void UpdateColumnPreview()
+    {
+        if (ColumnsPanel.Children.LastOrDefault() is not Border { Child: StackPanel panel }) return;
+        panel.Children.Clear();
+        if (columnLast?.SelectedItem is not RowVm { IsNote: false } vm) return;
+        var image = new Image { Width = 200, Height = 200, Stretch = Stretch.Uniform };
+        panel.Children.Add(image);
+        panel.Children.Add(new TextBlock { Text = vm.Entry.Name, FontSize = 14, TextWrapping = TextWrapping.Wrap, FontFamily = (FontFamily)Application.Current.Resources["UiFontSemiBold"] });
+        panel.Children.Add(new TextBlock { Text = $"{vm.KindText}\n{vm.SizeText}\nModified {vm.DateText}", Foreground = (Brush)Application.Current.Resources["SecondaryText"], FontSize = 12, TextWrapping = TextWrapping.Wrap });
+        _ = Load();
+        async Task Load()
+        {
+            var img = await Thumbnails.GetAsync(vm.Entry.Path, 256) ?? await icons.GetAsync(vm.Entry.Path, vm.Entry.IsFolder, 48);
+            image.Source = IconImages.ToImageSource(img);
+        }
+    }
+
+    // ---- Gallery ----------------------------------------------------------------------------------------
+
+    private void UpdateGalleryPreview()
+    {
+        if (settings.View != ViewMode.Gallery) return;
+        var vm = GalleryStrip.SelectedItem as RowVm ?? rows.FirstOrDefault(r => !r.IsNote);
+        GalleryImage.Source = null;
+        GalleryCaption.Text = vm is null ? "" : $"{vm.Entry.Name}  ·  {vm.KindText}  ·  {vm.SizeText}";
+        if (vm is null) return;
+        string path = vm.Entry.Path;
+        _ = Load();
+        async Task Load()
+        {
+            var img = await Thumbnails.GetAsync(path, 1024) ?? await icons.GetAsync(path, vm.Entry.IsFolder, 256);
+            if ((GalleryStrip.SelectedItem as RowVm ?? rows.FirstOrDefault(r => !r.IsNote))?.Entry.Path == path) GalleryImage.Source = IconImages.ToImageSource(img);
+        }
+    }
+
+    private void SyncViewMenu()
+    {
+        ViewList.IsChecked = settings.View == ViewMode.List;
+        ViewIcons.IsChecked = settings.View == ViewMode.Icons;
+        ViewColumns.IsChecked = settings.View == ViewMode.Columns;
+        ViewGallery.IsChecked = settings.View == ViewMode.Gallery;
+    }
+}

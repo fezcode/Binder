@@ -17,8 +17,8 @@ public sealed partial class MainWindow
     {
         if (vm.IsNote) return;
         if (renaming is not null && renaming != vm) renaming.IsRenaming = false;
-        FileList.SelectedItem = vm;
-        FileList.ScrollIntoView(vm);
+        ActiveList.SelectedItem = vm;
+        ActiveList.ScrollIntoView(vm);
         renaming = vm;
         vm.IsRenaming = true; // RenameBoxLoaded focuses the box once it is visible
     }
@@ -61,7 +61,7 @@ public sealed partial class MainWindow
     {
         if (renaming is { } vm) vm.IsRenaming = false;
         renaming = null;
-        FileList.Focus(FocusState.Programmatic);
+        ActiveList.Focus(FocusState.Programmatic);
     }
 
     private async Task CommitRenameAsync(TextBox box)
@@ -74,7 +74,7 @@ public sealed partial class MainWindow
             vm.IsRenaming = false;
             renaming = null;
             if (newName.Length > 0 && newName != vm.Entry.Name) await operations.RenameAsync(vm.Entry.Path, newName);
-            FileList.Focus(FocusState.Programmatic);
+            ActiveList.Focus(FocusState.Programmatic);
         }
         finally { renameCommitting = false; }
     }

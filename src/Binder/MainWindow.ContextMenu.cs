@@ -20,14 +20,14 @@ public sealed partial class MainWindow
         {
             if (!vm.IsSelected)
             {
-                FileList.SelectedItems.Clear();
-                FileList.SelectedItem = vm;
+                ActiveList.SelectedItems.Clear();
+                ActiveList.SelectedItem = vm;
             }
             ItemMenu().ShowAt(FileList, new FlyoutShowOptions { Position = e.GetPosition(FileList) });
         }
         else
         {
-            FileList.SelectedItems.Clear();
+            ActiveList.SelectedItems.Clear();
             BackgroundMenu().ShowAt(FileList, new FlyoutShowOptions { Position = e.GetPosition(FileList) });
         }
     }

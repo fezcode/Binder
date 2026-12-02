@@ -122,10 +122,10 @@
                             </StackPanel>
                             <Button.Flyout>
                                 <MenuFlyout Placement="Bottom">
-                                    <RadioMenuFlyoutItem Text="as List" IsChecked="True" GroupName="view" />
-                                    <RadioMenuFlyoutItem Text="as Icons (coming later)" GroupName="view" IsEnabled="False" />
-                                    <RadioMenuFlyoutItem Text="as Columns (coming later)" GroupName="view" IsEnabled="False" />
-                                    <RadioMenuFlyoutItem Text="as Gallery (coming later)" GroupName="view" IsEnabled="False" />
+                                    <RadioMenuFlyoutItem x:Name="ViewList" Text="as List" GroupName="view" Click="ViewMenuClick" Tag="List" KeyboardAcceleratorTextOverride="Ctrl+1" />
+                                    <RadioMenuFlyoutItem x:Name="ViewIcons" Text="as Icons" GroupName="view" Click="ViewMenuClick" Tag="Icons" KeyboardAcceleratorTextOverride="Ctrl+2" />
+                                    <RadioMenuFlyoutItem x:Name="ViewColumns" Text="as Columns" GroupName="view" Click="ViewMenuClick" Tag="Columns" KeyboardAcceleratorTextOverride="Ctrl+3" />
+                                    <RadioMenuFlyoutItem x:Name="ViewGallery" Text="as Gallery" GroupName="view" Click="ViewMenuClick" Tag="Gallery" KeyboardAcceleratorTextOverride="Ctrl+4" />
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
@@ -291,6 +291,16 @@
                                     <TextBlock Text="{x:Bind DisplayName, Mode=OneWay}" FontStyle="{x:Bind NameStyle, Mode=OneWay}"
                                                Opacity="{x:Bind TextOpacity, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="NoWrap"
                                                Visibility="{x:Bind NameVisibility, Mode=OneWay}" Tapped="NameTapped" />
+                                    <ItemsControl ItemsSource="{x:Bind TagBrushes, Mode=OneWay}" VerticalAlignment="Center" IsHitTestVisible="False">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="-3" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="Brush">
+                                                <Ellipse Width="9" Height="9" Fill="{x:Bind}" Stroke="#1E1E20" StrokeThickness="1.5" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                     <TextBox Visibility="{x:Bind RenameVisibility, Mode=OneWay}" MinWidth="180" Height="22" MinHeight="22" Padding="6,1,6,0"
                                              FontSize="13" CornerRadius="6" VerticalAlignment="Center" BorderThickness="1"
                                              KeyDown="RenameKeyDown" LostFocus="RenameLostFocus" Loaded="RenameBoxLoaded" />
@@ -302,6 +312,79 @@
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
+
+                <!-- Icons view: tiles over the same rows (top-level only). -->
+                <GridView x:Name="IconGrid" Visibility="Collapsed" SelectionMode="Extended" Padding="16,8,16,16" ShowsScrollingPlaceholders="False"
+                          SelectionChanged="FileListSelectionChanged" DoubleTapped="FileListDoubleTapped" RightTapped="FileListRightTapped"
+                          PreviewKeyDown="FileListPreviewKeyDown" ContainerContentChanging="TileContainerContentChanging"
+                          CanDragItems="True" AllowDrop="True" DragItemsStarting="FileListDragItemsStarting" DragOver="FileListDragOver" Drop="FileListDrop" DragLeave="FileListDragLeave">
+                    <GridView.Resources>
+                        <SolidColorBrush x:Key="GridViewItemBackgroundSelected" Color="Transparent" />
+                        <SolidColorBrush x:Key="GridViewItemBackgroundSelectedPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="GridViewItemBackgroundPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="GridViewItemBackgroundPressed" Color="Transparent" />
+                        <SolidColorBrush x:Key="GridViewItemBackgroundSelectedPressed" Color="Transparent" />
+                        <SolidColorBrush x:Key="GridViewItemSelectedBorderBrush" Color="Transparent" />
+                        <SolidColorBrush x:Key="GridViewItemSelectedPointerOverBorderBrush" Color="Transparent" />
+                        <SolidColorBrush x:Key="GridViewItemSelectedPressedBorderBrush" Color="Transparent" />
+                        <SolidColorBrush x:Key="GridViewItemForegroundSelected" Color="#FFFFFF" />
+                        <x:Boolean x:Key="GridViewItemSelectionCheckMarkVisualEnabled">False</x:Boolean>
+                    </GridView.Resources>
+                    <GridView.ItemTemplate>
+                        <DataTemplate x:DataType="local:RowVm">
+                            <StackPanel Width="108" Padding="4" Spacing="4" PointerEntered="RowPointerEntered" PointerExited="RowPointerExited" Opacity="{x:Bind RowOpacity, Mode=OneWay}">
+                                <Border Width="76" Height="76" CornerRadius="12" Background="{x:Bind TileBackground, Mode=OneWay}" HorizontalAlignment="Center">
+                                    <Image Source="{x:Bind LargeIcon, Mode=OneWay}" Width="60" Height="60" Stretch="Uniform" />
+                                </Border>
+                                <TextBlock Text="{x:Bind Entry.Name}" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontSize="12" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </GridView.ItemTemplate>
+                </GridView>
+
+                <!-- Columns view: ancestor columns, then the current folder (the active list), then a preview. -->
+                <ScrollViewer x:Name="ColumnsHost" Visibility="Collapsed" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
+                    <StackPanel x:Name="ColumnsPanel" Orientation="Horizontal" Padding="8,4,8,8" Spacing="6" />
+                </ScrollViewer>
+
+                <!-- Gallery view: a large preview of the selected item over a filmstrip of the folder. -->
+                <Grid x:Name="GalleryHost" Visibility="Collapsed" Padding="16,8,16,8" RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="126" />
+                    </Grid.RowDefinitions>
+                    <Border CornerRadius="14" Background="#202023">
+                        <Image x:Name="GalleryImage" Stretch="Uniform" Margin="16" />
+                    </Border>
+                    <TextBlock x:Name="GalleryCaption" Grid.Row="1" HorizontalAlignment="Center" Foreground="{StaticResource SecondaryText}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                    <GridView x:Name="GalleryStrip" Grid.Row="2" SelectionMode="Extended" ShowsScrollingPlaceholders="False"
+                              ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                              ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                              SelectionChanged="FileListSelectionChanged" DoubleTapped="FileListDoubleTapped" RightTapped="FileListRightTapped"
+                              PreviewKeyDown="FileListPreviewKeyDown" ContainerContentChanging="TileContainerContentChanging">
+                        <GridView.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <ItemsStackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </GridView.ItemsPanel>
+                        <GridView.Resources>
+                            <SolidColorBrush x:Key="GridViewItemBackgroundSelected" Color="Transparent" />
+                            <SolidColorBrush x:Key="GridViewItemBackgroundSelectedPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="GridViewItemBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="GridViewItemSelectedBorderBrush" Color="Transparent" />
+                            <SolidColorBrush x:Key="GridViewItemSelectedPointerOverBorderBrush" Color="Transparent" />
+                            <x:Boolean x:Key="GridViewItemSelectionCheckMarkVisualEnabled">False</x:Boolean>
+                        </GridView.Resources>
+                        <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="local:RowVm">
+                                <Border Width="96" Height="96" CornerRadius="12" Padding="8" Background="{x:Bind TileBackground, Mode=OneWay}">
+                                    <Image Source="{x:Bind LargeIcon, Mode=OneWay}" Stretch="Uniform" />
+                                </Border>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
+                </Grid>
 
                 <TextBlock x:Name="ListMessage" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
                            Foreground="{StaticResource SecondaryText}" FontSize="14" />

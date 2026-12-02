@@ -35,6 +35,10 @@ public sealed partial class MainWindow
             case VirtualKey.Back when !TextBoxFocused: GoBack(); break;
             case VirtualKey.F5: _ = RefreshAsync(); break;
             case VirtualKey.F when ctrl && !shift: OpenSearch(); break;
+            case VirtualKey.Number1 when ctrl && !TextBoxFocused: ApplyView(Binder.Core.Settings.ViewMode.List, save: true); break;
+            case VirtualKey.Number2 when ctrl && !TextBoxFocused: ApplyView(Binder.Core.Settings.ViewMode.Icons, save: true); break;
+            case VirtualKey.Number3 when ctrl && !TextBoxFocused: ApplyView(Binder.Core.Settings.ViewMode.Columns, save: true); break;
+            case VirtualKey.Number4 when ctrl && !TextBoxFocused: ApplyView(Binder.Core.Settings.ViewMode.Gallery, save: true); break;
             case (VirtualKey)190 when ctrl && shift: SetShowHidden(!settings.ShowHidden); break; // Ctrl+Shift+.
             default:
                 if (!TextBoxFocused && FileCommand(e.Key, ctrl, shift)) break;
@@ -76,7 +80,7 @@ public sealed partial class MainWindow
     private void FileListPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (IsDown(VirtualKey.Menu) || TextBoxFocused) return; // Alt+arrows are history; a rename box keeps its keys
-        var vm = FileList.SelectedItem as RowVm;
+        var vm = ActiveList.SelectedItem as RowVm;
         switch (e.Key)
         {
             case VirtualKey.Enter when vm is not null:
@@ -114,9 +118,9 @@ public sealed partial class MainWindow
 
     private void Select(RowVm vm)
     {
-        FileList.SelectedItem = vm;
-        FileList.ScrollIntoView(vm);
-        (FileList.ContainerFromItem(vm) as ListViewItem)?.Focus(FocusState.Keyboard);
+        ActiveList.SelectedItem = vm;
+        ActiveList.ScrollIntoView(vm);
+        (ActiveList.ContainerFromItem(vm) as Microsoft.UI.Xaml.Controls.Primitives.SelectorItem)?.Focus(FocusState.Keyboard);
     }
 
     /// <summary>Type a name's first letters to jump to it (prefix resets after a second's pause).</summary>
@@ -127,7 +131,7 @@ public sealed partial class MainWindow
         typeAhead = (now - typeAheadAt).TotalSeconds > 1 ? e.Character.ToString() : typeAhead + e.Character;
         typeAheadAt = now;
 
-        int start = FileList.SelectedIndex;
+        int start = ActiveList.SelectedIndex;
         // A repeated single letter cycles through matches; a longer prefix searches from the current row.
         int from = typeAhead.Length == 1 ? start + 1 : Math.Max(start, 0);
         for (int n = 0; n < rows.Count; n++)

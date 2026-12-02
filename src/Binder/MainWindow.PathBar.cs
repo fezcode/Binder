@@ -20,7 +20,7 @@ public sealed partial class MainWindow
     private void UpdatePathBar()
     {
         if (tree.Folder is not { } folder) return;
-        string? target = FileList.SelectedItem is RowVm { IsNote: false } vm ? vm.Entry.Path : null;
+        string? target = ActiveList.SelectedItem is RowVm { IsNote: false } vm ? vm.Entry.Path : null;
         var kind = Location.KindOf(folder);
         IReadOnlyList<Crumb> crumbs;
         if (Location.IsVirtual(folder) && (target is null || kind == LocationKind.Recycle))
@@ -43,7 +43,7 @@ public sealed partial class MainWindow
         for (int i = 0; i < crumbs.Count; i++)
         {
             var crumb = crumbs[i];
-            bool isFile = target is not null && i == crumbs.Count - 1 && !(FileList.SelectedItem is RowVm { Entry.IsFolder: true });
+            bool isFile = target is not null && i == crumbs.Count - 1 && !(ActiveList.SelectedItem is RowVm { Entry.IsFolder: true });
             if (i > 0)
             {
                 var separator = new TextBlock { Text = "›", Foreground = secondary, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 2, 1) };

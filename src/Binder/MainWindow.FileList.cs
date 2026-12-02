@@ -102,7 +102,7 @@ public sealed partial class MainWindow
         deepWalk?.Cancel();
         tree.SetRoot(folder, result.Entries);
         SyncRows(forceReset: true);
-        if (rows.Count > 0) FileList.ScrollIntoView(rows[0]);
+        if (rows.Count > 0) ActiveList.ScrollIntoView(rows[0]);
         freeBytes = kind is LocationKind.Folder or LocationKind.Zip ? await Task.Run(() => FreeSpace(folder)) : null;
         if (!loads.IsCurrent(token)) return;
         UpdateStatus();
@@ -110,8 +110,9 @@ public sealed partial class MainWindow
         WatchVisibleFolders();
         if (kind != LocationKind.Search) settings.LastFolder = folder;
         if (kind == LocationKind.Search) _ = RunSearchAsync(folder, token);
+        OnViewNavigated();
         // After layout, so the list's rows exist and focus does not land on the first sidebar button.
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => FileList.Focus(FocusState.Programmatic));
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ActiveList.Focus(FocusState.Programmatic));
     }
 
     /// <summary>Centered message for a folder that could not be listed (denied, or an I/O error with its reason).</summary>
@@ -227,7 +228,7 @@ public sealed partial class MainWindow
 
     partial void GetSelectedPath(ref string? path)
     {
-        if (FileList.SelectedItem is RowVm { IsNote: false } vm) path = vm.Entry.Path;
+        if (ActiveList.SelectedItem is RowVm { IsNote: false } vm) path = vm.Entry.Path;
     }
 
     // ---- Rows --------------------------------------------------------------------------------------
@@ -242,10 +243,10 @@ public sealed partial class MainWindow
 
         if (plan.Reset)
         {
-            var selected = forceReset ? [] : FileList.SelectedItems.OfType<RowVm>().Select(r => r.Key).ToHashSet();
+            var selected = forceReset ? [] : ActiveList.SelectedItems.OfType<RowVm>().Select(r => r.Key).ToHashSet();
             rows = new ObservableCollection<RowVm>(next.Select(r => new RowVm(r)));
-            FileList.ItemsSource = rows;
-            foreach (var vm in rows.Where(r => selected.Contains(r.Key))) FileList.SelectedItems.Add(vm);
+            BindRows();
+            foreach (var vm in rows.Where(r => selected.Contains(r.Key))) ActiveList.SelectedItems.Add(vm);
         }
         else
         {
@@ -459,12 +460,13 @@ public sealed partial class MainWindow
         foreach (var vm in e.AddedItems.OfType<RowVm>()) vm.IsSelected = true;
         UpdateStatus();
         UpdatePathBar();
+        UpdateGalleryPreview();
     }
 
     private void UpdateStatus()
     {
         int total = rows.Count(r => !r.IsNote);
-        int selected = FileList.SelectedItems.OfType<RowVm>().Count(r => !r.IsNote);
+        int selected = ActiveList.SelectedItems.OfType<RowVm>().Count(r => !r.IsNote);
         StatusLine.Text = StatusText.Build(selected, total, freeBytes, CultureInfo.CurrentCulture) + (searching ? " — searching…" : "");
     }
 

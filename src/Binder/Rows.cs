@@ -78,6 +78,20 @@ public sealed partial class RowVm : INotifyPropertyChanged
 
     public ImageSource? Icon { get => icon; set => Set(ref icon, value); }
 
+    private ImageSource? largeIcon;
+    /// <summary>Thumbnail or large icon for the Icons and Gallery views (loaded on demand).</summary>
+    public ImageSource? LargeIcon { get => largeIcon; set => Set(ref largeIcon, value); }
+    public bool LargeIconRequested { get; set; }
+
+    private IReadOnlyList<Brush> tagBrushes = [];
+    /// <summary>Colour dots for the item's tags (read lazily).</summary>
+    public IReadOnlyList<Brush> TagBrushes { get => tagBrushes; set => Set(ref tagBrushes, value); }
+    public bool TagsRequested { get; set; }
+
+    /// <summary>The tile pill in the Icons view: accent when selected, grey on hover.</summary>
+    public Brush TileBackground => (Brush)Application.Current.Resources[
+        isSelected ? "AccentBrush" : isHovered ? "RowHover" : "TransparentBrush"];
+
     private bool isRenaming, isCut;
 
     /// <summary>The name cell shows an edit box while true.</summary>
@@ -115,13 +129,13 @@ public sealed partial class RowVm : INotifyPropertyChanged
     public bool IsSelected
     {
         get => isSelected;
-        set { if (isSelected != value) { isSelected = value; Raise(nameof(DetailBrush)); Raise(nameof(RowBackground)); } }
+        set { if (isSelected != value) { isSelected = value; Raise(nameof(DetailBrush)); Raise(nameof(RowBackground)); Raise(nameof(TileBackground)); } }
     }
 
     public bool IsHovered
     {
         get => isHovered;
-        set { if (isHovered != value) { isHovered = value; Raise(nameof(RowBackground)); } }
+        set { if (isHovered != value) { isHovered = value; Raise(nameof(RowBackground)); Raise(nameof(TileBackground)); } }
     }
 
     /// <summary>Odd rows get the alternating band.</summary>

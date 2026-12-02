@@ -50,6 +50,6 @@ public sealed partial class MainWindow
         SearchBox.Text = "";
         SearchBox.Visibility = Visibility.Collapsed;
         if (tree.Folder is { } current && Location.KindOf(current) == LocationKind.Search && searchReturn is { } back) NavigateTo(back);
-        FileList.Focus(FocusState.Programmatic);
+        ActiveList.Focus(FocusState.Programmatic);
     }
 }

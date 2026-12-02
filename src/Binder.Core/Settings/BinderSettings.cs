@@ -6,6 +6,8 @@ namespace Binder.Core.Settings;
 
 public enum WindowButtonsPosition { Left, Right }
 
+public enum ViewMode { List, Icons, Columns, Gallery }
+
 /// <summary>User preferences, stored as JSON in %LOCALAPPDATA%\Binder\settings.json.</summary>
 public sealed class BinderSettings
 {
@@ -21,6 +23,7 @@ public sealed class BinderSettings
     public WindowButtonsPosition WindowButtons { get; set; } = WindowButtonsPosition.Left;
     public string Accent { get; set; } = "#B8327A";
     public bool ShowHidden { get; set; }
+    public ViewMode View { get; set; } = ViewMode.List;
     public SortSpec Sort { get; set; } = SortSpec.Default;
     /// <summary>Name, Date Modified, Size, Kind — in DIPs.</summary>
     public double[] ColumnWidths { get; set; } = [330, 190, 100, 160];

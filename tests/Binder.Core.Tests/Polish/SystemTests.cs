@@ -1,0 +1,91 @@
+using System.Diagnostics;
+using Binder.Core.Polish;
+using Microsoft.Win32;
+
+namespace Binder.Core.Tests.Polish;
+
+/// <summary>Registry tests run under a throwaway HKCU\Software\BinderTests root, never the real settings.</summary>
+public sealed class DefaultFileManagerTests : IDisposable
+{
+    private readonly string root = @"Software\BinderTests\" + Guid.NewGuid().ToString("N");
+    private DefaultFileManager Manager() => new($@"{root}\Classes", $@"{root}\Run", $@"{root}\Saved");
+
+    public void Dispose()
+    {
+        Registry.CurrentUser.DeleteSubKeyTree(root, throwOnMissingSubKey: false);
+        using var parent = Registry.CurrentUser.OpenSubKey(@"Software\BinderTests");
+        if (parent is { SubKeyCount: 0, ValueCount: 0 })
+        {
+            parent.Close();
+            try { Registry.CurrentUser.DeleteSubKey(@"Software\BinderTests", throwOnMissingSubKey: false); }
+            catch (InvalidOperationException) { } // another test created a child meanwhile
+        }
+    }
+
+    [Fact]
+    public void Enable_SetsVerbsAndRun()
+    {
+        var m = Manager();
+        Assert.False(m.IsEnabled);
+        m.Enable(@"C:\Apps\Binder\Binder.exe");
+        Assert.True(m.IsEnabled);
+        foreach (var cls in new[] { "Directory", "Drive", "Folder" })
+        {
+            using var shell = Registry.CurrentUser.OpenSubKey($@"{root}\Classes\{cls}\shell")!;
+            Assert.Equal("BinderOpen", shell.GetValue(""));
+            using var cmd = Registry.CurrentUser.OpenSubKey($@"{root}\Classes\{cls}\shell\BinderOpen\command")!;
+            Assert.Equal("\"C:\\Apps\\Binder\\Binder.exe\" \"%V\"", cmd.GetValue(""));
+        }
+        using var run = Registry.CurrentUser.OpenSubKey($@"{root}\Run")!;
+        Assert.Equal("\"C:\\Apps\\Binder\\Binder.exe\" --background", run.GetValue("Binder"));
+    }
+
+    [Fact]
+    public void Restore_PutsBackPreviousDefaultVerb()
+    {
+        using (var shell = Registry.CurrentUser.CreateSubKey($@"{root}\Classes\Folder\shell")) shell.SetValue("", "opennewwindow");
+        var m = Manager();
+        m.Enable(@"C:\Apps\Binder\Binder.exe");
+        m.Restore();
+        Assert.False(m.IsEnabled);
+        using (var shell = Registry.CurrentUser.OpenSubKey($@"{root}\Classes\Folder\shell")!)
+        {
+            Assert.Equal("opennewwindow", shell.GetValue(""));
+            Assert.Null(shell.OpenSubKey("BinderOpen"));
+        }
+        using (var dir = Registry.CurrentUser.OpenSubKey($@"{root}\Classes\Directory\shell"))
+            Assert.True(dir is null || (dir.GetValue("") is null && dir.OpenSubKey("BinderOpen") is null));
+        using var run = Registry.CurrentUser.OpenSubKey($@"{root}\Run");
+        Assert.Null(run?.GetValue("Binder"));
+    }
+
+    [Fact]
+    public void Restore_WhenNeverEnabled_IsHarmless()
+    {
+        var m = Manager();
+        m.Restore();
+        Assert.False(m.IsEnabled);
+    }
+}
+
+public class InstancePipeTests
+{
+    [Fact]
+    public async Task Pipe_SendsPathToServer()
+    {
+        string name = "BinderTest." + Guid.NewGuid().ToString("N");
+        var got = new TaskCompletionSource<string>();
+        using var server = new InstancePipe(name).Serve(p => got.TrySetResult(p));
+        await Task.Delay(100);
+        Assert.True(InstancePipe.TrySend(name, @"C:\Some Folder", TimeSpan.FromSeconds(2)));
+        Assert.Equal(@"C:\Some Folder", await got.Task.WaitAsync(TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public void Pipe_NoServer_ReturnsFalseQuickly()
+    {
+        var sw = Stopwatch.StartNew();
+        Assert.False(InstancePipe.TrySend("BinderTest.nobody." + Guid.NewGuid().ToString("N"), "x", TimeSpan.FromMilliseconds(300)));
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2));
+    }
+}

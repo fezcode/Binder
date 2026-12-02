@@ -68,6 +68,10 @@ public sealed partial class MainWindow
         if (single) Add(menu, "Rename", "", BeginRenameSelection, "F2");
         Add(menu, "Move to Recycle Bin", "", () => Fire(() => DeleteSelectionAsync(permanent: false)), "Delete");
         menu.Items.Add(new MenuFlyoutSeparator());
+        var tagsMenu = new MenuFlyoutSubItem { Text = "Tags", Icon = Glyph("\uE8EC") };
+        FillTagMenu(tagsMenu.Items);
+        menu.Items.Add(tagsMenu);
+        if (selected.Any(r => !r.Entry.IsFolder)) Add(menu, "Share…", "\uE72D", ShareSelection);
         Add(menu, "Compress to ZIP", "", () => Fire(() => CompressSelectionAsync()));
         Add(menu, "Copy Path", "", CopySelectedPaths);
         if (single && selected[0].Entry.IsFolder && Location.IsWritable(selected[0].Entry.Path))

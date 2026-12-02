@@ -287,6 +287,7 @@ public sealed partial class MainWindow
         vm.IsBand = args.ItemIndex % 2 == 1;
         vm.FitName(NameTextWidth(vm), Measure);
         if (!vm.IconRequested && !vm.IsNote) LoadIcon(vm);
+        LoadTags(vm);
     }
 
     private void LoadIcon(RowVm vm)

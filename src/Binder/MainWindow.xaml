@@ -135,10 +135,10 @@
                     <Border x:Name="ActionPill" Background="{StaticResource PillBackground}" CornerRadius="{StaticResource PillRadius}"
                             BorderBrush="{StaticResource PillBorder}" BorderThickness="1" Height="40">
                         <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource GhostButton}" Width="44" IsEnabled="False" ToolTipService.ToolTip="Share (coming later)">
+                            <Button Style="{StaticResource GhostButton}" Width="44" Click="ShareButtonClick" ToolTipService.ToolTip="Share">
                                 <FontIcon Glyph="&#xE72D;" FontSize="16" FontFamily="{StaticResource IconFont}" />
                             </Button>
-                            <Button Style="{StaticResource GhostButton}" Width="44" IsEnabled="False" ToolTipService.ToolTip="Tags (coming later)">
+                            <Button Style="{StaticResource GhostButton}" Width="44" Click="TagsButtonClick" ToolTipService.ToolTip="Tags">
                                 <FontIcon Glyph="&#xE8EC;" FontSize="16" FontFamily="{StaticResource IconFont}" />
                             </Button>
                             <Button Style="{StaticResource GhostButton}" Width="44" ToolTipService.ToolTip="More">

@@ -61,13 +61,27 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         if (paths.Count == 0) return;
         if (permanent && !await Dialogs.ConfirmPermanentDeleteAsync(host.XamlRoot, paths.Count, Path.GetFileName(paths[0].TrimEnd('\\'))))
             return;
-        await RunAsync(permanent ? "Deleting" : "Moving to Recycle Bin", async (progress, ct) =>
+
+        // Where there is no Recycle Bin (network shares, most USB drives) a delete is permanent: ask first.
+        var recycle = permanent ? [] : paths.Where(RecycleBin.CanRecycle).ToList();
+        var destroy = permanent ? paths.ToList() : [];
+        var noBin = permanent ? [] : paths.Except(recycle).ToList();
+        if (noBin.Count > 0 && await Dialogs.ConfirmPermanentDeleteAsync(host.XamlRoot, noBin.Count, Path.GetFileName(noBin[0].TrimEnd('\\')),
+                "These can't be moved to the Recycle Bin, so deleting them is permanent."))
+            destroy.AddRange(noBin);
+        if (recycle.Count == 0 && destroy.Count == 0) return;
+
+        await RunAsync(permanent || recycle.Count == 0 ? "Deleting" : "Moving to Recycle Bin", async (progress, ct) =>
         {
             var at = DateTime.UtcNow.AddSeconds(-1);
-            var result = await ShellFileOperation.DeleteAsync(paths, permanent, progress, ct);
-            Report(result, "deleted");
-            var gone = paths.Where(p => !Path.Exists(p)).ToList();
-            if (!permanent && gone.Count > 0) history.Record(new UndoEntry.Recycled(gone, at));
+            if (recycle.Count > 0)
+            {
+                var recycled = await ShellFileOperation.DeleteAsync(recycle, permanent: false, progress, ct);
+                Report(recycled, "moved to the Recycle Bin");
+                var gone = recycle.Where(p => !Path.Exists(p)).ToList();
+                if (gone.Count > 0) history.Record(new UndoEntry.Recycled(gone, at)); // only what really went to the bin
+            }
+            if (destroy.Count > 0) Report(await ShellFileOperation.DeleteAsync(destroy, permanent: true, progress, ct), "deleted");
             return [];
         });
     }

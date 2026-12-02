@@ -5,7 +5,9 @@ public enum TransferKind { Copy, Move }
 /// <summary>Merge applies to a folder landing on a folder of the same name.</summary>
 public enum Resolution { Replace, Skip, KeepBoth, Merge }
 
-public sealed record Clash(string Source, string Existing, bool BothFolders);
+/// <param name="CanReplace">False when Replace would be destructive or meaningless: a file and a folder with the
+/// same name, or a clash with another item of this same operation (not yet on disk). Only Keep Both / Skip then.</param>
+public sealed record Clash(string Source, string Existing, bool BothFolders, bool CanReplace = true);
 
 /// <summary>Asks the user what to do about one clash (the app shows Binder's Finder-style prompt).</summary>
 public interface IClashResolver
@@ -82,8 +84,12 @@ public static class ConflictPlanner
                     continue;
                 }
 
-                bool bothFolders = Directory.Exists(source) && Directory.Exists(existing);
-                var choice = await AskAsync(new Clash(source, existing, bothFolders));
+                bool onDisk = Path.Exists(existing);
+                bool sourceIsFolder = Directory.Exists(source), existingIsFolder = Directory.Exists(existing);
+                bool bothFolders = onDisk && sourceIsFolder && existingIsFolder;
+                bool canReplace = onDisk && sourceIsFolder == existingIsFolder;
+                var choice = await AskAsync(new Clash(source, existing, bothFolders, canReplace));
+                if (!canReplace && choice is Resolution.Replace or Resolution.Merge) choice = Resolution.KeepBoth;
                 switch (choice)
                 {
                     case Resolution.Skip:
@@ -98,7 +104,7 @@ public static class ConflictPlanner
                         await AddAsync(children, existing, topLevel: false);
                         if (kind == TransferKind.Move) RemoveAfter.Add(source);
                         break;
-                    default: // Replace (a file, or a file/folder mismatch the shell will report)
+                    default: // Replace: a file over a file on disk (canReplace guarantees it)
                         Ops.Add(new PlannedOp(kind, source, dest, null, Overwrite: true));
                         break;
                 }

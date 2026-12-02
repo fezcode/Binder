@@ -92,8 +92,8 @@ public sealed partial class MainWindow
             e.AcceptedOperation = DataPackageOperation.None;
             return;
         }
-        var kind = ChooseKind(e, SourcesFast(e), target);
-        e.AcceptedOperation = kind == TransferKind.Copy ? DataPackageOperation.Copy : DataPackageOperation.Move;
+        var (kind, reportMove) = Decide(e, SourcesFast(e), target);
+        e.AcceptedOperation = reportMove ? DataPackageOperation.Move : DataPackageOperation.Copy;
         e.DragUIOverride.Caption = (kind == TransferKind.Copy ? "Copy to " : "Move to ") + FolderName(target);
         e.DragUIOverride.IsCaptionVisible = true;
     }
@@ -105,11 +105,12 @@ public sealed partial class MainWindow
         try
         {
             var paths = SourcesFast(e);
+            // Decided before external paths are known, exactly as during the drag (what the cursor promised).
+            var (kind, _) = Decide(e, paths, target);
             if (paths.Count == 0 && e.DataView.Contains(StandardDataFormats.StorageItems))
                 paths = (await e.DataView.GetStorageItemsAsync()).Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList();
             if (paths.Count == 0) return;
             if (DropRules.IsNoOp(paths, target)) return; // back into its own folder, or a folder onto itself
-            var kind = ChooseKind(e, paths, target);
             Fire(() => operations.CopyOrMoveAsync(kind, paths, target));
         }
         finally { deferral.Complete(); }
@@ -120,8 +121,9 @@ public sealed partial class MainWindow
             ? s.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList()
             : [];
 
-    private static TransferKind ChooseKind(DragEventArgs e, IReadOnlyList<string> sources, string target) =>
-        DropRules.ChooseKind(e.Modifiers.HasFlag(DragDropModifiers.Control), e.Modifiers.HasFlag(DragDropModifiers.Shift), sources, target);
+    private static (TransferKind Kind, bool ReportMove) Decide(DragEventArgs e, IReadOnlyList<string> knownSources, string target) =>
+        DropRules.ForDrop(e.Modifiers.HasFlag(DragDropModifiers.Control), e.Modifiers.HasFlag(DragDropModifiers.Shift),
+            external: !e.DataView.Properties.ContainsKey(InternalFormat), knownSources, target);
 
     private static string FolderName(string folder) =>
         Path.GetFileName(folder.TrimEnd('\\')) is { Length: > 0 } n ? n : folder;

@@ -49,8 +49,11 @@ internal static class Dialogs
             return b;
         }
         Add("Skip", Resolution.Skip, false);
-        Add("Keep Both", Resolution.KeepBoth, false);
-        var main = Add(clash.BothFolders ? "Merge" : "Replace", clash.BothFolders ? Resolution.Merge : Resolution.Replace, true);
+        // Replace is only offered when it is safe: never for a file against a folder, or two items of one paste.
+        var keepBoth = Add("Keep Both", Resolution.KeepBoth, !clash.CanReplace);
+        var main = clash.CanReplace
+            ? Add(clash.BothFolders ? "Merge" : "Replace", clash.BothFolders ? Resolution.Merge : Resolution.Replace, true)
+            : keepBoth;
         dialog.Opened += (_, _) => main.Focus(FocusState.Programmatic);
 
         dialog.Content = new StackPanel
@@ -61,7 +64,9 @@ internal static class Dialogs
             {
                 new TextBlock { Text = $"An item named “{name}” already exists in “{folder}”.", FontSize = 15,
                                 FontFamily = (FontFamily)Application.Current.Resources["UiFontSemiBold"], TextWrapping = TextWrapping.Wrap, Foreground = Res("PrimaryText") },
-                new TextBlock { Text = clash.BothFolders
+                new TextBlock { Text = !clash.CanReplace
+                                    ? "One is a file and the other a folder (or both are part of this operation), so you can keep both or skip this item."
+                                    : clash.BothFolders
                                     ? "Merge combines both folders; you'll be asked about any files with the same name."
                                     : "Replace it with the one you're moving, keep both, or skip this item.",
                                 TextWrapping = TextWrapping.Wrap, Foreground = Res("SecondaryText"), FontSize = 13 },
@@ -74,7 +79,7 @@ internal static class Dialogs
     }
 
     /// <summary>Shift+Delete confirmation. True = delete permanently.</summary>
-    public static async Task<bool> ConfirmPermanentDeleteAsync(XamlRoot root, int count, string firstName)
+    public static async Task<bool> ConfirmPermanentDeleteAsync(XamlRoot root, int count, string firstName, string? reason = null)
     {
         var dialog = Base(root);
         bool confirmed = false;
@@ -91,7 +96,8 @@ internal static class Dialogs
             {
                 new TextBlock { Text = $"Permanently delete {what}?", FontSize = 15, Foreground = Res("PrimaryText"),
                                 FontFamily = (FontFamily)Application.Current.Resources["UiFontSemiBold"], TextWrapping = TextWrapping.Wrap },
-                new TextBlock { Text = "You can't undo this action.", Foreground = Res("SecondaryText"), FontSize = 13 },
+                new TextBlock { Text = (reason is null ? "" : reason + " ") + "You can't undo this action.", Foreground = Res("SecondaryText"),
+                                FontSize = 13, TextWrapping = TextWrapping.Wrap },
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, delete } },
             },
         };

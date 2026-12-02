@@ -37,14 +37,14 @@ public static class ShellFileOperation
     internal static async Task<OpResult> TransferAsync(TransferPlan plan, IProgress<OpProgress>? progress, CancellationToken ct, bool permanentRemoveForTests)
     {
         if (plan.Ops.Count == 0) return OpResult.Empty;
-        var sink = new Sink(plan.Ops.Count, progress, ct);
+        var sink = new Sink(plan.Ops.Count, progress, ct, plan.Ops.Select(o => o.Source));
         uint extra = RenameOnCollisionForTests ? FOF_RENAMEONCOLLISION : 0;
 
         await RunAsync(() =>
         {
             // Items the user chose to Replace may overwrite without asking; everything else may not.
-            Perform(sink, QuietCopy | extra, op => Queue(op, plan.Ops.Where(o => !o.Overwrite)));
-            if (!sink.Cancelled) Perform(sink, QuietCopy | FOF_NOCONFIRMATION, op => Queue(op, plan.Ops.Where(o => o.Overwrite)));
+            Perform(sink, QuietCopy | extra, op => Queue(op, plan.Ops.Where(o => !o.Overwrite), sink));
+            if (!sink.Cancelled) Perform(sink, QuietCopy | FOF_NOCONFIRMATION, op => Queue(op, plan.Ops.Where(o => o.Overwrite), sink));
         });
 
         if (!sink.Cancelled && plan.FoldersToRemoveAfterMove.Count > 0)
@@ -55,20 +55,30 @@ public static class ShellFileOperation
         return sink.Result();
     }
 
-    private static void Queue(IFileOperation op, IEnumerable<PlannedOp> ops)
+    // Each item on its own: one that vanished or can't be resolved is reported and the rest still run.
+    private static void Queue(IFileOperation op, IEnumerable<PlannedOp> ops, Sink sink)
     {
         foreach (var o in ops)
         {
-            var item = Item(o.Source);
-            var folder = Item(o.DestinationFolder);
-            if (o.Kind == TransferKind.Copy) op.CopyItem(item, folder, o.NewName, null);
-            else op.MoveItem(item, folder, o.NewName, null);
+            try
+            {
+                var item = Item(o.Source);
+                var folder = Item(o.DestinationFolder);
+                if (o.Kind == TransferKind.Copy) op.CopyItem(item, folder, o.NewName, null);
+                else op.MoveItem(item, folder, o.NewName, null);
+            }
+            catch (Exception e) when (e is COMException or FileNotFoundException or DirectoryNotFoundException or ArgumentException or UnauthorizedAccessException)
+            {
+                sink.Fail(o.Source, Path.Exists(o.Source) ? Describe(e) : "It no longer exists.");
+            }
         }
     }
 
+    private static string Describe(Exception e) => e is COMException c ? ShellErrors.Describe(c.HResult) : e.Message;
+
     public static async Task<OpResult> RenameAsync(string path, string newName)
     {
-        var sink = new Sink(1, null, default);
+        var sink = new Sink(1, null, default, [path]);
         await RunAsync(() => Perform(sink, QuietCopy | FOF_ALLOWUNDO, op => op.RenameItem(Item(path), newName, null)));
         return sink.Result();
     }
@@ -76,16 +86,33 @@ public static class ShellFileOperation
     public static async Task<OpResult> DeleteAsync(IReadOnlyList<string> paths, bool permanent, IProgress<OpProgress>? progress, CancellationToken ct)
     {
         if (paths.Count == 0) return OpResult.Empty;
-        var sink = new Sink(paths.Count, progress, ct);
+        var sink = new Sink(paths.Count, progress, ct, paths);
+        // Without a Recycle Bin, "recycling" would silently destroy the item: refuse it here; the app asks
+        // the user before deleting such items permanently.
+        var toDelete = permanent ? paths : paths.Where(RecycleBin.CanRecycle).ToList();
+        foreach (var p in paths.Except(toDelete)) sink.Fail(p, "It can't be moved to the Recycle Bin here.");
+        if (toDelete.Count == 0) return sink.Result();
+        // FOF_WANTNUKEWARNING: an item too large for the bin gets Windows' "delete permanently?" prompt
+        // instead of being destroyed silently.
         uint flags = FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOFX_NOMINIMIZEBOX
-                     | (permanent ? 0 : FOFX_RECYCLEONDELETE | FOF_ALLOWUNDO);
-        await RunAsync(() => Perform(sink, flags, op => { foreach (var p in paths) op.DeleteItem(Item(p), null); }));
+                     | (permanent ? 0 : FOFX_RECYCLEONDELETE | FOF_ALLOWUNDO | FOF_WANTNUKEWARNING);
+        await RunAsync(() => Perform(sink, flags, op =>
+        {
+            foreach (var p in toDelete)
+            {
+                try { op.DeleteItem(Item(p), null); }
+                catch (Exception e) when (e is COMException or FileNotFoundException or ArgumentException or UnauthorizedAccessException)
+                {
+                    sink.Fail(p, Path.Exists(p) ? Describe(e) : "It no longer exists.");
+                }
+            }
+        }));
         return sink.Result();
     }
 
     public static async Task<OpResult> NewItemAsync(string folder, string name, bool folderItem)
     {
-        var sink = new Sink(1, null, default);
+        var sink = new Sink(1, null, default, null);
         await RunAsync(() => Perform(sink, QuietCopy, op =>
             op.NewItem(Item(folder), folderItem ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, name, null, null)));
         return sink.Result();
@@ -122,8 +149,12 @@ public static class ShellFileOperation
     }
 
     /// <summary>Collects results and progress, and cancels from Pre* callbacks once the token is cancelled.</summary>
-    private sealed class Sink(int totalItems, IProgress<OpProgress>? progress, CancellationToken ct) : IFileOperationProgressSink
+    /// <param name="topLevel">The items that were asked for: the shell also reports every nested child, but only
+    /// these count as "done" (undo/redo and re-selection act on them).</param>
+    private sealed class Sink(int totalItems, IProgress<OpProgress>? progress, CancellationToken ct, IEnumerable<string>? topLevel) : IFileOperationProgressSink
     {
+        private readonly HashSet<string>? asked = topLevel is null ? null
+            : new HashSet<string>(topLevel.Select(p => p.TrimEnd('\\')), StringComparer.OrdinalIgnoreCase);
         private readonly List<OpFailure> failures = [];
         private readonly List<(string, string)> done = [];
         private int doneItems;
@@ -145,15 +176,16 @@ public static class ShellFileOperation
         private int Post(IShellItem item, int hr, IShellItem? created, string? fallbackTo = null)
         {
             string from = PathOf(item) ?? "";
+            bool isAsked = asked is null || asked.Contains(from.TrimEnd('\\'));
             if (hr < 0)
             {
-                if (hr != COPYENGINE_E_USER_CANCELLED) failures.Add(new OpFailure(from, Marshal.GetExceptionForHR(hr)?.Message ?? $"0x{hr:X8}"));
+                if (hr != COPYENGINE_E_USER_CANCELLED) failures.Add(new OpFailure(from, ShellErrors.Describe(hr)));
             }
-            else if ((PathOf(created) ?? fallbackTo) is { } to)
+            else if (isAsked && (PathOf(created) ?? fallbackTo) is { } to)
             {
                 done.Add((from, to));
             }
-            doneItems = Math.Min(totalItems, doneItems + 1);
+            if (isAsked) doneItems = Math.Min(totalItems, doneItems + 1);
             Report();
             return 0;
         }
@@ -174,7 +206,7 @@ public static class ShellFileOperation
         public int PostNewItem(uint f, IShellItem d, string? n, string? t, uint a, int hr, IShellItem? c)
         {
             string folder = PathOf(d) ?? "";
-            if (hr < 0) failures.Add(new OpFailure(Path.Combine(folder, n ?? ""), Marshal.GetExceptionForHR(hr)?.Message ?? $"0x{hr:X8}"));
+            if (hr < 0) failures.Add(new OpFailure(Path.Combine(folder, n ?? ""), ShellErrors.Describe(hr)));
             else done.Add((folder, PathOf(c) ?? Path.Combine(folder, n ?? "")));
             doneItems = 1;
             Report();

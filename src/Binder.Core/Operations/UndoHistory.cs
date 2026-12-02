@@ -36,7 +36,8 @@ public sealed class UndoHistory
     {
         if (!undo.TryPop(out var entry)) return new UndoOutcome("", []);
         var left = await ReverseAsync(entry);
-        redo.Push(entry);
+        // Only what was actually undone can be redone: replaying the rest would act on whatever now sits there.
+        if (Reduce(entry, left, undoing: true) is { } undone) redo.Push(undone);
         return new UndoOutcome("Undo " + entry.Description, left);
     }
 
@@ -44,8 +45,25 @@ public sealed class UndoHistory
     {
         if (!redo.TryPop(out var entry)) return new UndoOutcome("", []);
         var left = await ReapplyAsync(entry);
-        undo.Push(entry);
+        if (Reduce(entry, left, undoing: false) is { } redone) undo.Push(redone);
         return new UndoOutcome("Redo " + entry.Description, left);
+    }
+
+    /// <summary>The entry minus the items listed in <paramref name="left"/>; null if nothing was done.</summary>
+    private static UndoEntry? Reduce(UndoEntry entry, IReadOnlyList<string> left, bool undoing)
+    {
+        if (left.Count == 0) return entry;
+        var skip = new HashSet<string>(left.Select(p => p.TrimEnd('\\')), StringComparer.OrdinalIgnoreCase);
+        bool Kept(string p) => !skip.Contains(p.TrimEnd('\\'));
+        UndoEntry? reduced = entry switch
+        {
+            // Undo works on each pair's current location (To); redo on its original (From).
+            UndoEntry.Copied c => c.Pairs.Where(p => Kept(undoing ? p.To : p.From)).ToList() is { Count: > 0 } k ? new UndoEntry.Copied(k) : null,
+            UndoEntry.Moved m => m.Pairs.Where(p => Kept(undoing ? p.To : p.From)).ToList() is { Count: > 0 } k ? new UndoEntry.Moved(k) : null,
+            UndoEntry.Recycled r => r.OriginalPaths.Where(Kept).ToList() is { Count: > 0 } k ? r with { OriginalPaths = k } : null,
+            _ => null, // single-item entries (rename, new item): it either happened or it didn't
+        };
+        return reduced;
     }
 
     private static async Task<IReadOnlyList<string>> ReverseAsync(UndoEntry entry)

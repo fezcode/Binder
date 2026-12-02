@@ -11,6 +11,7 @@ internal static class OperationsInterop
     public const uint FOF_ALLOWUNDO = 0x0040;
     public const uint FOF_NOCONFIRMMKDIR = 0x0200;
     public const uint FOF_NOERRORUI = 0x0400;
+    public const uint FOF_WANTNUKEWARNING = 0x4000;
     public const uint FOFX_RECYCLEONDELETE = 0x00080000;
     public const uint FOFX_NOMINIMIZEBOX = 0x01000000;
 

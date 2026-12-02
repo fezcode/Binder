@@ -12,6 +12,18 @@ public sealed record RecycledItem(string OriginalPath, DateTime DeletedUtc, stri
 /// </summary>
 public static class RecycleBin
 {
+    /// <summary>
+    /// Whether Windows keeps a Recycle Bin for this location (local fixed drives). On network shares and most
+    /// removable drives a "recycle" silently becomes a permanent delete, so Binder must ask first.
+    /// </summary>
+    public static bool CanRecycle(string path)
+    {
+        if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) path = path[4..];
+        if (path.StartsWith(@"\\", StringComparison.Ordinal)) return false; // UNC share
+        try { return Path.GetPathRoot(path) is { Length: > 0 } root && new DriveInfo(root).DriveType == DriveType.Fixed; }
+        catch (ArgumentException) { return false; }
+    }
+
     /// <summary>Recycled items that came from <paramref name="originalPath"/>, deleted at or after the time, newest first.</summary>
     public static IReadOnlyList<RecycledItem> Find(string originalPath, DateTime deletedAfterUtc)
     {

@@ -14,6 +14,19 @@ public static class DropRules
         return sameDrive ? TransferKind.Move : TransferKind.Copy;
     }
 
+    /// <summary>
+    /// What a drop does (<c>Kind</c>) and what Binder tells the drag source (<c>ReportMove</c>). Drops from other
+    /// apps copy unless Shift is held, decided the same way during the drag and at the drop, so the cursor's
+    /// promise holds. They are never reported as Move: Binder performs a move itself, and a source told "move"
+    /// may delete its originals too — including items Binder skipped or failed.
+    /// </summary>
+    public static (TransferKind Kind, bool ReportMove) ForDrop(bool ctrl, bool shift, bool external, IReadOnlyList<string> sources, string target)
+    {
+        if (external) return (shift && !ctrl ? TransferKind.Move : TransferKind.Copy, false);
+        var kind = ChooseKind(ctrl, shift, sources, target);
+        return (kind, kind == TransferKind.Move);
+    }
+
     /// <summary>Dropping items back into the folder they came from (or a folder onto itself) does nothing.</summary>
     public static bool IsNoOp(IReadOnlyList<string> sources, string target)
     {

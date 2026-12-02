@@ -18,6 +18,7 @@ public sealed partial class MainWindow : Window
         ConfigureFileList();
         ConfigurePathBar();
         ConfigureKeyboard();
+        ConfigureOperations();
         NavigateTo(StartFolder());
         // Window.Close() (our red button) does not raise AppWindow.Closing, so save on both paths.
         AppWindow.Closing += (_, _) => RememberBounds();

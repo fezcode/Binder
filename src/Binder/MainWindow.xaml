@@ -285,6 +285,23 @@
                 <TextBlock x:Name="ListMessage" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
                            Foreground="{StaticResource SecondaryText}" FontSize="14" />
 
+                <!-- File operation progress: appears when an operation runs longer than 400 ms. -->
+                <Border x:Name="ProgressPanel" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,14"
+                        Background="#2C2C2E" BorderBrush="#3A3A3D" BorderThickness="1" CornerRadius="14" Padding="16,10" MinWidth="380">
+                    <Grid ColumnSpacing="14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="8" VerticalAlignment="Center">
+                            <TextBlock x:Name="ProgressText" Foreground="{StaticResource PrimaryText}" FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="460" />
+                            <ProgressBar x:Name="ProgressBarControl" Minimum="0" Maximum="1" Foreground="{StaticResource AccentBrush}" CornerRadius="3" />
+                        </StackPanel>
+                        <Button x:Name="ProgressCancel" Grid.Column="1" Content="Cancel" Style="{StaticResource GhostButton}" Height="30" Padding="14,0"
+                                Background="#3A3A3D" CornerRadius="15" VerticalAlignment="Center" Click="ProgressCancelClick" />
+                    </Grid>
+                </Border>
+
                 <Border x:Name="Banner" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,12"
                         Background="#3A2A2E" BorderBrush="#6A3A44" BorderThickness="1" CornerRadius="10" Padding="14,8">
                     <TextBlock x:Name="BannerText" Foreground="{StaticResource PrimaryText}" TextWrapping="Wrap" MaxWidth="560" />

@@ -1,0 +1,231 @@
+using Binder.Core.Operations;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+
+namespace Binder.Operations;
+
+/// <summary>What the controller needs from the window.</summary>
+internal interface IOperationsHost
+{
+    XamlRoot XamlRoot { get; }
+    DispatcherQueue Dispatcher { get; }
+    void ShowBanner(string text);
+    /// <summary>Null text hides the panel.</summary>
+    void ShowProgress(string? text, double fraction);
+    /// <summary>Refresh the list and select these paths (the results of an operation).</summary>
+    Task RefreshAndSelectAsync(IReadOnlyList<string> paths);
+}
+
+/// <summary>
+/// Runs Binder's file operations for one window: plans (asking about clashes), executes through the shell,
+/// shows progress after 400 ms, reports failures, records undo, then refreshes and selects the results.
+/// One operation at a time; later requests wait their turn.
+/// </summary>
+internal sealed class OperationsController(IOperationsHost host) : IClashResolver
+{
+    private readonly SemaphoreSlim oneAtATime = new(1, 1);
+    private readonly UndoHistory history = new();
+    private CancellationTokenSource? running;
+
+    public bool CanUndo => history.CanUndo;
+    public bool CanRedo => history.CanRedo;
+    public string? UndoLabel => history.UndoLabel;
+    public string? RedoLabel => history.RedoLabel;
+
+    public void CancelRunning() => running?.Cancel();
+
+    public Task CopyOrMoveAsync(TransferKind kind, IReadOnlyList<string> sources, string destination) =>
+        RunAsync(kind == TransferKind.Copy ? "Copying" : "Moving", async (progress, ct) =>
+        {
+            var plan = await Task.Run(() => ConflictPlanner.PlanAsync(kind, sources, destination, this, ct), ct);
+            if (plan.Refusal is not null) { host.ShowBanner(plan.Refusal); return []; }
+            var result = await ShellFileOperation.TransferAsync(plan, progress, ct);
+            Report(result, kind == TransferKind.Copy ? "copied" : "moved");
+            if (result.Done.Count > 0)
+                history.Record(kind == TransferKind.Copy ? new UndoEntry.Copied(result.Done) : new UndoEntry.Moved(result.Done));
+            return result.Done.Select(d => d.To).ToList();
+        });
+
+    public Task DuplicateAsync(IReadOnlyList<string> paths)
+    {
+        // Copying into the items' own folder makes "name - Copy" items (the planner never asks).
+        var byFolder = paths.GroupBy(p => Path.GetDirectoryName(p.TrimEnd('\\'))!, StringComparer.OrdinalIgnoreCase).ToList();
+        return byFolder.Count == 1 ? CopyOrMoveAsync(TransferKind.Copy, paths, byFolder[0].Key) : Task.CompletedTask;
+    }
+
+    public async Task DeleteAsync(IReadOnlyList<string> paths, bool permanent)
+    {
+        if (paths.Count == 0) return;
+        if (permanent && !await Dialogs.ConfirmPermanentDeleteAsync(host.XamlRoot, paths.Count, Path.GetFileName(paths[0].TrimEnd('\\'))))
+            return;
+        await RunAsync(permanent ? "Deleting" : "Moving to Recycle Bin", async (progress, ct) =>
+        {
+            var at = DateTime.UtcNow.AddSeconds(-1);
+            var result = await ShellFileOperation.DeleteAsync(paths, permanent, progress, ct);
+            Report(result, "deleted");
+            var gone = paths.Where(p => !Path.Exists(p)).ToList();
+            if (!permanent && gone.Count > 0) history.Record(new UndoEntry.Recycled(gone, at));
+            return [];
+        });
+    }
+
+    /// <returns>The new path, or null if the name was rejected or the rename failed.</returns>
+    public async Task<string?> RenameAsync(string path, string newName)
+    {
+        string folder = Path.GetDirectoryName(path.TrimEnd('\\'))!;
+        string current = Path.GetFileName(path.TrimEnd('\\'));
+        if (newName == current) return path;
+        if (Names.Validate(newName, folder, current) is { } reason) { host.ShowBanner(reason); return null; }
+        string? renamed = null;
+        await RunAsync("Renaming", async (_, _) =>
+        {
+            var result = await ShellFileOperation.RenameAsync(path, newName);
+            Report(result, "renamed");
+            if (result.Done.Count == 0) return [];
+            renamed = result.Done[0].To;
+            history.Record(new UndoEntry.Renamed(path, renamed));
+            return [renamed];
+        });
+        return renamed;
+    }
+
+    /// <returns>The new item's path (the app starts inline rename on it).</returns>
+    public async Task<string?> NewItemAsync(string folder, bool folderItem)
+    {
+        string name = folderItem
+            ? Names.NewItemName("New folder", "", n => Path.Exists(Path.Combine(folder, n)))
+            : Names.NewItemName("New Text Document", ".txt", n => Path.Exists(Path.Combine(folder, n)));
+        string? created = null;
+        await RunAsync(folderItem ? "Creating folder" : "Creating file", async (_, _) =>
+        {
+            var result = await ShellFileOperation.NewItemAsync(folder, name, folderItem);
+            Report(result, "created");
+            if (result.Done.Count == 0) return [];
+            created = result.Done[0].To;
+            history.Record(new UndoEntry.Created(created, folderItem));
+            return [created];
+        });
+        return created;
+    }
+
+    public Task CompressAsync(IReadOnlyList<string> paths) =>
+        RunAsync("Compressing", async (progress, ct) =>
+        {
+            string folder = Path.GetDirectoryName(paths[0].TrimEnd('\\'))!;
+            try
+            {
+                string zip = await ZipMaker.CreateAsync(paths, folder, progress, ct);
+                history.Record(new UndoEntry.Created(zip, Folder: false));
+                return [zip];
+            }
+            catch (OperationCanceledException) { return []; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                host.ShowBanner($"Couldn't compress: {e.Message}");
+                return [];
+            }
+        });
+
+    public Task UndoAsync() => UndoRedoAsync(undo: true);
+    public Task RedoAsync() => UndoRedoAsync(undo: false);
+
+    private Task UndoRedoAsync(bool undo) =>
+        RunAsync(undo ? "Undoing" : "Redoing", async (_, _) =>
+        {
+            if (undo ? !history.CanUndo : !history.CanRedo) return [];
+            var outcome = undo ? await history.UndoAsync() : await history.RedoAsync();
+            if (outcome.NotUndone.Count > 0)
+                host.ShowBanner($"{outcome.Description}: {outcome.NotUndone.Count} item(s) were left as they are because something else is in their place now.");
+            return [];
+        });
+
+    // ---- plumbing ----------------------------------------------------------------------------------
+
+    private async Task RunAsync(string verb, Func<IProgress<OpProgress>, CancellationToken, Task<IReadOnlyList<string>>> work)
+    {
+        await oneAtATime.WaitAsync();
+        using var cts = running = new CancellationTokenSource();
+        var shown = new DispatcherQueueTimerHolder(host, verb);
+        var progress = new Progress<OpProgress>(p => shown.Update(p)); // reports arrive on the UI thread
+        try
+        {
+            var results = await work(progress, cts.Token);
+            await host.RefreshAndSelectAsync(results);
+        }
+        catch (OperationCanceledException) { await host.RefreshAndSelectAsync([]); }
+        finally
+        {
+            shown.Stop();
+            running = null;
+            oneAtATime.Release();
+        }
+    }
+
+    private void Report(OpResult result, string pastVerb)
+    {
+        if (result.Failures.Count == 0) return;
+        var first = result.Failures[0];
+        string name = Path.GetFileName(first.Path) is { Length: > 0 } n ? n : first.Path;
+        host.ShowBanner(result.Failures.Count == 1
+            ? $"“{name}” couldn't be {pastVerb}: {first.Message}"
+            : $"{result.Failures.Count} items couldn't be {pastVerb}. First: “{name}”: {first.Message}");
+    }
+
+    async Task<(Resolution Choice, bool ApplyToAll)> IClashResolver.ResolveAsync(Clash clash, CancellationToken ct)
+    {
+        // The planner runs on a worker; the prompt must be shown on the UI thread.
+        var answer = new TaskCompletionSource<(Resolution, bool)?>();
+        host.Dispatcher.TryEnqueue(async () =>
+        {
+            try { answer.SetResult(await Dialogs.AskClashAsync(host.XamlRoot, clash)); }
+            catch (Exception e) { answer.SetException(e); }
+        });
+        var result = await answer.Task.WaitAsync(ct);
+        return result ?? throw new OperationCanceledException(); // Esc cancels the whole operation
+    }
+
+    /// <summary>Shows the progress panel only for operations that take longer than 400 ms.</summary>
+    private sealed class DispatcherQueueTimerHolder
+    {
+        private readonly IOperationsHost host;
+        private readonly string verb;
+        private readonly DispatcherQueueTimer timer;
+        private OpProgress? last;
+        private bool visible;
+
+        public DispatcherQueueTimerHolder(IOperationsHost host, string verb)
+        {
+            this.host = host;
+            this.verb = verb;
+            timer = host.Dispatcher.CreateTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(400);
+            timer.IsRepeating = false;
+            timer.Tick += (_, _) => { visible = true; Render(); };
+            timer.Start();
+        }
+
+        public void Update(OpProgress p)
+        {
+            last = p;
+            if (visible) Render();
+        }
+
+        private void Render()
+        {
+            var p = last;
+            string text = p is null ? $"{verb}…"
+                : p.TotalItems > 1 ? $"{verb} {Math.Min(p.DoneItems + 1, p.TotalItems)} of {p.TotalItems} — {p.CurrentName}"
+                : $"{verb} {p.CurrentName}";
+            double fraction = p is null ? 0
+                : p.TotalWork > 0 ? (double)p.DoneWork / p.TotalWork
+                : p.TotalItems > 0 ? (double)p.DoneItems / p.TotalItems : 0;
+            host.ShowProgress(text, fraction);
+        }
+
+        public void Stop()
+        {
+            timer.Stop();
+            host.ShowProgress(null, 0);
+        }
+    }
+}

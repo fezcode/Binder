@@ -1,0 +1,132 @@
+namespace Binder.Core.Operations;
+
+/// <summary>One of Binder's own operations, with enough detail to undo and redo it.</summary>
+public abstract record UndoEntry(string Description)
+{
+    public sealed record Copied(IReadOnlyList<(string From, string To)> Pairs) : UndoEntry("Copy");
+    public sealed record Moved(IReadOnlyList<(string From, string To)> Pairs) : UndoEntry("Move");
+    public sealed record Renamed(string OldPath, string NewPath) : UndoEntry("Rename");
+    public sealed record Created(string Path, bool Folder) : UndoEntry(Folder ? "New Folder" : "New File");
+    public sealed record Recycled(IReadOnlyList<string> OriginalPaths, DateTime AtUtc) : UndoEntry("Move to Recycle Bin");
+}
+
+/// <param name="NotUndone">Items left as they were because undoing them would have overwritten something.</param>
+public sealed record UndoOutcome(string Description, IReadOnlyList<string> NotUndone);
+
+/// <summary>
+/// Undo/redo for Binder's own operations. Undo never overwrites: if the place an item would return to is
+/// taken, that item is left alone and reported.
+/// </summary>
+public sealed class UndoHistory
+{
+    private readonly Stack<UndoEntry> undo = new(), redo = new();
+
+    public bool CanUndo => undo.Count > 0;
+    public bool CanRedo => redo.Count > 0;
+    public string? UndoLabel => undo.TryPeek(out var e) ? "Undo " + e.Description : null;
+    public string? RedoLabel => redo.TryPeek(out var e) ? "Redo " + e.Description : null;
+
+    public void Record(UndoEntry entry)
+    {
+        undo.Push(entry);
+        redo.Clear();
+    }
+
+    public async Task<UndoOutcome> UndoAsync()
+    {
+        if (!undo.TryPop(out var entry)) return new UndoOutcome("", []);
+        var left = await ReverseAsync(entry);
+        redo.Push(entry);
+        return new UndoOutcome("Undo " + entry.Description, left);
+    }
+
+    public async Task<UndoOutcome> RedoAsync()
+    {
+        if (!redo.TryPop(out var entry)) return new UndoOutcome("", []);
+        var left = await ReapplyAsync(entry);
+        undo.Push(entry);
+        return new UndoOutcome("Redo " + entry.Description, left);
+    }
+
+    private static async Task<IReadOnlyList<string>> ReverseAsync(UndoEntry entry)
+    {
+        switch (entry)
+        {
+            case UndoEntry.Copied c:
+                return await RecycleAsync(c.Pairs.Select(p => p.To));
+            case UndoEntry.Moved m:
+                return await MoveAsync(m.Pairs.Select(p => (Current: p.To, Target: p.From)));
+            case UndoEntry.Renamed r:
+                return await RenameAsync(r.NewPath, r.OldPath);
+            case UndoEntry.Created cr:
+                return await RecycleAsync([cr.Path]);
+            case UndoEntry.Recycled rc:
+                var left = new List<string>();
+                foreach (var p in rc.OriginalPaths)
+                    if (await RecycleBin.RestoreAsync(p, rc.AtUtc) is null) left.Add(p);
+                return left;
+            default:
+                return [];
+        }
+    }
+
+    private static async Task<IReadOnlyList<string>> ReapplyAsync(UndoEntry entry)
+    {
+        switch (entry)
+        {
+            case UndoEntry.Copied c:
+                var left = new List<string>();
+                var ops = new List<PlannedOp>();
+                foreach (var (from, to) in c.Pairs)
+                {
+                    if (Path.Exists(to) || !Path.Exists(from)) left.Add(from);
+                    else ops.Add(new PlannedOp(TransferKind.Copy, from, Path.GetDirectoryName(to)!, Path.GetFileName(to), false));
+                }
+                var result = await ShellFileOperation.TransferAsync(new TransferPlan(ops, null, []), null, default);
+                left.AddRange(result.Failures.Select(f => f.Path));
+                return left;
+            case UndoEntry.Moved m:
+                return await MoveAsync(m.Pairs.Select(p => (Current: p.From, Target: p.To)));
+            case UndoEntry.Renamed r:
+                return await RenameAsync(r.OldPath, r.NewPath);
+            case UndoEntry.Created cr:
+                if (Path.Exists(cr.Path)) return [cr.Path];
+                var made = await ShellFileOperation.NewItemAsync(Path.GetDirectoryName(cr.Path)!, Path.GetFileName(cr.Path), cr.Folder);
+                return made.Failures.Select(f => f.Path).ToList();
+            case UndoEntry.Recycled rc:
+                return await RecycleAsync(rc.OriginalPaths);
+            default:
+                return [];
+        }
+    }
+
+    private static async Task<IReadOnlyList<string>> RecycleAsync(IEnumerable<string> paths)
+    {
+        var existing = paths.Where(Path.Exists).ToList();
+        if (existing.Count == 0) return [];
+        var r = await ShellFileOperation.DeleteAsync(existing, permanent: false, null, default);
+        return r.Failures.Select(f => f.Path).ToList();
+    }
+
+    private static async Task<IReadOnlyList<string>> MoveAsync(IEnumerable<(string Current, string Target)> pairs)
+    {
+        var left = new List<string>();
+        var ops = new List<PlannedOp>();
+        foreach (var (current, target) in pairs)
+        {
+            if (!Path.Exists(current) || Path.Exists(target)) { left.Add(current); continue; }
+            ops.Add(new PlannedOp(TransferKind.Move, current, Path.GetDirectoryName(target)!, Path.GetFileName(target), false));
+        }
+        var r = await ShellFileOperation.TransferAsync(new TransferPlan(ops, null, []), null, default);
+        left.AddRange(r.Failures.Select(f => f.Path));
+        return left;
+    }
+
+    private static async Task<IReadOnlyList<string>> RenameAsync(string current, string target)
+    {
+        bool caseOnly = string.Equals(current, target, StringComparison.OrdinalIgnoreCase);
+        if (!Path.Exists(current) || (!caseOnly && Path.Exists(target))) return [current];
+        var r = await ShellFileOperation.RenameAsync(current, Path.GetFileName(target));
+        return r.Failures.Select(f => f.Path).ToList();
+    }
+}

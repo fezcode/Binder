@@ -64,5 +64,10 @@ public sealed class DefaultFileManager(
         }
         using var run = Registry.CurrentUser.OpenSubKey(runKey, writable: true);
         run?.DeleteValue(RunValue, throwOnMissingValue: false);
+        if (saved is { ValueCount: 0, SubKeyCount: 0 })
+        {
+            saved.Close();
+            Registry.CurrentUser.DeleteSubKey(savedKey, throwOnMissingSubKey: false);
+        }
     }
 }

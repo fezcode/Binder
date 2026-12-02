@@ -57,6 +57,7 @@ public sealed class DefaultFileManagerTests : IDisposable
             Assert.True(dir is null || (dir.GetValue("") is null && dir.OpenSubKey("BinderOpen") is null));
         using var run = Registry.CurrentUser.OpenSubKey($@"{root}\Run");
         Assert.Null(run?.GetValue("Binder"));
+        Assert.Null(Registry.CurrentUser.OpenSubKey($@"{root}\Saved")); // nothing left behind
     }
 
     [Fact]

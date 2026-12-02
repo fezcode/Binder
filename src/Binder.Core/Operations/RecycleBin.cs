@@ -42,6 +42,34 @@ public static class RecycleBin
         return found.OrderByDescending(i => i.DeletedUtc).ToList();
     }
 
+    /// <summary>Every item in the current user's Recycle Bin on every fixed drive, newest first.</summary>
+    public static IReadOnlyList<RecycledItem> All()
+    {
+        var items = new List<RecycledItem>();
+        string sid = WindowsIdentity.GetCurrent().User!.Value;
+        foreach (var d in DriveInfo.GetDrives())
+        {
+            try
+            {
+                if (d.DriveType != DriveType.Fixed || !d.IsReady) continue;
+                string bin = Path.Combine(d.Name, "$Recycle.Bin", sid);
+                if (!Directory.Exists(bin)) continue;
+                foreach (var info in Directory.EnumerateFiles(bin, "$I*"))
+                    if (Parse(info) is { } item) items.Add(item);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        return items.OrderByDescending(i => i.DeletedUtc).ToList();
+    }
+
+    /// <summary>The record for a $R item (how the Recycle Bin view identifies its rows).</summary>
+    public static RecycledItem? FindByData(string dataPath)
+    {
+        string name = Path.GetFileName(dataPath.TrimEnd('\\'));
+        if (!name.StartsWith("$R", StringComparison.OrdinalIgnoreCase)) return null;
+        return Parse(Path.Combine(Path.GetDirectoryName(dataPath.TrimEnd('\\'))!, "$I" + name[2..]));
+    }
+
     /// <summary>
     /// Moves the newest matching recycled item back to where it was. Returns the restored path, or null when
     /// nothing matched or the original name is taken (nothing is overwritten).
@@ -49,7 +77,14 @@ public static class RecycleBin
     public static async Task<string?> RestoreAsync(string originalPath, DateTime deletedAfterUtc)
     {
         var item = Find(originalPath, deletedAfterUtc).FirstOrDefault();
-        if (item is null || Path.Exists(originalPath)) return null;
+        return item is null ? null : await RestoreItemAsync(item);
+    }
+
+    /// <summary>Restores exactly this record. Null if its original place is taken (nothing is overwritten) or it failed.</summary>
+    public static async Task<string?> RestoreItemAsync(RecycledItem item)
+    {
+        string originalPath = item.OriginalPath;
+        if (Path.Exists(originalPath) || !Path.Exists(item.DataPath)) return null;
         string folder = Path.GetDirectoryName(originalPath)!;
         if (!Directory.Exists(folder) && !await CreateFoldersAsync(folder)) return null;
 
@@ -59,6 +94,12 @@ public static class RecycleBin
         await ShellFileOperation.DeleteAsync([item.InfoFile], permanent: true, null, default);
         return originalPath;
     }
+
+    /// <summary>Empties the Recycle Bin. Windows shows its own confirmation; nothing happens if the user says no.</summary>
+    public static void Empty(nint ownerWindow) => SHEmptyRecycleBinW(ownerWindow, null, 0);
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int SHEmptyRecycleBinW(nint hwnd, string? rootPath, uint flags);
 
     /// <summary>Permanently removes recycled items that came from <paramref name="originalPath"/> (used by tests).</summary>
     public static async Task PurgeAsync(string originalPath)

@@ -10,6 +10,7 @@ public sealed class LocationReader(FolderReader folders)
     {
         LocationKind.Folder => folders.ReadAsync(location, showHidden, ct),
         LocationKind.ThisPc => Task.Run(ReadThisPc, ct),
+        LocationKind.Recycle => Task.Run(RecycleView.Read, ct),
         LocationKind.Zip => Task.Run(() => Location.SplitZip(location) is { } z ? ZipReader.Read(z.ZipFile, z.Inner) : ReadResult.Missing, ct),
         _ => Task.FromResult(ReadResult.Failed("This place isn't available yet.")),
     };

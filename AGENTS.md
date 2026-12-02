@@ -23,10 +23,18 @@ NTFS refuses to rename or move a folder while any handle is open beneath it, so 
 watched folders) and polls removable/network drives (so USB sticks still eject).
 Keep it that way.
 
-## Safety rule
+## Safety rules for file operations
 
-Binder must never implement its own copy/move/delete byte-shuffling. File
-operations go through the Windows shell (`IFileOperation`, phase 2).
+- Binder never implements its own copy/move/delete byte-shuffling. Everything goes
+  through `IFileOperation` (`Binder.Core.Operations.ShellFileOperation`). Compress to
+  ZIP only *writes a new archive*.
+- Nothing is overwritten silently: only items the user resolved as **Replace** in
+  `ConflictPlanner` run with `FOF_NOCONFIRMATION`. Ordinary copies/moves keep the stock
+  Windows prompt for clashes that appear mid-operation.
+- Undo never overwrites (`UndoHistory` leaves an item in place and reports it).
+- Recycle Bin restore reads Windows' own `$I` records and moves the `$R` item back via
+  `IFileOperation`. Tests that recycle must `RecycleBin.PurgeAsync` in `finally`.
+- Disk-heavy and clipboard tests share the non-parallel `DiskHeavy` collection.
 
 ## Commit messages
 

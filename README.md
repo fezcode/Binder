@@ -42,6 +42,27 @@ Click the folder name at the top, or press **Ctrl+L**, and type a path. `%USERPR
 variables work. The **⋯** menu can copy the current path, open a terminal there, show hidden files
 and move the window buttons to the right-hand side.
 
+## Work with files
+
+Copy, cut and paste with the usual shortcuts. They work with Explorer in both directions, so you can
+copy in Binder and paste on the desktop, or the other way round. Pasting into the folder an item came from
+makes a "- Copy". Rename with **F2** (or click a selected name once more), make a folder with
+**Ctrl+Shift+N**, and duplicate with **Ctrl+D**.
+
+Deleting moves items to the Recycle Bin; **Ctrl+Z** brings them back. **Shift+Delete** deletes
+permanently after asking. Undo also reverses copies, moves, renames and new items, and it never
+overwrites something that has since taken an item's old place.
+
+When a name is already taken, Binder asks: **Replace**, **Keep Both** or **Skip** (folders offer
+**Merge**), with "Apply to all" for the rest. Long operations show a progress panel with Cancel.
+All copying, moving and deleting is done by Windows itself, the same way Explorer does it.
+
+Right-click an item or the empty space for Binder's menu, including Compress to ZIP, Copy Path and
+Properties. **More options** opens the full Windows menu with all your shell extensions. Drag items
+onto a folder, a sidebar location or a part of the path; drag them out to Explorer, the desktop or
+another app. Within one drive a drag moves; across drives it copies; hold **Ctrl** to copy or
+**Shift** to move.
+
 ## Keyboard shortcuts
 
 | Action | Shortcut |
@@ -55,6 +76,12 @@ and move the window buttons to the right-hand side.
 | Show / hide hidden files | Ctrl+Shift+. |
 | Select all | Ctrl+A |
 | Jump to a name | Start typing it |
+| Copy / cut / paste | Ctrl+C / Ctrl+X / Ctrl+V |
+| Duplicate | Ctrl+D |
+| Rename | F2 |
+| New folder | Ctrl+Shift+N |
+| Move to Recycle Bin / delete permanently | Delete / Shift+Delete |
+| Undo / redo | Ctrl+Z / Ctrl+Y |
 
 ## Build
 
@@ -73,9 +100,9 @@ dotnet test tests/Binder.Core.Tests          # unit tests
 
 Binder is being built in phases, each tested before the next starts.
 
-1. **Browse** — this release: sidebar, list view, path bar, live updates.
-2. **Operate** — copy, move, rename, delete to the Recycle Bin with undo, drag and drop, the
-   Windows right-click menu.
+1. **Browse** — done: sidebar, list view, path bar, live updates.
+2. **Operate** — this release: copy, move, rename, delete to the Recycle Bin with undo, drag and
+   drop, the Windows right-click menu.
 3. **Find & places** — search, Recents, network, Recycle Bin, ZIP folders, properties.
 4. **Views & polish** — icon, column and gallery views, quick preview, tags, tabs, settings, and an
    optional switch to make Binder your default file manager.

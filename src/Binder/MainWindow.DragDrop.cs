@@ -48,7 +48,7 @@ public sealed partial class MainWindow
 
     private void FileListDragOver(object sender, DragEventArgs e)
     {
-        var row = (e.OriginalSource as FrameworkElement)?.DataContext as RowVm;
+        var row = RowUnderPointer((UIElement)sender, e);
         var target = row is { IsNote: false, Entry.IsFolder: true } && Location.IsWritable(row.Entry.Path) ? row : null;
         if (dropRow != target)
         {
@@ -57,6 +57,16 @@ public sealed partial class MainWindow
             if (target is not null) target.IsDropTarget = true;
         }
         Accept(e, target?.Entry.Path ?? TargetFolder(preferSelectedFolder: false));
+    }
+
+    /// <summary>The row under the pointer: hit-tested, since a list's drag events don't reliably come from the row.</summary>
+    private static RowVm? RowUnderPointer(UIElement list, DragEventArgs e)
+    {
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is RowVm direct) return direct;
+        var point = e.GetPosition(null);
+        foreach (var element in Microsoft.UI.Xaml.Media.VisualTreeHelper.FindElementsInHostCoordinates(point, list))
+            if (element is FrameworkElement { DataContext: RowVm vm }) return vm;
+        return null;
     }
 
     private void FileListDragLeave(object sender, DragEventArgs e) => ClearDropRow();

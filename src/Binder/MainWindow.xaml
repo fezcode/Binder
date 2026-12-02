@@ -415,6 +415,31 @@
             <Grid x:Name="PathBarHost" Grid.Row="3" BorderBrush="{StaticResource Divider}" BorderThickness="0,1,0,0" Padding="16,0">
                 <StackPanel x:Name="Crumbs" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2" />
             </Grid>
+            <!-- Quick Look (Space) -->
+            <Grid x:Name="PreviewOverlay" Grid.Row="0" Grid.RowSpan="5" Visibility="Collapsed" Background="#99000000" Tapped="PreviewOverlayTapped">
+                <Border x:Name="PreviewCard" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="40" MaxWidth="900" MaxHeight="620"
+                        Background="#262629" BorderBrush="#3A3A3D" BorderThickness="1" CornerRadius="16" Padding="18" Tapped="PreviewCardTapped">
+                    <Grid RowSpacing="12">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Image x:Name="PreviewSmallIcon" Width="20" Height="20" />
+                            <TextBlock x:Name="PreviewTitle" FontSize="15" FontFamily="{StaticResource UiFontSemiBold}" Foreground="{StaticResource PrimaryText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="760" />
+                        </StackPanel>
+                        <Image x:Name="PreviewImage" Grid.Row="1" Stretch="Uniform" MaxHeight="520" />
+                        <ScrollViewer x:Name="PreviewTextHost" Grid.Row="1" Visibility="Collapsed" MaxHeight="520" Width="760">
+                            <TextBlock x:Name="PreviewText" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{StaticResource PrimaryText}" />
+                        </ScrollViewer>
+                        <StackPanel x:Name="PreviewInfo" Grid.Row="1" Visibility="Collapsed" Spacing="14" HorizontalAlignment="Center" Padding="40,10">
+                            <Image x:Name="PreviewBigIcon" Width="160" Height="160" />
+                            <TextBlock x:Name="PreviewDetails" TextAlignment="Center" Foreground="{StaticResource SecondaryText}" FontSize="13" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+
             <Grid x:Name="StatusHost" Grid.Row="4">
                 <TextBlock x:Name="StatusLine" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13"
                            Foreground="{StaticResource SecondaryText}" />

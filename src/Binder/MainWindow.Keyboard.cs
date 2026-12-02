@@ -26,7 +26,9 @@ public sealed partial class MainWindow
 
     private void RootPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (PreviewKey(e.Key)) { e.Handled = true; return; }
         bool alt = IsDown(VirtualKey.Menu), ctrl = IsDown(VirtualKey.Control), shift = IsDown(VirtualKey.Shift);
+        if (e.Key == VirtualKey.Space && !ctrl && !alt && !TextBoxFocused && (DateTime.UtcNow - typeAheadAt).TotalSeconds > 1) { TogglePreview(); e.Handled = true; return; }
         switch (e.Key)
         {
             case VirtualKey.Left when alt: GoBack(); break;
@@ -126,7 +128,7 @@ public sealed partial class MainWindow
     /// <summary>Type a name's first letters to jump to it (prefix resets after a second's pause).</summary>
     private void FileListCharacterReceived(UIElement sender, CharacterReceivedRoutedEventArgs e)
     {
-        if (char.IsControl(e.Character) || TextBoxFocused) return;
+        if (char.IsControl(e.Character) || TextBoxFocused || (e.Character == ' ' && typeAhead.Length == 0)) return;
         var now = DateTime.UtcNow;
         typeAhead = (now - typeAheadAt).TotalSeconds > 1 ? e.Character.ToString() : typeAhead + e.Character;
         typeAheadAt = now;

@@ -11,8 +11,14 @@ public sealed class LocationReader(FolderReader folders)
         LocationKind.Folder => folders.ReadAsync(location, showHidden, ct),
         LocationKind.ThisPc => Task.Run(ReadThisPc, ct),
         LocationKind.Recycle => Task.Run(RecycleView.Read, ct),
+        LocationKind.Network => Task.Run(NetworkPlaces.Read, ct),
+        LocationKind.Shared => Task.Run(NetworkPlaces.ReadShared, ct),
+        LocationKind.Recents => Task.Run(() => RecentsReader.Read(), ct),
+        LocationKind.Server => NetworkPlaces.ReadServerAsync(location, ct),
+        // Search results are streamed by FileSearch, not read in one go.
+        LocationKind.Search => Task.FromResult(new ReadResult([], ReadStatus.Ok)),
         LocationKind.Zip => Task.Run(() => Location.SplitZip(location) is { } z ? ZipReader.Read(z.ZipFile, z.Inner) : ReadResult.Missing, ct),
-        _ => Task.FromResult(ReadResult.Failed("This place isn't available yet.")),
+        _ => Task.FromResult(ReadResult.Failed("This place can't be shown.")),
     };
 
     /// <summary>Every ready drive, as folders named like the sidebar ("Local Disk (C:)").</summary>

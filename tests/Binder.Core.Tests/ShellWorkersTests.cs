@@ -12,7 +12,7 @@ public class ShellWorkersTests
         // Each job waits until all four are running at once: only possible with four parallel workers.
         var jobs = Enumerable.Range(0, 4).Select(_ => workers.RunAsync(() => barrier.SignalAndWait(TimeSpan.FromSeconds(5)))).ToList();
         var all = await Task.WhenAll(jobs);
-        Assert.All(all, Assert.True);
+        Assert.DoesNotContain(false, all);
     }
 
     [Fact]

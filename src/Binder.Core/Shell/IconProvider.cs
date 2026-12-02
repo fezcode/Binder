@@ -37,6 +37,30 @@ public sealed class IconProvider
         return icon;
     }
 
+    /// <summary>A thumbnail (not cached: thumbnails are per file). Falls back to the icon; null if both fail.</summary>
+    internal static Task<IconImage?> LoadThumbnailAsync(string path, int size) => Workers.RunAsync(() =>
+    {
+        try
+        {
+            SHCreateItemFromParsingName(path, 0, ref FactoryId, out var factory);
+            try
+            {
+                factory.GetImage(new SIZE { cx = size, cy = size }, SIIGBF.ThumbnailOnly | SIIGBF.BiggerSizeOk, out nint hbm);
+                try
+                {
+                    var image = FromBitmap(hbm, 0);
+                    if (!IsBlank(image)) return image;
+                }
+                finally { DeleteObject(hbm); }
+            }
+            catch (COMException) { } // no thumbnail handler for this type
+            finally { Marshal.ReleaseComObject(factory); }
+        }
+        catch (Exception e) when (e is COMException or ArgumentException or FileNotFoundException or UnauthorizedAccessException) { return null; }
+        var icon = LoadWithRetry(path, Directory.Exists(path), Math.Min(size, 256));
+        return IsBlank(icon) ? null : icon;
+    });
+
     /// <summary>Blocking form for background callers and tests. Never call from a shell worker.</summary>
     public IconImage Get(string path, bool isFolder, int sizePx) => GetAsync(path, isFolder, sizePx).GetAwaiter().GetResult();
 

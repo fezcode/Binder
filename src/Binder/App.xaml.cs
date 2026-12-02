@@ -20,7 +20,8 @@ public partial class App : Application
         Binder.Core.Settings.BinderSettings.Load(Binder.Core.Settings.BinderSettings.DefaultFile);
 
     /// <summary>One pipe per user session, so another user's Binder is never reached.</summary>
-    internal static string PipeName { get; } = $"Binder.Instance.{Environment.UserName}.{System.Diagnostics.Process.GetCurrentProcess().SessionId}";
+    /// BINDER_INSTANCE (optional) gives a test run its own instance, apart from the user's.
+    internal static string PipeName { get; } = $"Binder.Instance.{Environment.UserName}.{System.Diagnostics.Process.GetCurrentProcess().SessionId}{Environment.GetEnvironmentVariable("BINDER_INSTANCE")}";
 
     /// <summary>Unexpected exceptions are written here so a crash can be diagnosed.</summary>
     internal static string CrashLog { get; } = Path.Combine(
@@ -56,30 +57,57 @@ public partial class App : Application
         {
             // Used by the uninstaller: stop a running Binder (it holds the install folder), undo "Open folders
             // with Binder", and quit.
-            if (InstancePipe.TrySend(PipeName, "--quit", TimeSpan.FromMilliseconds(500))) WaitForOtherInstances(TimeSpan.FromSeconds(5));
+            InstancePipe.TrySend(PipeName, "--quit", TimeSpan.FromSeconds(2)); // it exits before it can confirm
+            WaitForOtherInstances(TimeSpan.FromSeconds(5));
             new DefaultFileManager().Restore();
             Exit();
             return;
         }
         string? path = cli.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
-
-        // A Binder already running in the background opens the window instantly; this process just hands over.
-        if (InstancePipe.TrySend(PipeName, startInBackground ? "--background" : path ?? "", TimeSpan.FromMilliseconds(250)))
+        // The running instance has a different working directory: send a full path.
+        if (path is not null && !path.StartsWith("::", StringComparison.Ordinal) && !path.Contains(':') && !path.StartsWith(@"\\", StringComparison.Ordinal))
         {
-            Exit();
-            return;
+            try { path = Path.GetFullPath(path); } catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { }
+        }
+        string message = startInBackground ? "--background" : path ?? "";
+
+        // The first Binder of this session owns the mutex and serves the pipe. Later launches hand over to it; if it
+        // is still starting they retry briefly, and if it never confirms (hung) they start on their own.
+        primary = new Mutex(initiallyOwned: true, $"Local\\{PipeName}", out bool isPrimary);
+        if (!isPrimary)
+        {
+            var until = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            do
+            {
+                if (InstancePipe.TrySend(PipeName, message, TimeSpan.FromMilliseconds(1500))) { Exit(); return; }
+            } while (DateTime.UtcNow < until);
         }
 
         ui = DispatcherQueue.GetForCurrentThread();
-        pipeServer = new InstancePipe(PipeName).Serve(received => ui.TryEnqueue(() =>
-        {
-            if (received == "--quit") Quit();
-            else if (received == "--background") { if (new DefaultFileManager().IsEnabled) SetBackgroundMode(true); }
-            else OpenWindow(received.Length == 0 ? null : received);
-        }));
+        if (isPrimary) pipeServer = new InstancePipe(PipeName).Serve(OnHandOff);
 
         if (startInBackground) SetBackgroundMode(true);
         else OpenWindow(path);
+    }
+
+    private Mutex? primary;
+
+    /// <summary>A later launch's request (pool thread): confirmed only once the UI thread has acted on it.</summary>
+    private bool OnHandOff(string received)
+    {
+        var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool queued = ui!.TryEnqueue(() =>
+        {
+            try
+            {
+                if (received == "--quit") Quit();
+                else if (received == "--background") { if (new DefaultFileManager().IsEnabled) SetBackgroundMode(true); }
+                else OpenWindow(received.Length == 0 ? null : received);
+                done.TrySetResult(true);
+            }
+            catch (Exception e) { Log("HandOff", e); done.TrySetResult(false); }
+        });
+        return queued && done.Task.Wait(TimeSpan.FromSeconds(3)) && done.Task.Result;
     }
 
     private static void WaitForOtherInstances(TimeSpan timeout)

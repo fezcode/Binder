@@ -82,6 +82,27 @@ public class InstancePipeTests
     }
 
     [Fact]
+    public async Task Pipe_HungInstance_IsNotTreatedAsHandedOff()
+    {
+        // The server accepts the connection but its handler never confirms (a hung UI thread).
+        string name = "BinderTest." + Guid.NewGuid().ToString("N");
+        using var server = new InstancePipe(name).Serve(_ => { Thread.Sleep(5000); return true; });
+        await Task.Delay(100);
+        var sw = Stopwatch.StartNew();
+        Assert.False(InstancePipe.TrySend(name, "x", TimeSpan.FromMilliseconds(800)));
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(3), $"took {sw.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
+    public async Task Pipe_DeclinedPath_ReturnsFalse()
+    {
+        string name = "BinderTest." + Guid.NewGuid().ToString("N");
+        using var server = new InstancePipe(name).Serve(_ => false);
+        await Task.Delay(100);
+        Assert.False(InstancePipe.TrySend(name, "x", TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
     public void Pipe_NoServer_ReturnsFalseQuickly()
     {
         var sw = Stopwatch.StartNew();

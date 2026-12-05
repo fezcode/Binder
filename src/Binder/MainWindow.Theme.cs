@@ -30,19 +30,49 @@ public sealed partial class MainWindow
     internal static void ApplyPalette(BinderSettings s)
     {
         var resources = Application.Current.Resources;
+        if (HighContrast)
+        {
+            // A high-contrast theme wins over Binder's own colours: every brush takes its system contrast colour.
+            foreach (var (key, role) in ThemePalette.HighContrastRoles)
+                if (resources.TryGetValue(key, out var value) && value is SolidColorBrush brush)
+                    brush.Color = SystemColors.UIElementColor(ToElement(role));
+            if (resources.TryGetValue("SidebarBackground", out var hcSidebar) && hcSidebar is SolidColorBrush hcSb) hcSb.Opacity = 1;
+            return;
+        }
         foreach (var (key, hex) in ThemePalette.For(IsDarkTheme(s)))
             if (resources.TryGetValue(key, out var value) && value is SolidColorBrush brush) brush.Color = Parse(hex);
+        if (resources.TryGetValue("SelectedText", out var sel) && sel is SolidColorBrush selected) selected.Color = Microsoft.UI.Colors.White;
+        if (resources.TryGetValue("AccentBrush", out var acc) && acc is SolidColorBrush accent) accent.Color = Parse(s.Accent);
         if (resources.TryGetValue("SidebarBackground", out var sidebar) && sidebar is SolidColorBrush sb)
             sb.Opacity = s.ReduceTransparency ? 1 : 1 - s.SidebarTransparency;
     }
+
+    private static readonly Windows.UI.ViewManagement.AccessibilitySettings Accessibility = new();
+
+    /// <summary>A Windows high-contrast theme is on.</summary>
+    internal static bool HighContrast => Accessibility.HighContrast;
+
+
+    private static Windows.UI.ViewManagement.UIElementType ToElement(ContrastRole role) => role switch
+    {
+        ContrastRole.Window => Windows.UI.ViewManagement.UIElementType.Window,
+        ContrastRole.WindowText => Windows.UI.ViewManagement.UIElementType.WindowText,
+        ContrastRole.Highlight => Windows.UI.ViewManagement.UIElementType.Highlight,
+        ContrastRole.HighlightText => Windows.UI.ViewManagement.UIElementType.HighlightText,
+        ContrastRole.GrayText => Windows.UI.ViewManagement.UIElementType.GrayText,
+        ContrastRole.ButtonFace => Windows.UI.ViewManagement.UIElementType.ButtonFace,
+        ContrastRole.ButtonText => Windows.UI.ViewManagement.UIElementType.ButtonText,
+        _ => Windows.UI.ViewManagement.UIElementType.Hotlight,
+    };
 
     /// <summary>This window's XAML theme, acrylic backdrop (or a solid colour) and dark/light frame.</summary>
     internal void ApplyWindowTheme()
     {
         bool dark = IsDarkTheme(settings);
-        Root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+        // Under high contrast the system theme decides; WinUI's controls then use the contrast colours too.
+        Root.RequestedTheme = HighContrast ? ElementTheme.Default : dark ? ElementTheme.Dark : ElementTheme.Light;
         var window = (SolidColorBrush)Application.Current.Resources["WindowBackground"];
-        if (!settings.ReduceTransparency && DesktopAcrylicController.IsSupported())
+        if (!settings.ReduceTransparency && !HighContrast && DesktopAcrylicController.IsSupported())
         {
             if (SystemBackdrop is BinderBackdrop backdrop) backdrop.Update(window.Color, settings.WindowTransparency);
             else SystemBackdrop = new BinderBackdrop(window.Color, settings.WindowTransparency);

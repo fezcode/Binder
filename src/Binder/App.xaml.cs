@@ -92,10 +92,15 @@ public partial class App : Application
         }
 
         MainWindow.ApplyPalette(Settings);
-        // "System" follows Windows' light/dark switch while Binder runs (the event arrives off the UI thread).
+        // "System" follows Windows' light/dark switch while Binder runs, and every theme follows high contrast being
+        // turned on or off (both raise ColorValuesChanged, off the UI thread; AccessibilitySettings' own event
+        // can't be subscribed to in an unpackaged app).
+        bool wasHighContrast = MainWindow.HighContrast;
         systemColors.ColorValuesChanged += (_, _) => ui.TryEnqueue(() =>
         {
-            if (Settings.Theme == Binder.Core.Settings.ThemeChoice.System) ApplyTheme();
+            bool highContrast = MainWindow.HighContrast;
+            if (Settings.Theme == Binder.Core.Settings.ThemeChoice.System || highContrast || highContrast != wasHighContrast) ApplyTheme();
+            wasHighContrast = highContrast;
         });
 
         if (startInBackground) SetBackgroundMode(true);

@@ -244,7 +244,7 @@
                     <ColumnDefinition Width="{Binding AuthorsWidth, Source={StaticResource Columns}}" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Button x:Name="HeaderName" Grid.Column="0" Tag="Name" Click="HeaderClick" Style="{StaticResource GhostButton}"
+                <Button x:Name="HeaderName" Grid.Column="0" Tag="Name" Click="HeaderClick" AutomationProperties.Name="Name" Style="{StaticResource GhostButton}"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="4" Padding="50,0,12,0">
                     <Grid>
                         <TextBlock Text="Name" FontFamily="{StaticResource UiFontSemiBold}" FontSize="13" Foreground="{StaticResource HeaderText}" VerticalAlignment="Center" />

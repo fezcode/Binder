@@ -306,6 +306,9 @@ public sealed partial class RowVm : INotifyPropertyChanged
         if (before.Entry.Kind != next.Entry.Kind) Raise(nameof(KindText));
     }
 
+    /// <summary>What screen readers announce for the row (a list item's name comes from ToString).</summary>
+    public override string ToString() => IsNote ? BaseName : $"{row.Entry.Name}, {KindText}";
+
     private void Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
         if (EqualityComparer<T>.Default.Equals(field, value)) return;

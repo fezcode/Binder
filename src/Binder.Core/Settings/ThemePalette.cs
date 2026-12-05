@@ -2,6 +2,9 @@ namespace Binder.Core.Settings;
 
 public enum ThemeChoice { Dark, Light, System }
 
+/// <summary>Which of Windows' high-contrast colours a Binder colour takes when high contrast is on.</summary>
+public enum ContrastRole { Window, WindowText, Highlight, HighlightText, GrayText, ButtonFace, ButtonText, Hotlight }
+
 /// <summary>
 /// Binder's own colours for each theme, by brush key (BinderTheme.xaml defines the brushes; switching theme
 /// recolours them in place). Dark follows the reference Finder screenshot; Light follows Finder's light look.
@@ -12,6 +15,51 @@ public static class ThemePalette
         choice == ThemeChoice.Dark || (choice == ThemeChoice.System && systemIsDark);
 
     public static IReadOnlyDictionary<string, string> For(bool dark) => dark ? Dark : Light;
+
+    /// <summary>
+    /// Under a Windows high-contrast theme every Binder colour comes from the system's contrast colours instead,
+    /// so text and selection keep the contrast the user chose.
+    /// </summary>
+    public static IReadOnlyDictionary<string, ContrastRole> HighContrastRoles { get; } = new Dictionary<string, ContrastRole>
+    {
+        ["WindowBackground"] = ContrastRole.Window,
+        ["ContentBackground"] = ContrastRole.Window,
+        ["SidebarBackground"] = ContrastRole.Window,
+        ["SidebarBorder"] = ContrastRole.WindowText,
+        ["SidebarSelected"] = ContrastRole.Highlight,
+        ["SidebarHover"] = ContrastRole.Window,
+        ["PillBackground"] = ContrastRole.ButtonFace,
+        ["PillBorder"] = ContrastRole.ButtonText,
+        ["PillHover"] = ContrastRole.Window,
+        ["RowBand"] = ContrastRole.Window,
+        ["RowHover"] = ContrastRole.Window,
+        ["Divider"] = ContrastRole.WindowText,
+        ["PrimaryText"] = ContrastRole.WindowText,
+        ["SecondaryText"] = ContrastRole.WindowText,
+        ["HeaderText"] = ContrastRole.WindowText,
+        ["DisabledText"] = ContrastRole.GrayText,
+        ["DetailText"] = ContrastRole.WindowText,
+        ["InactiveButtonFill"] = ContrastRole.GrayText,
+        ["ButtonBackgroundPointerOver"] = ContrastRole.Highlight,
+        ["ButtonBackgroundPressed"] = ContrastRole.Highlight,
+        ["ButtonForeground"] = ContrastRole.ButtonText,
+        ["ButtonForegroundPointerOver"] = ContrastRole.HighlightText,
+        ["ButtonForegroundPressed"] = ContrastRole.HighlightText,
+        ["ButtonForegroundDisabled"] = ContrastRole.GrayText,
+        ["ColumnBackground"] = ContrastRole.Window,
+        ["CardBackground"] = ContrastRole.Window,
+        ["PopupBackground"] = ContrastRole.Window,
+        ["PopupBorder"] = ContrastRole.WindowText,
+        ["SecondaryButton"] = ContrastRole.ButtonFace,
+        ["BannerBackground"] = ContrastRole.Window,
+        ["BannerBorder"] = ContrastRole.WindowText,
+        ["TagDotStroke"] = ContrastRole.WindowText,
+        ["Grip"] = ContrastRole.WindowText,
+        ["CloudSynced"] = ContrastRole.Hotlight,
+        // Not in the light/dark tables (they don't change with the theme) but must follow high contrast.
+        ["AccentBrush"] = ContrastRole.Highlight,
+        ["SelectedText"] = ContrastRole.HighlightText,
+    };
 
     public static IReadOnlyDictionary<string, string> Dark { get; } = new Dictionary<string, string>
     {

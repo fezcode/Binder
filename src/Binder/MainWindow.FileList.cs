@@ -124,6 +124,7 @@ public sealed partial class MainWindow
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 CornerRadius = new CornerRadius(4), Padding = new Thickness(12, 0, 12, 0),
             };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, ListColumns.Title(c));
             if (ListColumns.SortsBy(c) is { } sortBy)
             {
                 sortChevrons[sortBy] = chevron;

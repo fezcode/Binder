@@ -226,6 +226,7 @@ public sealed partial class MainWindow
                     },
                 };
                 if (item.Tag is null) ToolTipService.SetToolTip(button, item.Path);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, item.Tag is null ? item.Title : item.Title + " tag");
                 button.Click += (_, _) => NavigateTo(item.Path);
                 if (Location.IsWritable(item.Path)) AttachDropTarget(button, () => item.Path);
                 string sectionTitle = section.Title;

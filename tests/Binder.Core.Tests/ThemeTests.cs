@@ -19,6 +19,15 @@ public class ThemeTests
         Assert.Equal(expected, ThemePalette.IsDark(choice, systemDark));
 
     [Fact]
+    public void EveryColour_HasAHighContrastRole()
+    {
+        foreach (var key in ThemePalette.Dark.Keys)
+            Assert.True(ThemePalette.HighContrastRoles.ContainsKey(key), $"no high-contrast role for {key}");
+        Assert.Equal(ContrastRole.WindowText, ThemePalette.HighContrastRoles["PrimaryText"]);
+        Assert.Equal(ContrastRole.Window, ThemePalette.HighContrastRoles["ContentBackground"]);
+    }
+
+    [Fact]
     public void Text_ContrastsWithContent_InBothThemes()
     {
         foreach (var palette in new[] { ThemePalette.Dark, ThemePalette.Light })

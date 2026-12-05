@@ -202,10 +202,19 @@ public sealed partial class MainWindow
         columnLast.SelectionChanged += FileListSelectionChanged;
         columnLast.SelectionChanged += (_, _) => UpdateColumnPreview();
         // Finder: a click (or arrow key) on a folder opens it as the next column. Only for the user's own picks:
-        // a folder Binder selects after an operation (new folder, rename) must not open by itself.
-        columnLast.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => columnUserPick = true), true);
+        // a folder Binder selects after an operation (new folder, rename) must not open by itself. Only a plain
+        // left click is a pick: a right click selects the folder for its menu, and opening it then rebuilt the
+        // columns and took the menu away; Ctrl/Shift clicks add to the selection.
+        columnLast.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((s, p) =>
+        {
+            bool plainLeft = p.GetCurrentPoint((UIElement)s).Properties.IsLeftButtonPressed
+                && !Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)
+                && !Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+            columnPick = plainLeft ? ColumnPick.Click : ColumnPick.None;
+        }), true);
         columnLast.AddHandler(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyEventHandler((_, k) =>
-            columnUserPick = k.Key is Windows.System.VirtualKey.Up or Windows.System.VirtualKey.Down or Windows.System.VirtualKey.Home or Windows.System.VirtualKey.End), true);
+            columnPick = k.Key is Windows.System.VirtualKey.Up or Windows.System.VirtualKey.Down or Windows.System.VirtualKey.Home or Windows.System.VirtualKey.End
+                ? ColumnPick.Key : ColumnPick.None), true);
         columnLast.SelectionChanged += (_, _) => ScheduleColumnOpen();
         columnLast.DoubleTapped += FileListDoubleTapped;
         columnLast.RightTapped += FileListRightTapped;
@@ -226,19 +235,29 @@ public sealed partial class MainWindow
 
     private static Brush ColumnBackground => (Brush)Application.Current.Resources["ColumnBackground"];
 
-    private bool columnUserPick;
+    private enum ColumnPick { None, Click, Key }
+    private ColumnPick columnPick;
     private DispatcherTimer? columnOpen;
 
-    /// <summary>One folder picked by the user in the last column: open it as the next column after a moment (so
-    /// running the arrow keys down a list doesn't open every folder on the way).</summary>
+    /// <summary>One folder picked by the user in the last column opens as the next column: at once for a click, after
+    /// a moment for the arrow keys (so running down a list doesn't open every folder on the way).</summary>
     private void ScheduleColumnOpen()
     {
         columnOpen?.Stop();
-        bool user = columnUserPick;
-        columnUserPick = false;
-        if (!user || columnLast?.SelectedItems.Count != 1 || columnLast.SelectedItem is not RowVm { IsNote: false, Entry.IsFolder: true } vm) return;
+        var pick = columnPick;
+        columnPick = ColumnPick.None;
+        if (pick == ColumnPick.None || columnLast?.SelectedItems.Count != 1 || columnLast.SelectedItem is not RowVm { IsNote: false, Entry.IsFolder: true } vm) return;
         string folder = vm.Entry.Path;
-        columnOpen ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        if (pick == ColumnPick.Click)
+        {
+            // After the selection change has finished; the columns are rebuilt for the new folder.
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (currentView == ViewMode.Columns && columnLast?.SelectedItem is RowVm { Entry.Path: var p } && p == folder) NavigateTo(folder);
+            });
+            return;
+        }
+        columnOpen ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         columnOpen.Tick -= ColumnOpenTick;
         columnOpen.Tick += ColumnOpenTick;
         columnOpen.Start();
@@ -363,7 +382,8 @@ public sealed partial class MainWindow
     {
         if (ColumnsPanel.Children.LastOrDefault() is not Border { Child: StackPanel panel }) return;
         panel.Children.Clear();
-        if (columnLast?.SelectedItem is not RowVm { IsNote: false } vm) return;
+        // A folder's preview is the next column, which opens for it; a card for it only flashed up first.
+        if (columnLast?.SelectedItem is not RowVm { IsNote: false } vm || vm.Entry.IsFolder) return;
         var image = new Image { Width = 200, Height = 200, Stretch = Stretch.Uniform };
         panel.Children.Add(image);
         panel.Children.Add(new TextBlock { Text = vm.Entry.Name, FontSize = 14, TextWrapping = TextWrapping.Wrap, FontFamily = (FontFamily)Application.Current.Resources["UiFontSemiBold"] });

@@ -321,11 +321,22 @@ public sealed partial class MainWindow
             Text = p.Title, FontSize = 12.5, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 2,
             Foreground = Res("SecondaryText"), HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 96,
         });
+        // The button's own pointer-over animation flashed (lit up, then faded back out) on these transparent tiles, so
+        // its visual states are neutralised and the tile shows a steady highlight of its own while the pointer is on it.
+        var highlight = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(4, 8, 4, 4), Background = Res("TransparentBrush"), Child = stack };
         var tile = new Button
         {
-            Content = stack, Width = 104, Height = 104, Padding = new Thickness(4, 8, 4, 4), VerticalContentAlignment = VerticalAlignment.Top,
+            Content = highlight, Width = 104, Height = 104, Padding = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
             Background = Res("TransparentBrush"), BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(12),
         };
+        foreach (var key in new[] { "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed" })
+            tile.Resources[key] = Res("TransparentBrush");
+        tile.PointerEntered += (_, _) => highlight.Background = Res("PillHover");
+        tile.PointerExited += (_, _) => highlight.Background = Res("TransparentBrush");
+        tile.PointerCaptureLost += (_, _) => highlight.Background = Res("TransparentBrush");
+        tile.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => highlight.Background = Res("SidebarSelected")), true);
+        tile.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => highlight.Background = Res("PillHover")), true);
         AutomationProperties.SetName(tile, p.Title);
         tile.Click += (_, _) => PrefsGo(p.Id);
         prefsTiles.Add((p, tile));
@@ -835,10 +846,10 @@ public sealed partial class MainWindow
         return page;
     }
 
-    /// <summary>A path with the user's own folders written as %LOCALAPPDATA% / %USERPROFILE% (shorter, and no user name on screen).</summary>
+    /// <summary>A path with the user's own folders written as %APPDATA% / %LOCALAPPDATA% / %USERPROFILE% (shorter, and no user name on screen).</summary>
     private static string ShortPath(string path)
     {
-        foreach (var (folder, name) in new[] { (Environment.SpecialFolder.LocalApplicationData, "%LOCALAPPDATA%"), (Environment.SpecialFolder.UserProfile, "%USERPROFILE%") })
+        foreach (var (folder, name) in new[] { (Environment.SpecialFolder.ApplicationData, "%APPDATA%"), (Environment.SpecialFolder.LocalApplicationData, "%LOCALAPPDATA%"), (Environment.SpecialFolder.UserProfile, "%USERPROFILE%") })
         {
             string root = Environment.GetFolderPath(folder);
             if (root.Length > 0 && path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return name + path[root.Length..];

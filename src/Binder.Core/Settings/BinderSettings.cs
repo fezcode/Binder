@@ -17,7 +17,7 @@ public sealed record FolderView(ViewMode View, SortSpec Sort, GroupBy Group)
     public override int GetHashCode() => HashCode.Combine(View, Sort, Group);
 }
 
-/// <summary>User preferences, stored as JSON in %LOCALAPPDATA%\Binder\settings.json.</summary>
+/// <summary>User preferences, stored as JSON in %APPDATA%\fezcode\Binder\settings.json.</summary>
 public sealed class BinderSettings
 {
     private static readonly JsonSerializerOptions Json = new()
@@ -26,10 +26,13 @@ public sealed class BinderSettings
         Converters = { new JsonStringEnumConverter() },
     };
 
-    /// <summary>%LOCALAPPDATA%\Binder\settings.json, or BINDER_SETTINGS for test runs beside the user's own Binder.</summary>
+    /// <summary>Binder's per-user folder, %APPDATA%\fezcode\Binder, where every fezcode app keeps its settings.</summary>
+    public static string AppFolder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "fezcode", "Binder");
+
+    /// <summary>%APPDATA%\fezcode\Binder\settings.json, or BINDER_SETTINGS for test runs beside the user's own Binder.</summary>
     public static string DefaultFile { get; } = Environment.GetEnvironmentVariable("BINDER_SETTINGS") is { Length: > 0 } custom
         ? custom
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Binder", "settings.json");
+        : Path.Combine(AppFolder, "settings.json");
 
     public WindowButtonsPosition WindowButtons { get; set; } = WindowButtonsPosition.Left;
     public string Accent { get; set; } = "#B8327A";

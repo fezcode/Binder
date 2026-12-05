@@ -69,7 +69,7 @@ no Electron, no runtime to install.
 
 Requirements: Windows 11, x64. The installer is self-contained: .NET and the Windows App SDK are included.
 Uninstall from Settings > Apps like any other app; uninstalling always restores File Explorer. Your
-preferences live in `%LOCALAPPDATA%\Binder` and are kept unless you ask the uninstaller to remove them.
+preferences live in `%APPDATA%\fezcode\Binder` and are kept unless you ask the uninstaller to remove them.
 
 ## Features
 

@@ -184,5 +184,6 @@ quits a running Binder over the pipe and undoes "Open folders with Binder".
 ## Build maintenance
 
 - Never clean all of `dist`; `build.ps1` only replaces `dist/<rid>`.
-- Preferences live in `%LOCALAPPDATA%\Binder`.
+- Preferences (settings.json, tags.json, rename journals, crash.log) live in `%APPDATA%\fezcode\Binder`, like every
+  fezcode app (`BinderSettings.AppFolder`).
 - Keep the Forge ID `com.fezcode.binder` stable.

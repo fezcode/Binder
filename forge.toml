@@ -30,7 +30,7 @@ keep = []
 
 # Preferences (window, sidebar, favorites, view) live here. A plain uninstall keeps
 # them; "Also remove my settings and data" (--purge-settings) deletes them.
-settings_dirs = ["${LOCALAPPDATA}/Binder"]
+settings_dirs = ["${APPDATA}/fezcode/Binder"]
 
 # Written by Binder itself when "Open folders with Binder" is on. The before_uninstall
 # hook below already restores Explorer; these make sure nothing is left behind.

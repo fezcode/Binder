@@ -25,7 +25,7 @@ public partial class App : Application
 
     /// <summary>Unexpected exceptions are written here so a crash can be diagnosed.</summary>
     internal static string CrashLog { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Binder", "crash.log");
+        Binder.Core.Settings.BinderSettings.AppFolder, "crash.log");
 
     public App()
     {

@@ -57,7 +57,7 @@ Texticle supplies the **build/ship machinery only**, not the look.
   `%LOCALAPPDATA%\Programs\Binder`), `nuget.config`, `app.manifest`,
   `properties.piml` with `(airlift) true`, `AGENTS.md` with the same RELEASE flow,
   `.github/workflows/airlift.yml`, MIT `LICENSE.txt`, README with banner.
-- Settings in `%LOCALAPPDATA%\Binder`.
+- Settings in `%APPDATA%\fezcode\Binder` (moved from `%LOCALAPPDATA%\Binder` before 0.1.1).
 - Not an Atlas project: no gobake, no atlas.hub sync.
 
 ## Approaches considered

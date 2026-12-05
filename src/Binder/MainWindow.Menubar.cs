@@ -83,6 +83,8 @@ public sealed partial class MainWindow
                     Item("sort.created", "Date Created", check: currentSort.Column == SortColumn.Created),
                     Item("sort.size", "Size", check: currentSort.Column == SortColumn.Size),
                     Item("sort.kind", "Kind", check: currentSort.Column == SortColumn.Kind),
+                    Item("sort.accessed", "Date Accessed", check: currentSort.Column == SortColumn.Accessed),
+                    Item("sort.extension", "Extension", check: currentSort.Column == SortColumn.Extension),
                     sep,
                     Item("sort.descending", "Descending", check: !currentSort.Ascending),
                     Item("sort.foldersfirst", "Keep Folders on Top", check: currentSort.FoldersFirst),
@@ -170,6 +172,8 @@ public sealed partial class MainWindow
             case "sort.created": ApplySort(currentSort with { Column = SortColumn.Created }); break;
             case "sort.size": ApplySort(currentSort with { Column = SortColumn.Size }); break;
             case "sort.kind": ApplySort(currentSort with { Column = SortColumn.Kind }); break;
+            case "sort.accessed": ApplySort(currentSort with { Column = SortColumn.Accessed }); break;
+            case "sort.extension": ApplySort(currentSort with { Column = SortColumn.Extension }); break;
             case "sort.descending": ApplySort(currentSort with { Ascending = !currentSort.Ascending }); break;
             case "sort.foldersfirst": ApplySort(currentSort with { FoldersFirst = !currentSort.FoldersFirst }); break;
             case "group.none": SetGroup(GroupBy.None); break;

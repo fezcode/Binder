@@ -2,7 +2,7 @@ using Binder.Core.Shell;
 
 namespace Binder.Core.Model;
 
-public enum SortColumn { Name, Modified, Size, Kind, Created }
+public enum SortColumn { Name, Modified, Size, Kind, Created, Accessed, Extension }
 
 /// <param name="FoldersFirst">Keep folders on top (Windows convention, the default) or sort them in with files.</param>
 public sealed record SortSpec(SortColumn Column, bool Ascending, bool FoldersFirst = true)
@@ -18,6 +18,8 @@ public sealed record SortSpec(SortColumn Column, bool Ascending, bool FoldersFir
         {
             SortColumn.Modified => a.Modified.CompareTo(b.Modified),
             SortColumn.Created => (a.Created ?? DateTime.MinValue).CompareTo(b.Created ?? DateTime.MinValue),
+            SortColumn.Accessed => (a.Accessed ?? DateTime.MinValue).CompareTo(b.Accessed ?? DateTime.MinValue),
+            SortColumn.Extension => string.Compare(a.IsFolder ? "" : Path.GetExtension(a.Name), b.IsFolder ? "" : Path.GetExtension(b.Name), StringComparison.OrdinalIgnoreCase),
             SortColumn.Size => (a.Size ?? -1).CompareTo(b.Size ?? -1),
             SortColumn.Kind => string.Compare(a.Kind, b.Kind, StringComparison.CurrentCultureIgnoreCase),
             _ => byName,

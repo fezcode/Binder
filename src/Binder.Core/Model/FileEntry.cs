@@ -5,6 +5,10 @@ public sealed record FileEntry(string Path, string Name, bool IsFolder, long? Si
 {
     /// <summary>When the item was created, where known (real folders).</summary>
     public DateTime? Created { get; init; }
+    /// <summary>When the item was last opened or read, where known (Windows may update this lazily).</summary>
+    public DateTime? Accessed { get; init; }
+    /// <summary>File system attributes, where known (real folders).</summary>
+    public FileAttributes Attributes { get; init; }
 }
 
 public enum ReadStatus { Ok, AccessDenied, NotFound, Error }

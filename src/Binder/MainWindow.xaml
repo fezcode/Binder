@@ -105,8 +105,10 @@
                                     <RadioMenuFlyoutItem x:Name="SortName" Text="Name" GroupName="col" Tag="Name" Click="SortColumnClick" />
                                     <RadioMenuFlyoutItem x:Name="SortModified" Text="Date Modified" GroupName="col" Tag="Modified" Click="SortColumnClick" />
                                     <RadioMenuFlyoutItem x:Name="SortCreated" Text="Date Created" GroupName="col" Tag="Created" Click="SortColumnClick" />
+                                    <RadioMenuFlyoutItem x:Name="SortAccessed" Text="Date Accessed" GroupName="col" Tag="Accessed" Click="SortColumnClick" />
                                     <RadioMenuFlyoutItem x:Name="SortSize" Text="Size" GroupName="col" Tag="Size" Click="SortColumnClick" />
                                     <RadioMenuFlyoutItem x:Name="SortKind" Text="Kind" GroupName="col" Tag="Kind" Click="SortColumnClick" />
+                                    <RadioMenuFlyoutItem x:Name="SortExtension" Text="Extension" GroupName="col" Tag="Extension" Click="SortColumnClick" />
                                     <MenuFlyoutSeparator />
                                     <RadioMenuFlyoutItem x:Name="SortAscending" Text="Ascending" GroupName="dir" Click="SortDirectionClick" />
                                     <RadioMenuFlyoutItem x:Name="SortDescending" Text="Descending" GroupName="dir" Click="SortDirectionClick" />
@@ -242,6 +244,12 @@
                     <ColumnDefinition Width="{Binding DimensionsWidth, Source={StaticResource Columns}}" />
                     <ColumnDefinition Width="{Binding DurationWidth, Source={StaticResource Columns}}" />
                     <ColumnDefinition Width="{Binding AuthorsWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding AccessedWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding ExtensionWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding WhereWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding AttributesWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding CommentsWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding OwnerWidth, Source={StaticResource Columns}}" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Button x:Name="HeaderName" Grid.Column="0" Tag="Name" Click="HeaderClick" AutomationProperties.Name="Name" Style="{StaticResource GhostButton}"
@@ -311,6 +319,18 @@
                                     <ColumnDefinition Width="{Binding DimensionsWidth, Source={StaticResource Columns}}" />
                                     <ColumnDefinition Width="{Binding DurationWidth, Source={StaticResource Columns}}" />
                                     <ColumnDefinition Width="{Binding AuthorsWidth, Source={StaticResource Columns}}" />
+                                    <ColumnDefinition Width="{Binding AccessedWidth, Source={StaticResource Columns}}" />
+                                    <ColumnDefinition Width="{Binding ExtensionWidth, Source={StaticResource Columns}}" />
+                                    <ColumnDefinition Width="{Binding WhereWidth, Source={StaticResource Columns}}" />
+                                    <ColumnDefinition Width="{Binding AttributesWidth, Source={StaticResource Columns}}" />
+                                    <ColumnDefinition Width="{Binding CommentsWidth, Source={StaticResource Columns}}" />
+                                    <ColumnDefinition Width="{Binding OwnerWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding AccessedWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding ExtensionWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding WhereWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding AttributesWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding CommentsWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding OwnerWidth, Source={StaticResource Columns}}" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="{x:Bind Indent, Mode=OneWay}" Padding="4,0,0,0" Spacing="4">
@@ -356,6 +376,18 @@
                                            Visibility="{Binding DurationVisibility, Source={StaticResource Columns}}" />
                                 <TextBlock Grid.Column="8" Text="{x:Bind AuthorsText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                            Visibility="{Binding AuthorsVisibility, Source={StaticResource Columns}}" />
+                                <TextBlock Grid.Column="9" Text="{x:Bind AccessedText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding AccessedVisibility, Source={StaticResource Columns}}" />
+                                <TextBlock Grid.Column="10" Text="{x:Bind ExtensionText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding ExtensionVisibility, Source={StaticResource Columns}}" />
+                                <TextBlock Grid.Column="11" Text="{x:Bind WhereText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding WhereVisibility, Source={StaticResource Columns}}" />
+                                <TextBlock Grid.Column="12" Text="{x:Bind AttributesText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding AttributesVisibility, Source={StaticResource Columns}}" />
+                                <TextBlock Grid.Column="13" Text="{x:Bind CommentText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding CommentsVisibility, Source={StaticResource Columns}}" />
+                                <TextBlock Grid.Column="14" Text="{x:Bind OwnerText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding OwnerVisibility, Source={StaticResource Columns}}" />
                                 <ItemsControl Grid.Column="5" ItemsSource="{x:Bind TagBrushes, Mode=OneWay}" Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False"
                                               Visibility="{Binding TagsVisibility, Source={StaticResource Columns}}">
                                     <ItemsControl.ItemsPanel>

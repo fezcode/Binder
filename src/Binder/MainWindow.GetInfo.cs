@@ -49,7 +49,22 @@ public sealed partial class MainWindow
             MediaInfo info;
             try { info = await Task.Run(() => CloudFiles.IsOnlineOnly(path) ? new MediaInfo(null, null, null, null) : ShellProperties.Read(path)); }
             finally { MediaSlots.Release(); }
-            vm.SetMedia(info.Dimensions, info.Duration, info.Authors);
+            vm.SetMedia(info.Dimensions, info.Duration, info.Authors, info.Comment);
+        }
+    }
+
+    /// <summary>Owner column: read each shown item's owner once (from its security descriptor), a few at a time.</summary>
+    private static void LoadOwner(RowVm vm)
+    {
+        if (vm.OwnerRequested || vm.IsNote || Location.KindOf(vm.Entry.Path) != LocationKind.Folder) return;
+        vm.OwnerRequested = true;
+        string path = vm.Entry.Path;
+        _ = Load();
+        async Task Load()
+        {
+            await MediaSlots.WaitAsync();
+            try { vm.OwnerText = await Task.Run(() => FileOwner.Of(path)) ?? ""; }
+            finally { MediaSlots.Release(); }
         }
     }
 

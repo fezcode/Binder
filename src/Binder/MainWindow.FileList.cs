@@ -168,6 +168,7 @@ public sealed partial class MainWindow
         SaveSettings();
         columns.SetShown(shown);
         if (columns.NeedsMedia) foreach (var vm in rows) if (FileList.ContainerFromItem(vm) is not null) LoadMedia(vm);
+        if (columns.NeedsOwner) foreach (var vm in rows) if (FileList.ContainerFromItem(vm) is not null) LoadOwner(vm);
         if (shown.Contains(ListColumn.Tags))
             foreach (var vm in rows) if (FileList.ContainerFromItem(vm) is not null) LoadTags(vm);
     }
@@ -401,6 +402,7 @@ public sealed partial class MainWindow
         LoadTags(vm);
         RequestFolderSize(vm);
         if (columns.NeedsMedia) LoadMedia(vm);
+        if (columns.NeedsOwner) LoadOwner(vm);
     }
 
     private void LoadIcon(RowVm vm)

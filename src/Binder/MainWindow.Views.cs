@@ -196,6 +196,12 @@ public sealed partial class MainWindow
         columnLast.SelectionMode = ListViewSelectionMode.Extended;
         columnLast.SelectionChanged += FileListSelectionChanged;
         columnLast.SelectionChanged += (_, _) => UpdateColumnPreview();
+        // Finder: a click (or arrow key) on a folder opens it as the next column. Only for the user's own picks:
+        // a folder Binder selects after an operation (new folder, rename) must not open by itself.
+        columnLast.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => columnUserPick = true), true);
+        columnLast.AddHandler(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyEventHandler((_, k) =>
+            columnUserPick = k.Key is Windows.System.VirtualKey.Up or Windows.System.VirtualKey.Down or Windows.System.VirtualKey.Home or Windows.System.VirtualKey.End), true);
+        columnLast.SelectionChanged += (_, _) => ScheduleColumnOpen();
         columnLast.DoubleTapped += FileListDoubleTapped;
         columnLast.RightTapped += FileListRightTapped;
         columnLast.PreviewKeyDown += FileListPreviewKeyDown;
@@ -215,6 +221,30 @@ public sealed partial class MainWindow
     }
 
     private static Brush ColumnBackground => (Brush)Application.Current.Resources["ColumnBackground"];
+
+    private bool columnUserPick;
+    private DispatcherTimer? columnOpen;
+
+    /// <summary>One folder picked by the user in the last column: open it as the next column after a moment (so
+    /// running the arrow keys down a list doesn't open every folder on the way).</summary>
+    private void ScheduleColumnOpen()
+    {
+        columnOpen?.Stop();
+        bool user = columnUserPick;
+        columnUserPick = false;
+        if (!user || columnLast?.SelectedItems.Count != 1 || columnLast.SelectedItem is not RowVm { IsNote: false, Entry.IsFolder: true } vm) return;
+        string folder = vm.Entry.Path;
+        columnOpen ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        columnOpen.Tick -= ColumnOpenTick;
+        columnOpen.Tick += ColumnOpenTick;
+        columnOpen.Start();
+        void ColumnOpenTick(object? s, object e)
+        {
+            columnOpen!.Stop();
+            columnOpen.Tick -= ColumnOpenTick;
+            if (currentView == ViewMode.Columns && columnLast?.SelectedItem is RowVm { Entry.Path: var p } && p == folder) NavigateTo(folder);
+        }
+    }
 
     private static ListView NewColumn() => new() { Padding = new Thickness(4, 0, 4, 4), ItemContainerTransitions = [] };
 

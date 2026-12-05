@@ -16,7 +16,7 @@ namespace Binder;
 /// </summary>
 public sealed partial class ColumnLayout : INotifyPropertyChanged
 {
-    private readonly double[] widths = [330, 190, 190, 100, 160, 90, 120, 90, 160];
+    private readonly double[] widths = [330, 190, 190, 100, 160, 90, 120, 90, 160, 190, 80, 260, 90, 200, 150];
     private HashSet<ListColumn> shown = [.. ListColumns.Default];
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -29,11 +29,24 @@ public sealed partial class ColumnLayout : INotifyPropertyChanged
     public GridLength DimensionsWidth => Width(ListColumn.Dimensions);
     public GridLength DurationWidth => Width(ListColumn.Duration);
     public GridLength AuthorsWidth => Width(ListColumn.Authors);
+    public GridLength AccessedWidth => Width(ListColumn.Accessed);
+    public GridLength ExtensionWidth => Width(ListColumn.Extension);
+    public GridLength WhereWidth => Width(ListColumn.Where);
+    public GridLength AttributesWidth => Width(ListColumn.Attributes);
+    public GridLength CommentsWidth => Width(ListColumn.Comments);
+    public GridLength OwnerWidth => Width(ListColumn.Owner);
+    public Visibility AccessedVisibility => Shown(ListColumn.Accessed);
+    public Visibility ExtensionVisibility => Shown(ListColumn.Extension);
+    public Visibility WhereVisibility => Shown(ListColumn.Where);
+    public Visibility AttributesVisibility => Shown(ListColumn.Attributes);
+    public Visibility CommentsVisibility => Shown(ListColumn.Comments);
+    public Visibility OwnerVisibility => Shown(ListColumn.Owner);
+    public bool NeedsOwner => shown.Contains(ListColumn.Owner);
     public Visibility DimensionsVisibility => Shown(ListColumn.Dimensions);
     public Visibility DurationVisibility => Shown(ListColumn.Duration);
     public Visibility AuthorsVisibility => Shown(ListColumn.Authors);
     /// <summary>Any of the columns read from the item's properties is shown.</summary>
-    public bool NeedsMedia => shown.Contains(ListColumn.Dimensions) || shown.Contains(ListColumn.Duration) || shown.Contains(ListColumn.Authors);
+    public bool NeedsMedia => shown.Contains(ListColumn.Dimensions) || shown.Contains(ListColumn.Duration) || shown.Contains(ListColumn.Authors) || shown.Contains(ListColumn.Comments);
     public Visibility ModifiedVisibility => Shown(ListColumn.Modified);
     public Visibility CreatedVisibility => Shown(ListColumn.Created);
     public Visibility SizeVisibility => Shown(ListColumn.Size);
@@ -146,6 +159,10 @@ public sealed partial class RowVm : INotifyPropertyChanged
     public string DisplayName { get => displayName; private set => Set(ref displayName, value); }
     public string DateText => IsNote ? "" : DateFormatter.Modified(row.Entry.Modified, DateTime.Now, Culture);
     public string CreatedText => IsNote || row.Entry.Created is not { } c ? "" : DateFormatter.Modified(c, DateTime.Now, Culture);
+    public string AccessedText => IsNote || row.Entry.Accessed is not { } a ? "" : DateFormatter.Modified(a, DateTime.Now, Culture);
+    public string ExtensionText => IsNote || row.Entry.IsFolder ? "" : Path.GetExtension(row.Entry.Name).TrimStart('.').ToUpperInvariant();
+    public string WhereText => IsNote ? "" : Path.GetDirectoryName(row.Entry.Path.TrimEnd('\\')) ?? "";
+    public string AttributesText => IsNote ? "" : AttributeText.Short(row.Entry.Attributes);
     public string SizeText => IsNote ? ""
         : row.Entry.IsFolder && folderSize is { } total ? SizeFormatter.Item(total, false, Culture)
         : SizeFormatter.Item(row.Entry.Size, row.Entry.IsFolder, Culture);
@@ -159,7 +176,10 @@ public sealed partial class RowVm : INotifyPropertyChanged
     }
     public bool FolderSizeRequested { get; set; }
 
-    private string dimensionsText = "", durationText = "", authorsText = "";
+    private string dimensionsText = "", durationText = "", authorsText = "", commentText = "", ownerText = "";
+    public string CommentText { get => commentText; private set => Set(ref commentText, value); }
+    public string OwnerText { get => ownerText; set => Set(ref ownerText, value); }
+    public bool OwnerRequested { get; set; }
     public string DimensionsText { get => dimensionsText; private set => Set(ref dimensionsText, value); }
     public string DurationText { get => durationText; private set => Set(ref durationText, value); }
     public string AuthorsText { get => authorsText; private set => Set(ref authorsText, value); }
@@ -192,8 +212,9 @@ public sealed partial class RowVm : INotifyPropertyChanged
     };
 
     /// <summary>Dimensions, length and authors from the item's properties (read off the UI thread).</summary>
-    public void SetMedia(string? dimensions, TimeSpan? duration, string? authors)
+    public void SetMedia(string? dimensions, TimeSpan? duration, string? authors, string? comment = null)
     {
+        CommentText = comment ?? "";
         DimensionsText = dimensions ?? "";
         DurationText = duration is { } t ? (t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss")) : "";
         AuthorsText = authors ?? "";
@@ -302,6 +323,8 @@ public sealed partial class RowVm : INotifyPropertyChanged
         }
         if (before.Entry.Modified != next.Entry.Modified) Raise(nameof(DateText));
         if (before.Entry.Created != next.Entry.Created) Raise(nameof(CreatedText));
+        if (before.Entry.Accessed != next.Entry.Accessed) Raise(nameof(AccessedText));
+        if (before.Entry.Attributes != next.Entry.Attributes) Raise(nameof(AttributesText));
         if (before.Entry.Size != next.Entry.Size) Raise(nameof(SizeText));
         if (before.Entry.Kind != next.Entry.Kind) Raise(nameof(KindText));
     }

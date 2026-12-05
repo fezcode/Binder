@@ -1,7 +1,7 @@
 namespace Binder.Core.Model;
 
 /// <summary>The List view's optional columns, in display order (Name is always first and always shown).</summary>
-public enum ListColumn { Modified, Created, Size, Kind, Tags, Dimensions, Duration, Authors }
+public enum ListColumn { Modified, Created, Size, Kind, Tags, Dimensions, Duration, Authors, Accessed, Extension, Where, Attributes, Comments, Owner }
 
 public static class ListColumns
 {
@@ -14,6 +14,7 @@ public static class ListColumns
         ListColumn.Modified => "Date Modified",
         ListColumn.Created => "Date Created",
         ListColumn.Duration => "Length",
+        ListColumn.Accessed => "Date Accessed",
         _ => c.ToString(),
     };
 
@@ -24,6 +25,8 @@ public static class ListColumns
         ListColumn.Created => SortColumn.Created,
         ListColumn.Size => SortColumn.Size,
         ListColumn.Kind => SortColumn.Kind,
+        ListColumn.Accessed => SortColumn.Accessed,
+        ListColumn.Extension => SortColumn.Extension,
         _ => null,
     };
 

@@ -30,6 +30,9 @@ public static class ImageTools
         string temp = Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.binder-tmp");
         try
         {
+            // JPEGs turn by their EXIF orientation: the image data is untouched, so nothing is lost however often a
+            // photo is turned. Mirrored orientations (rare) and other formats are re-encoded below.
+            if (IsJpegPath(path) && JpegOrientation.TryRotate(path, temp, clockwise)) { File.Replace(temp, path, null); return; }
             using (var ms = new MemoryStream(File.ReadAllBytes(path)))
             using (var image = LoadImage(ms, path))
             {
@@ -60,6 +63,8 @@ public static class ImageTools
             throw;
         }
     }
+
+    private static bool IsJpegPath(string path) => Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg";
 
     private static Image LoadImage(Stream s, string path)
     {

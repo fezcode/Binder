@@ -23,11 +23,18 @@ public sealed partial class MainWindow
     private SortSpec currentSort = SortSpec.Default;
     private GroupBy currentGroup;
 
-    /// <summary>Remembers the current folder's view, sort and grouping (not for search results: each query is new).</summary>
-    private void RememberCurrentView()
+    /// <summary>The folder being read after a navigation, until it's shown (then null).</summary>
+    private string? loadingFolder;
+
+    /// <summary>
+    /// Remembers one changed setting (view, sort or grouping) for the folder: the one being opened if a change comes
+    /// while it loads (so it shows the change, and the folder being left keeps its own), otherwise the one shown.
+    /// Not for search results: each query is new.
+    /// </summary>
+    private void RememberCurrentView(Func<FolderView, FolderView> change)
     {
-        if (tree.Folder is { } folder && Location.KindOf(folder) != LocationKind.Search)
-            settings.RememberView(folder, new FolderView(currentView, currentSort, currentGroup));
+        if ((loadingFolder ?? tree.Folder) is { } folder && Location.KindOf(folder) != LocationKind.Search)
+            settings.RememberView(folder, change(settings.ViewFor(folder)));
         SaveSettings();
     }
 
@@ -58,7 +65,8 @@ public sealed partial class MainWindow
         tree.SetGroup(currentView == ViewMode.List ? currentGroup : GroupBy.None);
         SyncRows();
         SyncGroupMenu();
-        RememberCurrentView();
+        var group = currentGroup;
+        RememberCurrentView(v => v with { Group = group });
     }
 
     /// <summary>The control showing the current folder's rows in the active view.</summary>
@@ -100,7 +108,7 @@ public sealed partial class MainWindow
         columnLast?.SelectedItems.Clear();
         foreach (var vm in rows) vm.IsSelected = false;
         currentView = mode;
-        if (save) RememberCurrentView();
+        if (save) RememberCurrentView(v => v with { View = mode });
         tree.SetGroup(mode == ViewMode.List ? currentGroup : GroupBy.None); // groups are a List view feature
         if (mode != ViewMode.List)
         {

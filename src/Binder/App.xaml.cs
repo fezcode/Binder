@@ -89,6 +89,12 @@ public partial class App : Application
             pipeServer = new InstancePipe(PipeName).Serve(OnHandOff);
             // Files opened from archives in earlier sessions are no longer needed.
             _ = Task.Run(() => Binder.Core.Places.ZipReader.CleanTemp(Binder.Core.Places.ZipReader.TempRoot, TimeSpan.FromDays(1)));
+            // Items a closed or crashed Binder left under temporary names mid-rename go back to their names.
+            _ = Task.Run(Binder.Core.Operations.RenameJournal.RecoverAll);
+        }
+        // Whether this Windows' tar can write 7z is probed once (it runs tar.exe); do it now, not when a menu opens.
+        _ = Task.Run(() => Binder.Core.Places.Archives.CanCreate(Binder.Core.Places.ArchiveFormat.SevenZip));
+        {
         }
 
         MainWindow.ApplyPalette(Settings);

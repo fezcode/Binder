@@ -179,6 +179,7 @@ public sealed partial class MainWindow
     private async Task LoadFolderAsync(string folder)
     {
         var token = loads.Begin();
+        loadingFolder = folder; // view, sort and grouping changes made while it loads belong to it
         var kind = Location.KindOf(folder);
         ReadResult result;
         try { result = await Places.ReadAsync(folder, settings.ShowHidden, token); }
@@ -202,6 +203,7 @@ public sealed partial class MainWindow
         RestartFolderSizes(); // totals for the folder we left aren't needed any more
         TakeFolderView(folder);
         tree.SetRoot(folder, result.Entries);
+        loadingFolder = null; // shown now: changes apply to it as usual
         SyncRows(forceReset: true);
         if (settings.ViewFor(folder).View is var wanted && wanted != currentView) ApplyView(wanted, save: false);
         if (rows.Count > 0) ActiveList.ScrollIntoView(rows[0]);

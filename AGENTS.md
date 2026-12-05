@@ -42,8 +42,14 @@ folders are writable (paste, drop, new item). Recycle Bin rows use the `$R` data
   undo as one (Rename N Items, New Folder with Selection) are an `UndoEntry.Steps`: undone last step
   first, stopping at the first step that couldn't be fully undone, and a new folder is never binned
   while something is still inside it.
-- Rename N Items renames in two passes through temporary names (`BatchRename.ApplyAsync`), so swaps
-  and chains can't collide; an item whose second step fails goes back to its old name.
+- Rename N Items renames in two passes through temporary names (`BatchRename.RenamePairsAsync`), so
+  swaps and chains can't collide; paths below a renamed folder are rewritten as it goes, so a folder
+  and items inside it can be renamed together. An item whose second step fails goes back to its old
+  name. Each batch writes a journal first (`RenameJournal`, beside the settings) and deletes it after;
+  the primary instance puts back anything a crash left at a temporary name on start-up.
+- Rotate turns JPEGs by their EXIF orientation only (`JpegOrientation`: the image data is never
+  re-encoded); mirrored orientations and other formats are re-encoded. Windows' WIC transcode with a
+  rotation was tried and is not lossless.
 - Archives other than ZIP/tar.gz go through `%SystemRoot%\System32\tar.exe` (bsdtar; the `tar` on PATH
   may be GNU tar). It can't handle names outside the ANSI code page, so ZIP and tar.gz use .NET.
   Extracting always makes a new folder ("name 2"…), never merges.

@@ -84,20 +84,26 @@ public sealed class IconProvider
         if (info.hIcon != 0) DestroyIcon(info.hIcon);
         if (((info.iIcon >> 24) & 0xFF) == 0) return null;
 
-        info = new SHFILEINFOW();
-        if (SHGetFileInfoW(path, 0, ref info, (uint)Marshal.SizeOf<SHFILEINFOW>(), SHGFI_ICON | SHGFI_SMALLICON | SHGFI_ADDOVERLAYS) == 0 || info.hIcon == 0) return null;
+        var badged = SmallIcon(path, SHGFI_ADDOVERLAYS);
+        if (badged is null || IsBlank(badged)) return null;
+        // The overlay index is occasionally set under heavy shell load with nothing drawn: only a picture that
+        // really differs from the plain icon counts as a badge.
+        var plain = SmallIcon(path, 0);
+        return plain is not null && plain.Bgra.AsSpan().SequenceEqual(badged.Bgra) ? null : badged;
+    });
+
+    private static IconImage? SmallIcon(string path, uint extraFlags)
+    {
+        var info = new SHFILEINFOW();
+        if (SHGetFileInfoW(path, 0, ref info, (uint)Marshal.SizeOf<SHFILEINFOW>(), SHGFI_ICON | SHGFI_SMALLICON | extraFlags) == 0 || info.hIcon == 0) return null;
         try
         {
             if (!GetIconInfo(info.hIcon, out var ii)) return null;
-            try
-            {
-                var image = Fit(FromBitmap(ii.hbmColor, 0), 16);
-                return IsBlank(image) ? null : image;
-            }
+            try { return Fit(FromBitmap(ii.hbmColor, 0), 16); }
             finally { DeleteObject(ii.hbmColor); DeleteObject(ii.hbmMask); }
         }
         finally { DestroyIcon(info.hIcon); }
-    });
+    }
 
     /// <summary>Blocking form for background callers and tests. Never call from a shell worker.</summary>
     public IconImage Get(string path, bool isFolder, int sizePx) => GetAsync(path, isFolder, sizePx).GetAwaiter().GetResult();

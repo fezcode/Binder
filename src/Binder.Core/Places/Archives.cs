@@ -174,7 +174,9 @@ public static class Archives
             Directory.CreateDirectory(dir);
             File.WriteAllText(Path.Combine(dir, "probe.txt"), "probe");
             string archive = Path.Combine(dir, "probe.7z");
-            RunTarAsync(["--format", "7zip", "-c", "-f", archive, "-C", dir, "probe.txt"], CancellationToken.None)
+            // Waited on a pool thread: blocking on it from the UI thread would otherwise deadlock (its awaits
+            // would wait for the very thread that's blocked).
+            Task.Run(() => RunTarAsync(["--format", "7zip", "-c", "-f", archive, "-C", dir, "probe.txt"], CancellationToken.None))
                 .GetAwaiter().GetResult();
             return new FileInfo(archive).Length > 0;
         }

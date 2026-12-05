@@ -163,7 +163,7 @@ public sealed partial class MainWindow
     internal void ApplySort(SortSpec spec)
     {
         currentSort = spec;
-        RememberCurrentView();
+        RememberCurrentView(v => v with { Sort = spec });
         SyncToolbarMenus();
         OnSortChanged();
     }

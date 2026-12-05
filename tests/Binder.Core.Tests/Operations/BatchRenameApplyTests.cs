@@ -50,6 +50,62 @@ public class BatchRenameApplyTests
     }
 
     [Fact]
+    public async Task FolderAndItemsInsideIt_AreAllRenamed_AndUndone()
+    {
+        using var t = new TempTree();
+        string folder = t.Dir("A");
+        string inner = t.File(@"A\x.txt");
+        var plan = BatchRename.Plan([folder, inner], new AddText("1", AtEnd: true), Path.Exists, Directory.Exists);
+
+        var result = await BatchRename.ApplyAsync(plan);
+
+        Assert.Empty(result.Failures);
+        Assert.True(File.Exists(Path.Combine(t.Root, "A1", "x1.txt")));
+        Assert.Contains((inner, Path.Combine(t.Root, "A1", "x1.txt")), result.Renamed);
+
+        var h = new UndoHistory();
+        h.Record(result.Undo!);
+        Assert.Empty((await h.UndoAsync()).NotUndone);
+        Assert.True(File.Exists(inner));
+    }
+
+    [Fact]
+    public async Task Journal_PutsBackItemsLeftAtTemporaryNames()
+    {
+        using var t = new TempTree();
+        string journal = Path.Combine(t.Root, "rename-journal.json");
+        string original = Path.Combine(t.Root, "report.txt");
+        string temp = t.File("~binder-1234abcd-0");               // a crash left it here
+        RenameJournal.Write(journal, [(original, temp, "report-final.txt")]);
+
+        int fixedCount = RenameJournal.Recover(journal);
+
+        Assert.Equal(1, fixedCount);
+        Assert.True(File.Exists(original));                         // back under its old name
+        Assert.False(File.Exists(temp));
+        Assert.False(File.Exists(journal));                         // nothing left to do
+    }
+
+    [Fact]
+    public void Journal_PutsBackAFolderAndAnItemInsideIt_InAnyOrder()
+    {
+        using var t = new TempTree();
+        string journal = Path.Combine(t.Root, "rename-journal.json");
+        // A crash after both were parked: the item's recorded temporary path is under the folder's old name.
+        string folderTemp = t.Dir("~binder-1234abcd-0");
+        t.File(@"~binder-1234abcd-0\~binder-1234abcd-1");
+        string folder = Path.Combine(t.Root, "A"), inner = Path.Combine(folder, "x.txt");
+        RenameJournal.Write(journal,
+        [
+            (inner, Path.Combine(folder, "~binder-1234abcd-1"), "x1.txt"),   // listed first, but needs its folder back
+            (folder, folderTemp, "A1"),
+        ]);
+
+        Assert.Equal(2, RenameJournal.Recover(journal));
+        Assert.True(File.Exists(inner));
+    }
+
+    [Fact]
     public async Task ItemsWithProblems_AndUnchanged_AreSkipped()
     {
         using var t = new TempTree();

@@ -10,16 +10,43 @@ using Windows.UI.Text;
 
 namespace Binder;
 
-/// <summary>Shared column widths for the header and every row.</summary>
+/// <summary>
+/// Shared column widths and visibility for the List header and every row. Index 0 is Name; index
+/// 1 + (int)<see cref="ListColumn"/> is each optional column. Hidden columns get zero width.
+/// </summary>
 public sealed partial class ColumnLayout : INotifyPropertyChanged
 {
-    private readonly double[] widths = [330, 190, 100, 160];
+    private readonly double[] widths = [330, 190, 190, 100, 160, 90];
+    private HashSet<ListColumn> shown = [.. ListColumns.Default];
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public GridLength NameWidth => new(widths[0]);
-    public GridLength DateWidth => new(widths[1]);
-    public GridLength SizeWidth => new(widths[2]);
+    public GridLength ModifiedWidth => Width(ListColumn.Modified);
+    public GridLength CreatedWidth => Width(ListColumn.Created);
+    public GridLength SizeWidth => Width(ListColumn.Size);
+    public GridLength KindWidth => Width(ListColumn.Kind);
+    public GridLength TagsWidth => Width(ListColumn.Tags);
+    public Visibility ModifiedVisibility => Shown(ListColumn.Modified);
+    public Visibility CreatedVisibility => Shown(ListColumn.Created);
+    public Visibility SizeVisibility => Shown(ListColumn.Size);
+    public Visibility KindVisibility => Shown(ListColumn.Kind);
+    public Visibility TagsVisibility => Shown(ListColumn.Tags);
     public double Name => widths[0];
+
+    private double viewport;
+    /// <summary>Row and header width: every shown column, or the visible width when that is wider.</summary>
+    public double RowWidth => Math.Max(viewport, widths[0] + ListColumns.All.Where(shown.Contains).Sum(c => widths[1 + (int)c]));
+
+    /// <summary>The list's visible width (minus row margins).</summary>
+    public void SetViewport(double width)
+    {
+        if (Math.Abs(width - viewport) < 0.5) return;
+        viewport = width;
+        Raise(nameof(RowWidth));
+    }
+
+    private GridLength Width(ListColumn c) => new(shown.Contains(c) ? widths[1 + (int)c] : 0);
+    private Visibility Shown(ListColumn c) => shown.Contains(c) ? Visibility.Visible : Visibility.Collapsed;
 
     public double this[int i] => widths[i];
     public double[] ToArray() => (double[])widths.Clone();
@@ -27,8 +54,18 @@ public sealed partial class ColumnLayout : INotifyPropertyChanged
     public void Set(int i, double value)
     {
         widths[i] = Math.Clamp(value, 60, 1600);
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(i switch { 0 => nameof(NameWidth), 1 => nameof(DateWidth), _ => nameof(SizeWidth) }));
+        Raise(i == 0 ? nameof(NameWidth) : ((ListColumn)(i - 1)).ToString() + "Width");
+        Raise(nameof(RowWidth));
     }
+
+    public void SetShown(IEnumerable<ListColumn> columns)
+    {
+        shown = [.. columns];
+        foreach (var c in ListColumns.All) { Raise(c + "Width"); Raise(c + "Visibility"); }
+        Raise(nameof(RowWidth));
+    }
+
+    private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
 /// <summary>One visible row of the file list.</summary>
@@ -72,6 +109,7 @@ public sealed partial class RowVm : INotifyPropertyChanged
 
     public string DisplayName { get => displayName; private set => Set(ref displayName, value); }
     public string DateText => IsNote ? "" : DateFormatter.Modified(row.Entry.Modified, DateTime.Now, Culture);
+    public string CreatedText => IsNote || row.Entry.Created is not { } c ? "" : DateFormatter.Modified(c, DateTime.Now, Culture);
     public string SizeText => IsNote ? "" : SizeFormatter.Item(row.Entry.Size, row.Entry.IsFolder, Culture);
     /// <summary>The kind, or the entry's context when it has one ("Deleted from …", "In …" for search hits).</summary>
     public string KindText => IsNote ? "" : row.Entry.Detail ?? row.Entry.Kind;
@@ -176,6 +214,7 @@ public sealed partial class RowVm : INotifyPropertyChanged
             Raise(nameof(ChevronOpacity)); Raise(nameof(IconOpacity)); Raise(nameof(NameStyle)); Raise(nameof(TextOpacity));
         }
         if (before.Entry.Modified != next.Entry.Modified) Raise(nameof(DateText));
+        if (before.Entry.Created != next.Entry.Created) Raise(nameof(CreatedText));
         if (before.Entry.Size != next.Entry.Size) Raise(nameof(SizeText));
         if (before.Entry.Kind != next.Entry.Kind) Raise(nameof(KindText));
     }

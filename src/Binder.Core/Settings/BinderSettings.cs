@@ -27,8 +27,10 @@ public sealed class BinderSettings
     public bool ShowHidden { get; set; }
     public ViewMode View { get; set; } = ViewMode.List;
     public SortSpec Sort { get; set; } = SortSpec.Default;
-    /// <summary>Name, Date Modified, Size, Kind — in DIPs.</summary>
-    public double[] ColumnWidths { get; set; } = [330, 190, 100, 160];
+    /// <summary>List view widths in DIPs: Name, then each <see cref="ListColumn"/> in enum order.</summary>
+    public double[] ColumnWidths { get; set; } = [330, 190, 190, 100, 160, 90];
+    /// <summary>The List view's optional columns that are shown.</summary>
+    public List<ListColumn> ListColumns { get; set; } = [.. Model.ListColumns.Default];
     public double SidebarWidth { get; set; } = 220;
     public const double MinColumnViewWidth = 140, MaxColumnViewWidth = 600;
     /// <summary>Width of each folder column in Columns view, in DIPs.</summary>
@@ -45,7 +47,15 @@ public sealed class BinderSettings
         {
             if (!File.Exists(file)) return new BinderSettings();
             var s = JsonSerializer.Deserialize<BinderSettings>(File.ReadAllText(file), Json) ?? new BinderSettings();
-            if (s.ColumnWidths is not { Length: 4 }) s.ColumnWidths = new BinderSettings().ColumnWidths;
+            var defaults = new BinderSettings().ColumnWidths;
+            s.ColumnWidths = s.ColumnWidths switch
+            {
+                { Length: var n } w when n == defaults.Length => w,
+                // Before the column picker: Name, Date Modified, Size, Kind.
+                [var name, var modified, var size, var kind] => [name, modified, defaults[2], size, kind, defaults[5]],
+                _ => defaults,
+            };
+            s.ListColumns = [.. Model.ListColumns.Normalize(s.ListColumns)];
             s.Sort ??= SortSpec.Default;
             s.ColumnViewWidth = double.IsFinite(s.ColumnViewWidth) ? Math.Clamp(s.ColumnViewWidth, MinColumnViewWidth, MaxColumnViewWidth) : 240;
             return s;

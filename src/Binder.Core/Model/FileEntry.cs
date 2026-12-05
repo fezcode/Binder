@@ -1,7 +1,11 @@
 namespace Binder.Core.Model;
 
 /// <param name="Detail">Extra context shown in place of the kind ("Deleted from C:\Docs", "In C:\Docs" for a search hit).</param>
-public sealed record FileEntry(string Path, string Name, bool IsFolder, long? Size, DateTime Modified, string Kind, bool IsHidden, string? Detail = null);
+public sealed record FileEntry(string Path, string Name, bool IsFolder, long? Size, DateTime Modified, string Kind, bool IsHidden, string? Detail = null)
+{
+    /// <summary>When the item was created, where known (real folders).</summary>
+    public DateTime? Created { get; init; }
+}
 
 public enum ReadStatus { Ok, AccessDenied, NotFound, Error }
 

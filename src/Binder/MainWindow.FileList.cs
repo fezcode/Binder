@@ -37,10 +37,18 @@ public sealed partial class MainWindow
     private void ConfigureFileList()
     {
         columns = (ColumnLayout)Root.Resources["Columns"];
-        for (int i = 0; i < 3; i++) columns.Set(i, settings.ColumnWidths[i]);
+        for (int i = 0; i < settings.ColumnWidths.Length; i++) columns.Set(i, settings.ColumnWidths[i]);
+        columns.SetShown(settings.ListColumns);
         HookSplitter(SplitName, 0);
-        HookSplitter(SplitDate, 1);
-        HookSplitter(SplitSize, 2);
+        BuildOptionalHeaders();
+        // Wider-than-window columns scroll sideways; the header follows the list and is clipped to it.
+        ListHost.SizeChanged += (_, e) => columns.SetViewport(Math.Max(0, e.NewSize.Width - 28)); // row margins 8 + 20
+        ListHeaderClip.SizeChanged += (_, e) => ListHeaderClip.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
+        FileList.Loaded += (_, _) =>
+        {
+            if (FindChild<ScrollViewer>(FileList) is { } scroller)
+                scroller.ViewChanging += (_, e) => HeaderShift.X = -e.NextView.HorizontalOffset;
+        };
         ApplyAccent(settings.Accent);
         tree.Sort(settings.Sort);
         UpdateHeaderChevrons();
@@ -67,9 +75,96 @@ public sealed partial class MainWindow
         };
         splitter.DragCompleted += () =>
         {
-            settings.ColumnWidths = [columns[0], columns[1], columns[2], settings.ColumnWidths[3]];
+            settings.ColumnWidths = columns.ToArray();
             SaveSettings();
         };
+    }
+
+    private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T found) return found;
+            if (FindChild<T>(child) is { } deeper) return deeper;
+        }
+        return null;
+    }
+
+    private readonly Dictionary<SortColumn, FontIcon> sortChevrons = [];
+
+    /// <summary>Header button, divider and resize grip for every optional column (hidden ones collapse).</summary>
+    private void BuildOptionalHeaders()
+    {
+        sortChevrons[SortColumn.Name] = ChevronName;
+        foreach (var c in ListColumns.All)
+        {
+            int col = 1 + (int)c;
+            var visibility = new Microsoft.UI.Xaml.Data.Binding { Path = new PropertyPath(c + "Visibility"), Source = columns };
+            var chevron = new FontIcon
+            {
+                FontSize = 10, HorizontalAlignment = HorizontalAlignment.Right,
+                Foreground = (Brush)Application.Current.Resources["HeaderText"],
+                FontFamily = (FontFamily)Application.Current.Resources["IconFont"],
+            };
+            var label = new Grid();
+            label.Children.Add(new TextBlock
+            {
+                Text = ListColumns.Title(c), FontSize = 13, VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 14, 0),
+                FontFamily = (FontFamily)Application.Current.Resources["UiFontSemiBold"],
+                Foreground = (Brush)Application.Current.Resources["HeaderText"],
+            });
+            label.Children.Add(chevron);
+            var button = new Button
+            {
+                Content = label, Style = (Style)Application.Current.Resources["GhostButton"],
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                CornerRadius = new CornerRadius(4), Padding = new Thickness(12, 0, 12, 0),
+            };
+            if (ListColumns.SortsBy(c) is { } sortBy)
+            {
+                sortChevrons[sortBy] = chevron;
+                button.Click += (_, _) => SortByHeader(sortBy);
+            }
+            var divider = new Microsoft.UI.Xaml.Shapes.Rectangle
+            {
+                Width = 1, Height = 16, HorizontalAlignment = HorizontalAlignment.Right, IsHitTestVisible = false,
+                Fill = (Brush)Application.Current.Resources["Divider"],
+            };
+            var grip = new Controls.Splitter { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, -3, 0) };
+            HookSplitter(grip, col);
+            foreach (FrameworkElement e in new FrameworkElement[] { button, divider, grip })
+            {
+                Grid.SetColumn(e, col);
+                e.SetBinding(UIElement.VisibilityProperty, visibility);
+                ListHeaderHost.Children.Add(e);
+            }
+        }
+    }
+
+    /// <summary>Right-click on the List header: choose which columns are shown.</summary>
+    private void HeaderRightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        e.Handled = true;
+        var menu = new MenuFlyout();
+        menu.Items.Add(new ToggleMenuFlyoutItem { Text = "Name", IsChecked = true, IsEnabled = false });
+        foreach (var c in ListColumns.All)
+        {
+            var item = new ToggleMenuFlyoutItem { Text = ListColumns.Title(c), IsChecked = settings.ListColumns.Contains(c) };
+            item.Click += (_, _) => SetListColumns(ListColumns.Toggle(settings.ListColumns, c));
+            menu.Items.Add(item);
+        }
+        menu.ShowAt(ListHeaderHost, e.GetPosition(ListHeaderHost));
+    }
+
+    internal void SetListColumns(IReadOnlyList<ListColumn> shown)
+    {
+        settings.ListColumns = [.. shown];
+        SaveSettings();
+        columns.SetShown(shown);
+        if (shown.Contains(ListColumn.Tags))
+            foreach (var vm in rows) if (FileList.ContainerFromItem(vm) is not null) LoadTags(vm);
     }
 
     // ---- Loading -----------------------------------------------------------------------------------
@@ -471,9 +566,11 @@ public sealed partial class MainWindow
         StatusLine.Text = StatusText.Build(selected, total, freeBytes, CultureInfo.CurrentCulture) + (searching ? " — searching…" : "");
     }
 
-    private void HeaderClick(object sender, RoutedEventArgs e)
+    private void HeaderClick(object sender, RoutedEventArgs e) =>
+        SortByHeader(Enum.Parse<SortColumn>((string)((FrameworkElement)sender).Tag));
+
+    private void SortByHeader(SortColumn column)
     {
-        var column = Enum.Parse<SortColumn>((string)((FrameworkElement)sender).Tag);
         var s = settings.Sort;
         ApplySort(s.Column == column ? s with { Ascending = !s.Ascending } : new SortSpec(column, true));
     }
@@ -482,9 +579,6 @@ public sealed partial class MainWindow
     {
         var s = settings.Sort;
         string glyph = s.Ascending ? "" : "";
-        ChevronName.Glyph = s.Column == SortColumn.Name ? glyph : "";
-        ChevronDate.Glyph = s.Column == SortColumn.Modified ? glyph : "";
-        ChevronSize.Glyph = s.Column == SortColumn.Size ? glyph : "";
-        ChevronKind.Glyph = s.Column == SortColumn.Kind ? glyph : "";
+        foreach (var (column, chevron) in sortChevrons) chevron.Glyph = s.Column == column ? glyph : "";
     }
 }

@@ -2,7 +2,7 @@ using Binder.Core.Shell;
 
 namespace Binder.Core.Model;
 
-public enum SortColumn { Name, Modified, Size, Kind }
+public enum SortColumn { Name, Modified, Size, Kind, Created }
 
 public sealed record SortSpec(SortColumn Column, bool Ascending)
 {
@@ -16,6 +16,7 @@ public sealed record SortSpec(SortColumn Column, bool Ascending)
         int primary = Column switch
         {
             SortColumn.Modified => a.Modified.CompareTo(b.Modified),
+            SortColumn.Created => (a.Created ?? DateTime.MinValue).CompareTo(b.Created ?? DateTime.MinValue),
             SortColumn.Size => (a.Size ?? -1).CompareTo(b.Size ?? -1),
             SortColumn.Kind => string.Compare(a.Kind, b.Kind, StringComparison.CurrentCultureIgnoreCase),
             _ => byName,

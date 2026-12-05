@@ -149,6 +149,7 @@ public sealed partial class MainWindow
         var s = settings.Sort;
         SortName.IsChecked = s.Column == SortColumn.Name;
         SortModified.IsChecked = s.Column == SortColumn.Modified;
+        SortCreated.IsChecked = s.Column == SortColumn.Created;
         SortSize.IsChecked = s.Column == SortColumn.Size;
         SortKind.IsChecked = s.Column == SortColumn.Kind;
         SortAscending.IsChecked = s.Ascending;

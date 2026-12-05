@@ -53,7 +53,7 @@ public sealed class FolderReader
                     isFolder ? null : ((FileInfo)info).Length,
                     info.LastWriteTime,
                     kinds.KindOf(info.Name, isFolder),
-                    (attrs & FileAttributes.Hidden) != 0));
+                    (attrs & FileAttributes.Hidden) != 0) { Created = info.CreationTime });
             }
         }
         catch (UnauthorizedAccessException) { return ReadResult.Denied; }

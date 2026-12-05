@@ -78,8 +78,9 @@ public class InstancePipeTests
         var got = new TaskCompletionSource<string>();
         using var server = new InstancePipe(name).Serve(p => got.TrySetResult(p));
         await Task.Delay(100);
-        Assert.True(InstancePipe.TrySend(name, @"C:\Some Folder", TimeSpan.FromSeconds(2)));
-        Assert.Equal(@"C:\Some Folder", await got.Task.WaitAsync(TimeSpan.FromSeconds(2)));
+        // Generous timeouts: under the parallel suite a sibling test holds a pool thread for seconds.
+        Assert.True(InstancePipe.TrySend(name, @"C:\Some Folder", TimeSpan.FromSeconds(10)));
+        Assert.Equal(@"C:\Some Folder", await got.Task.WaitAsync(TimeSpan.FromSeconds(10)));
     }
 
     [Fact]

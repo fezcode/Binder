@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Window
     x:Class="Binder.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -103,6 +103,7 @@
                                 <MenuFlyout x:Name="SortMenu" Placement="Bottom">
                                     <RadioMenuFlyoutItem x:Name="SortName" Text="Name" GroupName="col" Tag="Name" Click="SortColumnClick" />
                                     <RadioMenuFlyoutItem x:Name="SortModified" Text="Date Modified" GroupName="col" Tag="Modified" Click="SortColumnClick" />
+                                    <RadioMenuFlyoutItem x:Name="SortCreated" Text="Date Created" GroupName="col" Tag="Created" Click="SortColumnClick" />
                                     <RadioMenuFlyoutItem x:Name="SortSize" Text="Size" GroupName="col" Tag="Size" Click="SortColumnClick" />
                                     <RadioMenuFlyoutItem x:Name="SortKind" Text="Kind" GroupName="col" Tag="Kind" Click="SortColumnClick" />
                                     <MenuFlyoutSeparator />
@@ -202,11 +203,21 @@
                 </Button>
             </Grid>
 
-            <Grid x:Name="ListHeaderHost" Grid.Row="2" Margin="8,0,20,0" BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1">
+            <!-- Name is fixed here; the optional columns' buttons, dividers and grips are added in code
+                 (MainWindow.FileList.cs). Right-click the header to choose columns. -->
+            <!-- The header scrolls sideways with the list (HeaderShift follows the list's horizontal offset). -->
+            <Border x:Name="ListHeaderClip" Grid.Row="2" Margin="8,0,20,0">
+            <Grid x:Name="ListHeaderHost" BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1" HorizontalAlignment="Left"
+                  Width="{Binding RowWidth, Source={StaticResource Columns}}"
+                  Background="Transparent" RightTapped="HeaderRightTapped">
+                <Grid.RenderTransform><TranslateTransform x:Name="HeaderShift" /></Grid.RenderTransform>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="{Binding NameWidth, Source={StaticResource Columns}}" />
-                    <ColumnDefinition Width="{Binding DateWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding ModifiedWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding CreatedWidth, Source={StaticResource Columns}}" />
                     <ColumnDefinition Width="{Binding SizeWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding KindWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding TagsWidth, Source={StaticResource Columns}}" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Button x:Name="HeaderName" Grid.Column="0" Tag="Name" Click="HeaderClick" Style="{StaticResource GhostButton}"
@@ -216,37 +227,14 @@
                         <FontIcon x:Name="ChevronName" FontSize="10" HorizontalAlignment="Right" Foreground="{StaticResource HeaderText}" FontFamily="{StaticResource IconFont}" />
                     </Grid>
                 </Button>
-                <Button x:Name="HeaderDate" Grid.Column="1" Tag="Modified" Click="HeaderClick" Style="{StaticResource GhostButton}"
-                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="4" Padding="12,0">
-                    <Grid>
-                        <TextBlock Text="Date Modified" FontFamily="{StaticResource UiFontSemiBold}" FontSize="13" Foreground="{StaticResource HeaderText}" VerticalAlignment="Center" />
-                        <FontIcon x:Name="ChevronDate" FontSize="10" HorizontalAlignment="Right" Foreground="{StaticResource HeaderText}" FontFamily="{StaticResource IconFont}" />
-                    </Grid>
-                </Button>
-                <Button x:Name="HeaderSize" Grid.Column="2" Tag="Size" Click="HeaderClick" Style="{StaticResource GhostButton}"
-                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="4" Padding="12,0">
-                    <Grid>
-                        <TextBlock Text="Size" FontFamily="{StaticResource UiFontSemiBold}" FontSize="13" Foreground="{StaticResource HeaderText}" VerticalAlignment="Center" />
-                        <FontIcon x:Name="ChevronSize" FontSize="10" HorizontalAlignment="Right" Foreground="{StaticResource HeaderText}" FontFamily="{StaticResource IconFont}" />
-                    </Grid>
-                </Button>
-                <Button x:Name="HeaderKind" Grid.Column="3" Tag="Kind" Click="HeaderClick" Style="{StaticResource GhostButton}"
-                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="4" Padding="12,0">
-                    <Grid>
-                        <TextBlock Text="Kind" FontFamily="{StaticResource UiFontSemiBold}" FontSize="13" Foreground="{StaticResource HeaderText}" VerticalAlignment="Center" />
-                        <FontIcon x:Name="ChevronKind" FontSize="10" HorizontalAlignment="Right" Foreground="{StaticResource HeaderText}" FontFamily="{StaticResource IconFont}" />
-                    </Grid>
-                </Button>
                 <Rectangle Grid.Column="0" Width="1" Height="16" HorizontalAlignment="Right" Fill="{StaticResource Divider}" IsHitTestVisible="False" />
-                <Rectangle Grid.Column="1" Width="1" Height="16" HorizontalAlignment="Right" Fill="{StaticResource Divider}" IsHitTestVisible="False" />
-                <Rectangle Grid.Column="2" Width="1" Height="16" HorizontalAlignment="Right" Fill="{StaticResource Divider}" IsHitTestVisible="False" />
                 <controls:Splitter x:Name="SplitName" Grid.Column="0" HorizontalAlignment="Right" Margin="0,0,-3,0" />
-                <controls:Splitter x:Name="SplitDate" Grid.Column="1" HorizontalAlignment="Right" Margin="0,0,-3,0" />
-                <controls:Splitter x:Name="SplitSize" Grid.Column="2" HorizontalAlignment="Right" Margin="0,0,-3,0" />
             </Grid>
+            </Border>
 
             <Grid x:Name="ListHost" Grid.Row="3">
                 <ListView x:Name="FileList" SelectionMode="Extended" Padding="0,4,0,8" ShowsScrollingPlaceholders="False"
+                          ScrollViewer.HorizontalScrollMode="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                           ContainerContentChanging="FileListContainerContentChanging" SelectionChanged="FileListSelectionChanged"
                           DoubleTapped="FileListDoubleTapped" PreviewKeyDown="FileListPreviewKeyDown" CharacterReceived="FileListCharacterReceived"
                           RightTapped="FileListRightTapped" Background="Transparent"
@@ -286,13 +274,16 @@
                     </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="local:RowVm">
-                            <Grid Height="24" CornerRadius="12" Background="{x:Bind RowBackground, Mode=OneWay}" Opacity="{x:Bind RowOpacity, Mode=OneWay}"
+                            <Grid Height="24" CornerRadius="12" HorizontalAlignment="Left" Width="{Binding RowWidth, Source={StaticResource Columns}}" Background="{x:Bind RowBackground, Mode=OneWay}" Opacity="{x:Bind RowOpacity, Mode=OneWay}"
                                   BorderBrush="{x:Bind DropOutline, Mode=OneWay}" BorderThickness="2"
                                   PointerEntered="RowPointerEntered" PointerExited="RowPointerExited" PointerCanceled="RowPointerExited">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="{Binding NameWidth, Source={StaticResource Columns}}" />
-                                    <ColumnDefinition Width="{Binding DateWidth, Source={StaticResource Columns}}" />
+                                    <ColumnDefinition Width="{Binding ModifiedWidth, Source={StaticResource Columns}}" />
+                                    <ColumnDefinition Width="{Binding CreatedWidth, Source={StaticResource Columns}}" />
                                     <ColumnDefinition Width="{Binding SizeWidth, Source={StaticResource Columns}}" />
+                                    <ColumnDefinition Width="{Binding KindWidth, Source={StaticResource Columns}}" />
+                                    <ColumnDefinition Width="{Binding TagsWidth, Source={StaticResource Columns}}" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="{x:Bind Indent, Mode=OneWay}" Padding="4,0,0,0" Spacing="4">
@@ -322,9 +313,25 @@
                                              FontSize="13" CornerRadius="6" VerticalAlignment="Center" BorderThickness="1"
                                              KeyDown="RenameKeyDown" LostFocus="RenameLostFocus" Loaded="RenameBoxLoaded" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="1" Text="{x:Bind DateText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="2" Text="{x:Bind SizeText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0,16,0" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="3" Text="{x:Bind KindText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="1" Text="{x:Bind DateText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding ModifiedVisibility, Source={StaticResource Columns}}" />
+                                <TextBlock Grid.Column="2" Text="{x:Bind CreatedText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding CreatedVisibility, Source={StaticResource Columns}}" />
+                                <TextBlock Grid.Column="3" Text="{x:Bind SizeText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0,16,0" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding SizeVisibility, Source={StaticResource Columns}}" />
+                                <TextBlock Grid.Column="4" Text="{x:Bind KindText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding KindVisibility, Source={StaticResource Columns}}" />
+                                <ItemsControl Grid.Column="5" ItemsSource="{x:Bind TagBrushes, Mode=OneWay}" Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                              Visibility="{Binding TagsVisibility, Source={StaticResource Columns}}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="-3" /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="Brush">
+                                            <Ellipse Width="11" Height="11" Fill="{x:Bind}" Stroke="#1E1E20" StrokeThickness="1.5" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>

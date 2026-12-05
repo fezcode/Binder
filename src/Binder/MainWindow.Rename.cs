@@ -17,6 +17,7 @@ public sealed partial class MainWindow
     private void BeginRename(RowVm vm)
     {
         if (vm.IsNote || !CanModifySelection("Rename")) return;
+        StopPreviewPlayer();
         if (renaming is not null && renaming != vm) renaming.IsRenaming = false;
         ActiveList.SelectedItem = vm;
         ActiveList.ScrollIntoView(vm);

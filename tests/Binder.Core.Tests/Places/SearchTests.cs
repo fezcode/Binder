@@ -56,6 +56,25 @@ public class SearchTests
     }
 
     [Fact]
+    public async Task Scan_ReportsLinks_ButDoesNotFollowThem()
+    {
+        using var t = new TempTree();
+        string real = t.Dir("real");
+        t.File(@"real\inside-target.txt");
+        string link = Path.Combine(t.Root, "target-link");
+        using (var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{real}\"") { CreateNoWindow = true, UseShellExecute = false }))
+            mk!.WaitForExit();
+        Assert.True(Directory.Exists(link));
+
+        var (names, _) = await Collect(t.Root, "target");
+
+        // The junction itself is found (reparse points such as OneDrive placeholders must not vanish from
+        // results), but the file is found once, through the real folder only.
+        Assert.Contains("target-link", names);
+        Assert.Single(names, n => n == "inside-target.txt");
+    }
+
+    [Fact]
     public async Task Scan_Cancelled_StopsPromptly()
     {
         using var cts = new CancellationTokenSource();

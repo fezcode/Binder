@@ -104,13 +104,17 @@ public static class PdfMaker
     private static JpegImage LoadAsJpeg(string path)
     {
         byte[] data = File.ReadAllBytes(path);
-        if (data.Length > 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF && ReadSof(data) is { } sof)
+        // An upright JPEG goes in unchanged. One with an EXIF orientation (phone photos) is turned upright
+        // first, or the page would show it sideways.
+        if (data.Length > 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF && ReadSof(data) is { } sof && Orientation(data) <= 1)
             return new JpegImage(data, sof.Width, sof.Height, sof.Components);
 
         try
         {
             using var ms = new MemoryStream(data);
             using var source = Image.FromStream(ms);
+            if (source.PropertyIdList.Contains(0x0112) && UprightFlip(source.GetPropertyItem(0x0112)!.Value) is { } flip)
+                source.RotateFlip(flip);
             // Flatten onto white: JPEG has no transparency.
             using var bmp = new Bitmap(source.Width, source.Height, PixelFormat.Format24bppRgb);
             using (var g = Graphics.FromImage(bmp))
@@ -127,6 +131,32 @@ public static class PdfMaker
             throw new IOException($"“{Path.GetFileName(path)}” isn't an image that can be read.", e);
         }
     }
+
+    /// <summary>The EXIF orientation (1–8), or 0 when there is none or it can't be read.</summary>
+    private static int Orientation(byte[] data)
+    {
+        try
+        {
+            using var ms = new MemoryStream(data);
+            using var image = Image.FromStream(ms, useEmbeddedColorManagement: false, validateImageData: false);
+            if (!image.PropertyIdList.Contains(0x0112) || image.GetPropertyItem(0x0112)?.Value is not { Length: >= 2 } v) return 0;
+            return BitConverter.ToUInt16(v, 0);
+        }
+        catch (Exception e) when (e is ArgumentException or ExternalException) { return 0; }
+    }
+
+    /// <summary>What turns a picture with this EXIF orientation upright; null when it already is.</summary>
+    private static RotateFlipType? UprightFlip(byte[]? value) => value is { Length: >= 2 } ? BitConverter.ToUInt16(value, 0) switch
+    {
+        2 => RotateFlipType.RotateNoneFlipX,
+        3 => RotateFlipType.Rotate180FlipNone,
+        4 => RotateFlipType.Rotate180FlipX,
+        5 => RotateFlipType.Rotate90FlipX,
+        6 => RotateFlipType.Rotate90FlipNone,
+        7 => RotateFlipType.Rotate270FlipX,
+        8 => RotateFlipType.Rotate270FlipNone,
+        _ => null,
+    } : null;
 
     /// <summary>Width, height and colour components from a JPEG's start-of-frame marker.</summary>
     internal static (int Width, int Height, int Components)? ReadSof(byte[] d)

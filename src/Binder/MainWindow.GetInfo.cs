@@ -24,8 +24,9 @@ public sealed partial class MainWindow
         _ = Load();
         async Task Load()
         {
-            var info = await Task.Run(() => ShellProperties.Read(vm.Entry.Path));
-            if (version != previewPaneVersion) return;
+            // Online-only files: their property handler could download them, so nothing is read.
+            var info = await Task.Run(() => CloudFiles.IsOnlineOnly(vm.Entry.Path) ? null : ShellProperties.Read(vm.Entry.Path));
+            if (version != previewPaneVersion || info is null) return;
             foreach (var (label, value) in MediaRows(info))
                 panel.Children.Add(new TextBlock { Text = $"{label}: {value}", FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["SecondaryText"] });
             if (!string.IsNullOrWhiteSpace(info.Comment))
@@ -88,7 +89,7 @@ public sealed partial class MainWindow
                 },
             });
 
-            var info = real ? await Task.Run(() => ShellProperties.Read(path)) : new MediaInfo(null, null, null, null);
+            var info = real ? await Task.Run(() => CloudFiles.IsOnlineOnly(path) ? new MediaInfo(null, null, null, null) : ShellProperties.Read(path)) : new MediaInfo(null, null, null, null);
             var details = new List<(string, string?)>
             {
                 ("Where", Path.GetDirectoryName(path.TrimEnd('\\'))),

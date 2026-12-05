@@ -23,6 +23,17 @@ public class FolderViewTests
     }
 
     [Fact]
+    public void HasOwnView_MatchesDriveRootsAndFolders()
+    {
+        var s = new BinderSettings();
+        s.RememberView(@"C:\", new FolderView(ViewMode.Icons, SortSpec.Default, GroupBy.None));
+        s.RememberView(@"C:\Photos", new FolderView(ViewMode.Icons, SortSpec.Default, GroupBy.None));
+        Assert.True(s.HasOwnView(@"C:\"));
+        Assert.True(s.HasOwnView(@"c:\photos\"));
+        Assert.False(s.HasOwnView(@"D:\"));
+    }
+
+    [Fact]
     public void Memory_IsCapped_DroppingTheLeastRecentlyUsed()
     {
         var s = new BinderSettings();

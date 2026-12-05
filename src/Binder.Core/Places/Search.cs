@@ -60,7 +60,7 @@ public static class FileSearch
                 // results past its cap), skipping anything already reported. When the index answered, it is trusted
                 // for contents: the scan then matches names only rather than re-reading every indexed file.
                 var reported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                bool indexed = IndexSearch(folder, query, channel.Writer, reported, ct);
+                bool indexed = IndexSearch(folder, query, showHidden, channel.Writer, reported, ct);
                 Scan(folder, query, readContents: query.Contents && !indexed, showHidden, channel.Writer, reported, ct);
                 channel.Writer.TryComplete();
             }
@@ -88,7 +88,7 @@ public static class FileSearch
     // ---- Windows Search ---------------------------------------------------------------------------------
 
     /// <returns>False if the index can't answer for this folder (not indexed, service off): scan instead.</returns>
-    private static bool IndexSearch(string folder, SearchQuery query, ChannelWriter<SearchBatch> output, HashSet<string> reported, CancellationToken ct)
+    private static bool IndexSearch(string folder, SearchQuery query, bool showHidden, ChannelWriter<SearchBatch> output, HashSet<string> reported, CancellationToken ct)
     {
         if (!IsIndexed(folder)) return false;
         var batch = new List<FileEntry>();
@@ -104,7 +104,8 @@ public static class FileSearch
                 ct.ThrowIfCancellationRequested();
                 // The filters are checked again on disk: the index can lag behind, and it stores sizes and dates
                 // a little differently from the file system.
-                if (reader.GetValue(0) is string url && PathFromIndexUrl(url) is { } path && Info(path) is { } info && query.Matches(info) && reported.Add(info.FullName))
+                if (reader.GetValue(0) is string url && PathFromIndexUrl(url) is { } path && Info(path) is { } info && (showHidden || (info.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0)
+                    && query.Matches(info) && reported.Add(info.FullName))
                     batch.Add(Entry(info, info is DirectoryInfo));
                 Flush(batch, flushed, output, "index", done: false);
             }
@@ -178,13 +179,21 @@ public static class FileSearch
 
     // ---- scan -------------------------------------------------------------------------------------------
 
+    /// <summary>A junction or symbolic link (cloud placeholders are reparse points too, but not links).</summary>
+    internal static bool IsLink(FileSystemInfo info)
+    {
+        if ((info.Attributes & FileAttributes.ReparsePoint) == 0) return false;
+        try { return info.LinkTarget is not null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; } // unknown: don't enter
+    }
+
     private static void Scan(string folder, SearchQuery query, bool readContents, bool showHidden, ChannelWriter<SearchBatch> output, HashSet<string> reported, CancellationToken ct)
     {
         var options = new EnumerationOptions
         {
             IgnoreInaccessible = true,
-            // Junctions and symlinks are skipped so a scan can't loop or wander off the tree.
-            AttributesToSkip = FileAttributes.ReparsePoint | (showHidden ? 0 : FileAttributes.Hidden | FileAttributes.System),
+            // Reparse points are listed (OneDrive placeholders are reparse points); only links aren't entered, below.
+            AttributesToSkip = showHidden ? 0 : FileAttributes.Hidden | FileAttributes.System,
         };
         string text = query.Text;
         var batch = new List<FileEntry>();
@@ -204,7 +213,8 @@ public static class FileSearch
                 {
                     ct.ThrowIfCancellationRequested();
                     bool isFolder = (child.Attributes & FileAttributes.Directory) != 0;
-                    if (isFolder) pending.Enqueue((DirectoryInfo)child);
+                    // Junctions and symlinks aren't entered, so a scan can't loop or wander off the tree.
+                    if (isFolder && !IsLink(child)) pending.Enqueue((DirectoryInfo)child);
                     if (!reported.Contains(child.FullName) && query.Matches(child)
                         && (child.Name.Contains(text, StringComparison.OrdinalIgnoreCase)
                             || (readContents && !isFolder && ContentContains((FileInfo)child, text, ct)))

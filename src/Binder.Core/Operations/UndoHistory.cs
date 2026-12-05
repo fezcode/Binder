@@ -10,6 +10,15 @@ public abstract record UndoEntry(string Description)
     public sealed record Recycled(IReadOnlyList<string> OriginalPaths, DateTime AtUtc) : UndoEntry("Move to Recycle Bin");
     /// <summary>Several steps undone as one, last step first (redone first step first).</summary>
     public sealed record Steps(string Label, IReadOnlyList<UndoEntry> Parts) : UndoEntry(Label);
+    /// <summary>Rename N Items: undone and redone with the same two-pass rename, item by item.</summary>
+    public sealed record Renames(IReadOnlyList<(string From, string To)> Pairs) : UndoEntry(Pairs.Count == 1 ? "Rename" : $"Rename {Pairs.Count} Items");
+    /// <summary>
+    /// A file or folder made from other items (an archive, a PDF, an extracted folder). Undo bins it; it can't be
+    /// redone, since re-making it would need the whole operation again (an empty stand-in would be wrong).
+    /// </summary>
+    public sealed record Made(string Path, string Label) : UndoEntry(Label);
+    /// <summary>Pictures turned 90°: undo turns them back.</summary>
+    public sealed record Rotated(IReadOnlyList<string> Paths, bool Clockwise) : UndoEntry("Rotate");
 }
 
 /// <param name="NotUndone">Items left as they were because undoing them would have overwritten something.</param>
@@ -39,7 +48,9 @@ public sealed class UndoHistory
         if (!undo.TryPop(out var entry)) return new UndoOutcome("", []);
         var left = await ReverseAsync(entry);
         // Only what was actually undone can be redone: replaying the rest would act on whatever now sits there.
-        if (Reduce(entry, left, undoing: true) is { } undone) redo.Push(undone);
+        if (entry is not UndoEntry.Made && Reduce(entry, left, undoing: true) is { } undone) redo.Push(undone);
+        // A batch rename partly undone stays undoable for the items that didn't go back.
+        if (entry is UndoEntry.Renames rn && left.Count > 0 && Keep(rn, left, undoing: true) is { } rest) undo.Push(rest);
         return new UndoOutcome("Undo " + entry.Description, left);
     }
 
@@ -63,16 +74,67 @@ public sealed class UndoHistory
             UndoEntry.Copied c => c.Pairs.Where(p => Kept(undoing ? p.To : p.From)).ToList() is { Count: > 0 } k ? new UndoEntry.Copied(k) : null,
             UndoEntry.Moved m => m.Pairs.Where(p => Kept(undoing ? p.To : p.From)).ToList() is { Count: > 0 } k ? new UndoEntry.Moved(k) : null,
             UndoEntry.Recycled r => r.OriginalPaths.Where(Kept).ToList() is { Count: > 0 } k ? r with { OriginalPaths = k } : null,
+            UndoEntry.Renames rn => rn.Pairs.Where(p => Kept(undoing ? p.To : p.From)).ToList() is { Count: > 0 } k ? new UndoEntry.Renames(k) : null,
+            UndoEntry.Rotated ro => ro.Paths.Where(Kept).ToList() is { Count: > 0 } k ? ro with { Paths = k } : null,
             // A grouped step only partly undone can't be redone safely as a whole.
             _ => null, // single-item entries (rename, new item): it either happened or it didn't
         };
         return reduced;
     }
 
+    /// <summary>The pairs of a batch rename that were left as they were (still to undo).</summary>
+    private static UndoEntry.Renames? Keep(UndoEntry.Renames entry, IReadOnlyList<string> left, bool undoing)
+    {
+        var stuck = new HashSet<string>(left.Select(p => p.TrimEnd('\\')), StringComparer.OrdinalIgnoreCase);
+        var k = entry.Pairs.Where(p => stuck.Contains((undoing ? p.To : p.From).TrimEnd('\\'))).ToList();
+        return k.Count > 0 ? new UndoEntry.Renames(k) : null;
+    }
+
+    /// <summary>Renames current→target pairs in two passes; returns the current paths left as they were.</summary>
+    private static async Task<IReadOnlyList<string>> RenameBackAsync(IEnumerable<(string Current, string Target)> pairs)
+    {
+        var left = new List<string>();
+        var work = new List<(string, string)>();
+        var all = pairs.ToList();
+        // A target held by another item of the same batch frees up as that item moves (swaps, chains).
+        var moving = new HashSet<string>(all.Select(p => p.Current.TrimEnd('\\')), StringComparer.OrdinalIgnoreCase);
+        foreach (var (current, target) in all)
+        {
+            bool caseOnly = string.Equals(current, target, StringComparison.OrdinalIgnoreCase);
+            // Never over something else that now has the old name (undo never overwrites).
+            if (!Path.Exists(current) || (!caseOnly && Path.Exists(target) && !moving.Contains(target.TrimEnd('\\')))) left.Add(current);
+            else work.Add((current, Path.GetFileName(target.TrimEnd('\\'))));
+        }
+        var (done, _) = await BatchRename.RenamePairsAsync(work);
+        var moved = new HashSet<string>(done.Select(d => d.From), StringComparer.OrdinalIgnoreCase);
+        left.AddRange(work.Select(w => w.Item1).Where(p => !moved.Contains(p)));
+        return left;
+    }
+
+    private static async Task<IReadOnlyList<string>> RotateAsync(IEnumerable<string> paths, bool clockwise)
+    {
+        var left = new List<string>();
+        await Task.Run(() =>
+        {
+            foreach (var p in paths)
+            {
+                try { Polish.ImageTools.Rotate(p, clockwise); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException) { left.Add(p); }
+            }
+        });
+        return left;
+    }
+
     private static async Task<IReadOnlyList<string>> ReverseAsync(UndoEntry entry)
     {
         switch (entry)
         {
+            case UndoEntry.Renames rn:
+                return await RenameBackAsync(rn.Pairs.Select(p => (p.To, p.From)));
+            case UndoEntry.Made made:
+                return await RecycleAsync([made.Path]);
+            case UndoEntry.Rotated ro:
+                return await RotateAsync(ro.Paths, !ro.Clockwise);
             case UndoEntry.Copied c:
                 return await RecycleAsync(c.Pairs.Select(p => p.To));
             case UndoEntry.Moved m:
@@ -128,6 +190,10 @@ public sealed class UndoHistory
                 return made.Failures.Select(f => f.Path).ToList();
             case UndoEntry.Recycled rc:
                 return await RecycleAsync(rc.OriginalPaths);
+            case UndoEntry.Renames rn:
+                return await RenameBackAsync(rn.Pairs.Select(p => (p.From, p.To)));
+            case UndoEntry.Rotated ro:
+                return await RotateAsync(ro.Paths, ro.Clockwise);
             case UndoEntry.Steps s:
                 foreach (var part in s.Parts)
                 {

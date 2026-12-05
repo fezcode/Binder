@@ -90,7 +90,7 @@ public sealed partial class MainWindow
                 // The default for folders that don't have their own view yet.
                 settings.View = (ViewMode)view.SelectedIndex;
                 SaveSettings();
-                if (tree.Folder is { } shown && !settings.FolderViews.ContainsKey(shown.TrimEnd('\\'))) ApplyView(settings.View, save: false);
+                if (tree.Folder is { } shown && !settings.HasOwnView(shown)) ApplyView(settings.View, save: false);
             };
             panel.Children.Add(view);
 

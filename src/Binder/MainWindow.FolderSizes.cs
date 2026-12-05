@@ -6,23 +6,33 @@ namespace Binder;
 
 /// <summary>
 /// Calculate All Sizes (Sort menu): folder rows show their total size, worked out in the background two at a
-/// time as rows appear, and cached until something below the folder changes.
+/// time as rows appear, and cached until something below the folder changes. Work for a folder that's no
+/// longer shown is cancelled, and changes on disk are gathered for a moment before totals are worked out again.
 /// </summary>
 public sealed partial class MainWindow
 {
     private static readonly FolderSizeCache SizeCache = new();
     private static readonly SemaphoreSlim SizeSlots = new(2, 2);
     private CancellationTokenSource sizeWork = new();
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? sizeRecheck;
 
     private void CalculateSizesClick(object sender, RoutedEventArgs e)
     {
         settings.CalculateFolderSizes = CalculateSizesItem.IsChecked;
         SaveSettings();
+        RestartFolderSizes();
+        if (!settings.CalculateFolderSizes) foreach (var vm in rows) vm.FolderSize = null;
+        else foreach (var vm in rows) if (ActiveList.ContainerFromItem(vm) is not null) RequestFolderSize(vm);
+    }
+
+    /// <summary>Cancels every running and queued total (on navigation and when the setting changes).</summary>
+    private void RestartFolderSizes()
+    {
         sizeWork.Cancel();
+        sizeWork.Dispose();
         sizeWork = new CancellationTokenSource();
-        foreach (var vm in rows) { vm.FolderSizeRequested = false; if (!settings.CalculateFolderSizes) vm.FolderSize = null; }
-        if (settings.CalculateFolderSizes)
-            foreach (var vm in rows) if (ActiveList.ContainerFromItem(vm) is not null) RequestFolderSize(vm);
+        sizeRecheck?.Stop();
+        foreach (var vm in rows) vm.FolderSizeRequested = false;
     }
 
     /// <summary>For a realized folder row, when Calculate All Sizes is on.</summary>
@@ -43,6 +53,7 @@ public sealed partial class MainWindow
                 long? size;
                 try { size = await FolderSizer.SizeAsync(path, ct); }
                 finally { SizeSlots.Release(); }
+                if (ct.IsCancellationRequested) return; // a newer request owns this folder now
                 SizeCache.Set(path, size);
                 vm.FolderSize = size;
             }
@@ -50,15 +61,28 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>After a change on disk: totals of the shown folders may be stale.</summary>
+    /// <summary>After a change on disk: totals of the shown folders may be stale. Busy folders change often, so
+    /// the changes are gathered for two seconds before anything is worked out again.</summary>
     private void ForgetFolderSizes()
     {
         if (!settings.CalculateFolderSizes) return;
-        foreach (var vm in rows.Where(r => !r.IsNote && r.Entry.IsFolder))
+        if (sizeRecheck is null)
         {
-            SizeCache.Invalidate(vm.Entry.Path);
-            vm.FolderSizeRequested = false;
-            if (ActiveList.ContainerFromItem(vm) is not null) RequestFolderSize(vm);
+            sizeRecheck = DispatcherQueue.CreateTimer();
+            sizeRecheck.Interval = TimeSpan.FromSeconds(2);
+            sizeRecheck.IsRepeating = false;
+            sizeRecheck.Tick += (_, _) =>
+            {
+                var folders = rows.Where(r => !r.IsNote && r.Entry.IsFolder).ToList();
+                RestartFolderSizes();
+                foreach (var vm in folders)
+                {
+                    SizeCache.Invalidate(vm.Entry.Path);
+                    if (ActiveList.ContainerFromItem(vm) is not null) RequestFolderSize(vm);
+                }
+            };
         }
+        sizeRecheck.Stop();
+        sizeRecheck.Start();
     }
 }

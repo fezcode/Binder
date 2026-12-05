@@ -50,7 +50,8 @@ public static class FolderSizer
             if ((++seen & 0x3FF) == 0) ct.ThrowIfCancellationRequested();
             if (info is DirectoryInfo sub)
             {
-                if ((sub.Attributes & FileAttributes.ReparsePoint) == 0) pending.Push(sub);
+                // Links aren't followed (a junction loop would never end); OneDrive folders, also reparse points, are.
+                if (!Binder.Core.Places.FileSearch.IsLink(sub)) pending.Push(sub);
             }
             else if (info is FileInfo file)
             {

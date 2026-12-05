@@ -54,6 +54,36 @@ public class GroupedUndoTests
     }
 
     [Fact]
+    public async Task Made_UndoBinsIt_AndCanNotBeRedone()
+    {
+        using var t = new TempTree();
+        string archive = t.File("photos.7z", 10);
+        var h = new UndoHistory();
+        h.Record(new UndoEntry.Made(archive, "Compress"));
+        try
+        {
+            await h.UndoAsync();
+            Assert.False(File.Exists(archive));
+            Assert.False(h.CanRedo); // redo would only make an empty stand-in
+        }
+        finally { await RecycleBin.PurgeAsync(archive); }
+    }
+
+    [Fact]
+    public async Task Rotated_UndoTurnsItBack()
+    {
+        using var t = new TempTree();
+        string png = Path.Combine(t.Root, "wide.png");
+        using (var bmp = new System.Drawing.Bitmap(20, 10)) bmp.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+        Binder.Core.Polish.ImageTools.Rotate(png, clockwise: true);
+        var h = new UndoHistory();
+        h.Record(new UndoEntry.Rotated([png], Clockwise: true));
+        Assert.Empty((await h.UndoAsync()).NotUndone);
+        using var back = new System.Drawing.Bitmap(png);
+        Assert.Equal((20, 10), (back.Width, back.Height));
+    }
+
+    [Fact]
     public async Task SecondNewFolder_GetsANumber()
     {
         using var t = new TempTree();

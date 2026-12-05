@@ -199,6 +199,7 @@ public sealed partial class MainWindow
         }
 
         deepWalk?.Cancel();
+        RestartFolderSizes(); // totals for the folder we left aren't needed any more
         TakeFolderView(folder);
         tree.SetRoot(folder, result.Entries);
         SyncRows(forceReset: true);

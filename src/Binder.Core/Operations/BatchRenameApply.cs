@@ -7,46 +7,47 @@ public sealed record BatchRenameResult(IReadOnlyList<(string From, string To)> R
 public static partial class BatchRename
 {
     /// <summary>
-    /// Renames every planned item that changes and has no problem, through the shell, in two passes: first to a
-    /// temporary name, then to the new one, so swaps and chains (a→b while b→c) never collide. An item whose second
-    /// step fails is put back to its old name. Undo replays the exact steps backwards.
+    /// Renames every planned item that changes and has no problem, through the shell. Undo (and redo) of the batch
+    /// is an <see cref="UndoEntry.Renames"/>, which runs the same two-pass rename back.
     /// </summary>
     public static async Task<BatchRenameResult> ApplyAsync(IReadOnlyList<RenamePlanItem> plan)
     {
-        var work = plan.Where(p => p.Problem is null && p.NewName != p.OldName).ToList();
-        var steps = new List<UndoEntry>();
+        var work = plan.Where(p => p.Problem is null && p.NewName != p.OldName).Select(p => (p.Path, p.NewName)).ToList();
+        var (done, failures) = await RenamePairsAsync(work);
+        UndoEntry? undo = done.Count > 0 ? new UndoEntry.Renames(done) : null;
+        return new BatchRenameResult(done, failures, undo);
+    }
+
+    /// <summary>
+    /// Renames each item in two passes: first all to temporary names, then each to its new name, so swaps and
+    /// chains (a→b while b→c) never collide. Every item ends at its new name or, if that fails, back at its old one;
+    /// only if even that fails is it left at the temporary name, and the failure says where it is.
+    /// </summary>
+    internal static async Task<(List<(string From, string To)> Done, List<OpFailure> Failures)> RenamePairsAsync(IReadOnlyList<(string Path, string NewName)> items)
+    {
         var failures = new List<OpFailure>();
-        var parked = new List<(RenamePlanItem Item, string Temp)>();
+        var parked = new List<(string Original, string Temp, string NewName)>();
         string tag = Guid.NewGuid().ToString("N")[..8];
 
-        for (int i = 0; i < work.Count; i++)
+        for (int i = 0; i < items.Count; i++)
         {
-            var item = work[i];
-            string folder = Path.GetDirectoryName(item.Path.TrimEnd('\\'))!;
-            string temp = $"~binder-{tag}-{i}";
-            var r = await ShellFileOperation.RenameAsync(item.Path, temp);
-            if (r.Done.Count == 0) { failures.AddRange(r.Failures); continue; }
-            steps.Add(new UndoEntry.Renamed(item.Path, r.Done[0].To));
-            parked.Add((item, r.Done[0].To));
+            var (path, newName) = items[i];
+            var r = await ShellFileOperation.RenameAsync(path, $"~binder-{tag}-{i}");
+            if (r.Done.Count == 0) { failures.AddRange(r.Failures.DefaultIfEmpty(new OpFailure(path, "It couldn't be renamed."))); continue; }
+            parked.Add((path, r.Done[0].To, newName));
         }
 
-        var renamed = new List<(string, string)>();
-        foreach (var (item, temp) in parked)
+        var done = new List<(string, string)>();
+        foreach (var (original, temp, newName) in parked)
         {
-            var r = await ShellFileOperation.RenameAsync(temp, item.NewName);
-            if (r.Done.Count > 0)
-            {
-                steps.Add(new UndoEntry.Renamed(temp, r.Done[0].To));
-                renamed.Add((item.Path, r.Done[0].To));
-                continue;
-            }
-            failures.AddRange(r.Failures.Select(f => f with { Path = item.Path }));
-            // Never leave an item under its temporary name.
-            var back = await ShellFileOperation.RenameAsync(temp, item.OldName);
-            if (back.Done.Count > 0) steps.Add(new UndoEntry.Renamed(temp, back.Done[0].To));
+            var r = await ShellFileOperation.RenameAsync(temp, newName);
+            if (r.Done.Count > 0) { done.Add((original, r.Done[0].To)); continue; }
+            string reason = r.Failures.FirstOrDefault()?.Message ?? "It couldn't be renamed.";
+            var back = await ShellFileOperation.RenameAsync(temp, Path.GetFileName(original.TrimEnd('\\')));
+            failures.Add(back.Done.Count > 0
+                ? new OpFailure(original, reason)
+                : new OpFailure(original, $"{reason} It is now named “{Path.GetFileName(temp)}”."));
         }
-
-        UndoEntry? undo = renamed.Count > 0 ? new UndoEntry.Steps(renamed.Count == 1 ? "Rename" : $"Rename {renamed.Count} Items", steps) : null;
-        return new BatchRenameResult(renamed, failures, undo);
+        return (done, failures);
     }
 }

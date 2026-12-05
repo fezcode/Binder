@@ -14,6 +14,7 @@ public sealed partial class MainWindow
     /// <summary>Runs a command started from a key or menu: failures are logged and shown, never silently lost.</summary>
     private async void Fire(Func<Task> command)
     {
+        StopPreviewPlayer(); // a playing preview holds its file open; file commands need it free
         try { await command(); }
         catch (Exception e)
         {

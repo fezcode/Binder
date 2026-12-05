@@ -17,14 +17,20 @@ public static class DriveEject
             var type = Type.GetTypeFromProgID("Shell.Application");
             if (type is null) return false;
             dynamic shell = Activator.CreateInstance(type)!;
+            dynamic? drives = null, item = null;
             try
             {
-                dynamic? item = shell.Namespace(17 /* ssfDRIVES */)?.ParseName(root);
+                drives = shell.Namespace(17 /* ssfDRIVES */);
+                item = drives?.ParseName(root);
                 if (item is null) return false;
                 item.InvokeVerb("Eject");
                 return true;
             }
-            finally { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell); }
+            finally
+            {
+                foreach (object? com in new object?[] { item, drives, shell })
+                    if (com is not null && System.Runtime.InteropServices.Marshal.IsComObject(com)) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(com);
+            }
         });
         if (!invoked) return false;
         var until = DateTime.UtcNow + wait;
@@ -48,7 +54,8 @@ public static class DriveEject
         var thread = new Thread(() =>
         {
             try { done.SetResult(work()); }
-            catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { done.SetResult(false); }
+            // A raw thread: anything escaping would end the whole app, so every failure is just "not ejected".
+            catch (Exception) { done.TrySetResult(false); }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.IsBackground = true;

@@ -56,6 +56,19 @@ public static class ShellProperties
     /// <returns>False if the file can't take a comment or couldn't be written.</returns>
     public static bool WriteComment(string path, string? comment)
     {
+        // A file another program is busy with for a moment (antivirus, the indexer, a thumbnailer) can't be opened
+        // for writing; try again shortly before giving up.
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            if (TryWriteComment(path, comment)) return true;
+            if (!File.Exists(path)) return false;
+            Thread.Sleep(150);
+        }
+        return false;
+    }
+
+    private static bool TryWriteComment(string path, string? comment)
+    {
         var store = Open(path, GPS_READWRITE);
         if (store is null) return false;
         var value = new PROPVARIANT();

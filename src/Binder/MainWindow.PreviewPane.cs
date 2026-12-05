@@ -64,11 +64,26 @@ public sealed partial class MainWindow
         return timer;
     }
 
+    /// <summary>
+    /// Releases the player and its source completely: until they're disposed the file can stay open, and renaming,
+    /// moving or deleting the file just previewed would fail as "in use".
+    /// </summary>
     private void StopPreviewPlayer()
     {
-        if (previewPlayer?.MediaPlayer is { } player) { player.Pause(); player.Source = null; }
+        if (previewPlayer is { } element)
+        {
+            var player = element.MediaPlayer;
+            player?.Pause();
+            element.Source = null;
+            element.SetMediaPlayer(null);
+            player?.Dispose();
+        }
+        previewSource?.Dispose();
+        previewSource = null;
         previewPlayer = null;
     }
+
+    private Windows.Media.Core.MediaSource? previewSource;
 
     private async Task UpdatePreviewPaneAsync()
     {
@@ -178,9 +193,10 @@ public sealed partial class MainWindow
 
     private MediaPlayerElement Player(string path)
     {
+        previewSource = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(path));
         var player = new MediaPlayerElement
         {
-            Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(path)),
+            Source = previewSource,
             AreTransportControlsEnabled = true,
             AutoPlay = false,
             MaxHeight = 220,

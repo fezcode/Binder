@@ -122,7 +122,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
             try
             {
                 string folder = await Binder.Core.Places.ZipReader.ExtractAllAsync(zipFile, ct);
-                history.Record(new UndoEntry.Created(folder, Folder: true));
+                history.Record(new UndoEntry.Made(folder, "Extract"));
                 return [folder];
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -195,7 +195,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
             try
             {
                 string zip = await ZipMaker.CreateAsync(paths, folder, progress, ct);
-                history.Record(new UndoEntry.Created(zip, Folder: false));
+                history.Record(new UndoEntry.Made(zip, "Compress"));
                 return [zip];
             }
             catch (OperationCanceledException) { return []; }
@@ -223,7 +223,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
             try
             {
                 string folder = await Binder.Core.Places.Archives.ExtractAsync(archive, ct);
-                history.Record(new UndoEntry.Created(folder, Folder: true));
+                history.Record(new UndoEntry.Made(folder, "Extract"));
                 return [folder];
             }
             catch (OperationCanceledException) { return []; }
@@ -246,7 +246,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
             try
             {
                 await Binder.Core.Places.Archives.CreateAsync(paths, destination, format, ct);
-                history.Record(new UndoEntry.Created(destination, Folder: false));
+                history.Record(new UndoEntry.Made(destination, "Compress"));
                 return [destination];
             }
             catch (OperationCanceledException) { return []; }
@@ -262,15 +262,24 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         RunAsync("Rotating", async (_, ct) =>
         {
             var failed = new List<OpFailure>();
-            await Task.Run(() =>
+            var turned = new List<string>();
+            try
             {
-                foreach (var image in images)
+                await Task.Run(() =>
                 {
-                    ct.ThrowIfCancellationRequested();
-                    try { Binder.Core.Polish.ImageTools.Rotate(image, clockwise); }
-                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException) { failed.Add(new OpFailure(image, e.Message)); }
-                }
-            }, ct);
+                    foreach (var image in images)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        try { Binder.Core.Polish.ImageTools.Rotate(image, clockwise); turned.Add(image); }
+                        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException) { failed.Add(new OpFailure(image, e.Message)); }
+                    }
+                }, ct);
+            }
+            finally
+            {
+                // Recorded even when cancelled part-way: undo turns back exactly the pictures that were turned.
+                if (turned.Count > 0) history.Record(new UndoEntry.Rotated(turned, clockwise));
+            }
             Report(new OpResult(false, failed, []), "rotated");
             return images.ToList();
         });
@@ -285,7 +294,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
             try
             {
                 await Task.Run(() => Binder.Core.Polish.PdfMaker.FromImages(images, pdf));
-                history.Record(new UndoEntry.Created(pdf, Folder: false));
+                history.Record(new UndoEntry.Made(pdf, "Create PDF"));
                 return [pdf];
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)

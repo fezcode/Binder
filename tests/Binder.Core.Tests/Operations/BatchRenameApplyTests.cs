@@ -30,6 +30,26 @@ public class BatchRenameApplyTests
     }
 
     [Fact]
+    public async Task Undo_WithOneItemGone_RestoresTheRest_AndLeavesNoTemporaryNames()
+    {
+        using var t = new TempTree();
+        string a = t.File("a.txt"), b = t.File("b.txt"), c = t.File("c.txt");
+        var plan = BatchRename.Plan([a, b, c], new AddText("x", AtEnd: true), Path.Exists, Directory.Exists);
+        var result = await BatchRename.ApplyAsync(plan);
+        Assert.Equal(3, result.Renamed.Count);
+        File.Delete(Path.Combine(t.Root, "bx.txt")); // someone removed one of the renamed files
+
+        var h = new UndoHistory();
+        h.Record(result.Undo!);
+        var undone = await h.UndoAsync();
+
+        Assert.Single(undone.NotUndone);
+        Assert.True(File.Exists(a) && File.Exists(c));                       // the others went back
+        Assert.DoesNotContain(Directory.GetFiles(t.Root), f => Path.GetFileName(f).StartsWith("~binder-"));
+        Assert.True(h.CanRedo);                                              // what was undone can be redone
+    }
+
+    [Fact]
     public async Task ItemsWithProblems_AndUnchanged_AreSkipped()
     {
         using var t = new TempTree();

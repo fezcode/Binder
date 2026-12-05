@@ -73,6 +73,9 @@ public sealed class BinderSettings
                 FolderViews.Remove(old);
     }
 
+    /// <summary>True when the folder has a remembered view of its own.</summary>
+    public bool HasOwnView(string folder) => FolderViews.ContainsKey(Key(folder));
+
     private static string Key(string folder) => folder.Length > 3 ? folder.TrimEnd('\\') : folder;
     /// <summary>List view widths in DIPs: Name, then each <see cref="ListColumn"/> in enum order.</summary>
     public double[] ColumnWidths { get; set; } = [330, 190, 190, 100, 160, 90, 120, 90, 160];

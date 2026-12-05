@@ -8,6 +8,25 @@ namespace Binder.Core.Tests.Polish;
 
 public class PdfMakerTests
 {
+    [Fact]
+    public void PhoneJpeg_WithOrientationTag_IsUprightInThePdf()
+    {
+        using var t = new TempTree();
+        string jpg = Path.Combine(t.Root, "phone.jpg");
+        using (var bmp = new System.Drawing.Bitmap(40, 20))
+        {
+            // EXIF orientation 6: stored landscape, shown rotated 90° clockwise (portrait).
+            var tag = (System.Drawing.Imaging.PropertyItem)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(System.Drawing.Imaging.PropertyItem));
+            tag.Id = 0x0112; tag.Type = 3; tag.Len = 2; tag.Value = [6, 0];
+            bmp.SetPropertyItem(tag);
+            bmp.Save(jpg, System.Drawing.Imaging.ImageFormat.Jpeg);
+        }
+        string pdf = Path.Combine(t.Root, "out.pdf");
+        PdfMaker.FromImages([jpg], pdf);
+        string text = System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(pdf));
+        Assert.Contains("/Width 20 /Height 40", text);
+    }
+
     private static string MakeImage(string path, int w, int h, ImageFormat format)
     {
         using var bmp = new Bitmap(w, h);

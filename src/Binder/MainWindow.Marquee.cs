@@ -24,6 +24,10 @@ public sealed partial class MainWindow
     private Point marqueeStart, marqueeNow, marqueePointer; // start/now in content coordinates; pointer in the scroller
     private HashSet<int> marqueeBefore = [];
     private readonly HashSet<int> marqueeGridHits = [];
+    private HashSet<int> marqueeApplied = [];   // what the box has selected so far (no re-scan of the list per move)
+    private HashSet<int>? marqueeLastHits;       // unchanged hits: nothing to select or unselect
+    private bool marqueeFramePending;
+    private Marquee.Grid? marqueeGrid;          // Icons view: the tile layout, measured once per box
     private DispatcherTimer? marqueeScroll;
 
     private const double ListTop = 4, ListRowHeight = 24, EdgeZone = 24;
@@ -92,12 +96,30 @@ public sealed partial class MainWindow
             marqueePending = false;
             marqueeActive = true;
             marqueeList.CapturePointer(e.Pointer); // from here on the box owns the pointer
+            marqueeApplied = SelectedIndices(marqueeList);
+            marqueeLastHits = null;
+            marqueeGrid = marqueeList == IconGrid ? MeasureGrid(marqueeList, marqueeScroller) : null;
             MarqueeBox.Visibility = Visibility.Visible;
             marqueeScroll ??= CreateMarqueeScroller();
             marqueeScroll.Start();
         }
-        UpdateMarquee();
+        RequestMarqueeFrame();
         e.Handled = true;
+    }
+
+    /// <summary>Mice report far more moves than the screen can show: work out the box once per burst.</summary>
+    private void RequestMarqueeFrame()
+    {
+        if (marqueeFramePending) return;
+        marqueeFramePending = true;
+        // Low priority runs after the waiting input, so a burst of moves is worked out once.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, OnMarqueeFrame);
+    }
+
+    private void OnMarqueeFrame()
+    {
+        marqueeFramePending = false;
+        if (marqueeActive) UpdateMarquee();
     }
 
     private void MarqueeReleased(object sender, PointerRoutedEventArgs e)
@@ -111,9 +133,11 @@ public sealed partial class MainWindow
 
     private void EndMarquee()
     {
+        bool wasActive = marqueeActive;
         marqueePending = marqueeActive = false;
         marqueeScroll?.Stop();
         MarqueeBox.Visibility = Visibility.Collapsed;
+        if (wasActive) { selectionSettle?.Stop(); SelectionSettled(); } // the status bar and the rest catch up now
     }
 
     /// <summary>The expand arrow, scroll bars and the rename box keep their own job.</summary>
@@ -164,6 +188,11 @@ public sealed partial class MainWindow
                 for (int i = range.First; i <= range.Last; i++)
                     if (!rows[i].IsNote) hits.Add(i);
         }
+        else if (marqueeGrid is { } grid)
+        {
+            // Tiles sit on a regular grid: the covered ones follow from the box, scrolled away or not.
+            hits = Marquee.GridHits(grid, marqueeStart.X, marqueeStart.Y, marqueeNow.X, marqueeNow.Y);
+        }
         else if (list.ItemsPanelRoot is { } panel)
         {
             // Tiles: test the ones on screen; ones the box covered before they scrolled away stay covered.
@@ -178,10 +207,51 @@ public sealed partial class MainWindow
             hits.UnionWith(marqueeGridHits);
         }
 
+        // Most moves don't cover a new row: then there's nothing to change.
+        if (marqueeLastHits is not null && hits.SetEquals(marqueeLastHits)) return;
+        marqueeLastHits = hits;
         var target = Marquee.Apply(marqueeBefore, hits, marqueeToggle);
-        var now = SelectedIndices(list);
-        foreach (int i in now.Where(i => !target.Contains(i))) list.SelectedItems.Remove(rows[i]);
-        foreach (int i in target.Where(i => !now.Contains(i) && i < rows.Count)) list.SelectedItems.Add(rows[i]);
+        foreach (int i in marqueeApplied.Where(i => !target.Contains(i)).ToList())
+            if (i < rows.Count) list.SelectedItems.Remove(rows[i]);
+        foreach (int i in target.Where(i => !marqueeApplied.Contains(i)))
+            if (i < rows.Count) list.SelectedItems.Add(rows[i]);
+        marqueeApplied = new HashSet<int>(target);
+    }
+
+    /// <summary>
+    /// The Icons view's tile layout, from the tiles on screen (once per box: measuring every tile on each move was slow,
+    /// and right after a scroll it forced a layout pass). Null when the tiles aren't a plain grid (group headers) or the
+    /// measurements don't agree; then tiles are measured one by one.
+    /// </summary>
+    private Marquee.Grid? MeasureGrid(ListViewBase list, ScrollViewer scroller)
+    {
+        if (rows.Any(r => r.IsNote) || list.ItemsPanelRoot is not { } panel) return null;
+        var tiles = new List<(int Index, Rect Bounds)>();
+        foreach (var item in panel.Children.OfType<SelectorItem>())
+        {
+            int index = list.IndexFromContainer(item);
+            if (index < 0 || item.ActualWidth <= 0) continue;
+            var b = item.TransformToVisual(scroller).TransformBounds(new Rect(0, 0, item.ActualWidth, item.ActualHeight));
+            tiles.Add((index, new Rect(b.X + scroller.HorizontalOffset, b.Y + scroller.VerticalOffset, b.Width, b.Height)));
+        }
+        if (tiles.Count == 0) return null;
+        static List<double> Distinct(IEnumerable<double> v) => v.Select(x => Math.Round(x)).Distinct().Order().ToList();
+        var xs = Distinct(tiles.Select(t => t.Bounds.X));
+        var ys = Distinct(tiles.Select(t => t.Bounds.Y));
+        var first = tiles.MinBy(t => t.Index);
+        double w = first.Bounds.Width, h = first.Bounds.Height;
+        double strideX = xs.Count > 1 ? xs.Zip(xs.Skip(1), (a, b) => b - a).Min() : w;
+        double strideY = ys.Count > 1 ? ys.Zip(ys.Skip(1), (a, b) => b - a).Min() : h;
+        int columns = xs.Count;
+        if (rows.Count > tiles.Count && tiles.Count < columns) return null;
+        var grid = new Marquee.Grid(
+            first.Bounds.X - first.Index % columns * strideX, first.Bounds.Y - first.Index / columns * strideY,
+            strideX, strideY, w, h, columns, rows.Count);
+        // Every tile on screen must be where the grid says, or it isn't a plain grid.
+        foreach (var (index, b) in tiles)
+            if (Math.Abs(grid.OriginX + index % columns * strideX - b.X) > 2 || Math.Abs(grid.OriginY + index / columns * strideY - b.Y) > 2)
+                return null;
+        return grid;
     }
 
     private HashSet<int> SelectedIndices(ListViewBase list)

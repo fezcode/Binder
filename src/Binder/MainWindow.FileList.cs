@@ -583,10 +583,32 @@ public sealed partial class MainWindow
     {
         foreach (var vm in e.RemovedItems.OfType<RowVm>()) vm.IsSelected = false;
         foreach (var vm in e.AddedItems.OfType<RowVm>()) vm.IsSelected = true;
+        // While a selection box is out, every row it touches changes the selection: the status bar, path bar,
+        // previews and menubar catch up a few times a second, and once more when the box is let go.
+        if (marqueeActive) { ScheduleSelectionSettled(); return; }
+        SelectionSettled();
+    }
+
+    private void SelectionSettled()
+    {
         UpdateStatus();
         UpdatePathBar();
         UpdateGalleryPreview();
         SchedulePreviewPane();
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? selectionSettle;
+
+    private void ScheduleSelectionSettled()
+    {
+        if (selectionSettle is null)
+        {
+            selectionSettle = DispatcherQueue.CreateTimer();
+            selectionSettle.Interval = TimeSpan.FromMilliseconds(120);
+            selectionSettle.IsRepeating = false;
+            selectionSettle.Tick += (_, _) => SelectionSettled();
+        }
+        if (!selectionSettle.IsRunning) selectionSettle.Start(); // throttle, not debounce: it keeps updating while dragging
     }
 
     private void UpdateStatus()

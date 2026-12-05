@@ -16,10 +16,21 @@ namespace Binder;
 public sealed partial class MainWindow
 {
     /// <summary>Tells the app this window's menus may have changed (it only sends them for the active window).</summary>
+    /// <summary>Changes come in bursts (selection, refreshes): the menus are rebuilt and sent at most every 150 ms.</summary>
     private void MenubarChanged()
     {
-        if (menubarReady) App.Current.RefreshMenubar(this);
+        if (!menubarReady) return;
+        if (menubarTimer is null)
+        {
+            menubarTimer = DispatcherQueue.CreateTimer();
+            menubarTimer.Interval = TimeSpan.FromMilliseconds(150);
+            menubarTimer.IsRepeating = false;
+            menubarTimer.Tick += (_, _) => App.Current.RefreshMenubar(this);
+        }
+        if (!menubarTimer.IsRunning) menubarTimer.Start();
     }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? menubarTimer;
 
     /// <summary>Set once the window is fully built (menus read state that setup creates).</summary>
     private bool menubarReady;

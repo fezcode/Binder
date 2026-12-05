@@ -238,6 +238,9 @@
                     <ColumnDefinition Width="{Binding SizeWidth, Source={StaticResource Columns}}" />
                     <ColumnDefinition Width="{Binding KindWidth, Source={StaticResource Columns}}" />
                     <ColumnDefinition Width="{Binding TagsWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding DimensionsWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding DurationWidth, Source={StaticResource Columns}}" />
+                    <ColumnDefinition Width="{Binding AuthorsWidth, Source={StaticResource Columns}}" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Button x:Name="HeaderName" Grid.Column="0" Tag="Name" Click="HeaderClick" Style="{StaticResource GhostButton}"
@@ -304,6 +307,9 @@
                                     <ColumnDefinition Width="{Binding SizeWidth, Source={StaticResource Columns}}" />
                                     <ColumnDefinition Width="{Binding KindWidth, Source={StaticResource Columns}}" />
                                     <ColumnDefinition Width="{Binding TagsWidth, Source={StaticResource Columns}}" />
+                                    <ColumnDefinition Width="{Binding DimensionsWidth, Source={StaticResource Columns}}" />
+                                    <ColumnDefinition Width="{Binding DurationWidth, Source={StaticResource Columns}}" />
+                                    <ColumnDefinition Width="{Binding AuthorsWidth, Source={StaticResource Columns}}" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="{x:Bind Indent, Mode=OneWay}" Padding="4,0,0,0" Spacing="4">
@@ -329,6 +335,8 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <FontIcon Glyph="{x:Bind CloudGlyph, Mode=OneWay}" Foreground="{x:Bind CloudBrush, Mode=OneWay}" Visibility="{x:Bind CloudVisibility, Mode=OneWay}"
+                                              ToolTipService.ToolTip="{x:Bind CloudTip, Mode=OneWay}" FontSize="12" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" />
                                     <TextBox Visibility="{x:Bind RenameVisibility, Mode=OneWay}" MinWidth="180" Height="22" MinHeight="22" Padding="6,1,6,0"
                                              FontSize="13" CornerRadius="6" VerticalAlignment="Center" BorderThickness="1"
                                              KeyDown="RenameKeyDown" LostFocus="RenameLostFocus" Loaded="RenameBoxLoaded" />
@@ -341,6 +349,12 @@
                                            Visibility="{Binding SizeVisibility, Source={StaticResource Columns}}" />
                                 <TextBlock Grid.Column="4" Text="{x:Bind KindText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                            Visibility="{Binding KindVisibility, Source={StaticResource Columns}}" />
+                                <TextBlock Grid.Column="6" Text="{x:Bind DimensionsText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding DimensionsVisibility, Source={StaticResource Columns}}" />
+                                <TextBlock Grid.Column="7" Text="{x:Bind DurationText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding DurationVisibility, Source={StaticResource Columns}}" />
+                                <TextBlock Grid.Column="8" Text="{x:Bind AuthorsText, Mode=OneWay}" Foreground="{x:Bind DetailBrush, Mode=OneWay}" Padding="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding AuthorsVisibility, Source={StaticResource Columns}}" />
                                 <ItemsControl Grid.Column="5" ItemsSource="{x:Bind TagBrushes, Mode=OneWay}" Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False"
                                               Visibility="{Binding TagsVisibility, Source={StaticResource Columns}}">
                                     <ItemsControl.ItemsPanel>

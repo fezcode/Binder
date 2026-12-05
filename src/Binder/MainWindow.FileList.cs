@@ -165,6 +165,7 @@ public sealed partial class MainWindow
         settings.ListColumns = [.. shown];
         SaveSettings();
         columns.SetShown(shown);
+        if (columns.NeedsMedia) foreach (var vm in rows) if (FileList.ContainerFromItem(vm) is not null) LoadMedia(vm);
         if (shown.Contains(ListColumn.Tags))
             foreach (var vm in rows) if (FileList.ContainerFromItem(vm) is not null) LoadTags(vm);
     }
@@ -394,6 +395,7 @@ public sealed partial class MainWindow
         if (!vm.IconRequested && !vm.IsNote) LoadIcon(vm);
         LoadTags(vm);
         RequestFolderSize(vm);
+        if (columns.NeedsMedia) LoadMedia(vm);
     }
 
     private void LoadIcon(RowVm vm)
@@ -408,6 +410,15 @@ public sealed partial class MainWindow
             {
                 var icon = await icons.GetAsync(entry.Path, entry.IsFolder, 16); // resumes on the UI thread
                 vm.Icon = IconImages.ToImageSource(icon);
+                if (Location.KindOf(entry.Path) != LocationKind.Folder) return;
+                // A badge from OneDrive, Git or another app replaces the shared icon for this one item.
+                if (await IconProvider.GetWithOverlayAsync(entry.Path, entry.IsFolder) is { } badged) vm.Icon = IconImages.ToImageSource(badged);
+                if (!entry.IsFolder && !vm.CloudRequested) // attributes only: nothing is downloaded
+                {
+                    vm.CloudRequested = true;
+                    string path = entry.Path;
+                    vm.Cloud = await Task.Run(() => Binder.Core.Polish.CloudFiles.StateOf(path));
+                }
             }
             catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException or ArgumentException) { }
         }

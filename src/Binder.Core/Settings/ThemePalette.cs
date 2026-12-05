@@ -48,6 +48,7 @@ public static class ThemePalette
         ["BannerBorder"] = "#6A3A44",
         ["TagDotStroke"] = "#1E1E20",
         ["Grip"] = "#50FFFFFF",
+        ["CloudSynced"] = "#30D158",
     };
 
     public static IReadOnlyDictionary<string, string> Light { get; } = new Dictionary<string, string>
@@ -85,5 +86,6 @@ public static class ThemePalette
         ["BannerBorder"] = "#F2B8BF",
         ["TagDotStroke"] = "#FFFFFF",
         ["Grip"] = "#40000000",
+        ["CloudSynced"] = "#248A3D",
     };
 }

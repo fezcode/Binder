@@ -33,6 +33,25 @@ public sealed partial class MainWindow
         }
     }
 
+    private static readonly SemaphoreSlim MediaSlots = new(4, 4);
+
+    /// <summary>Dimensions / Length / Authors columns: read each shown file's properties once, a few at a time.</summary>
+    private static void LoadMedia(RowVm vm)
+    {
+        if (vm.MediaRequested || vm.IsNote || vm.Entry.IsFolder || Location.KindOf(vm.Entry.Path) != LocationKind.Folder) return;
+        vm.MediaRequested = true;
+        string path = vm.Entry.Path;
+        _ = Load();
+        async Task Load()
+        {
+            await MediaSlots.WaitAsync();
+            MediaInfo info;
+            try { info = await Task.Run(() => CloudFiles.IsOnlineOnly(path) ? new MediaInfo(null, null, null, null) : ShellProperties.Read(path)); }
+            finally { MediaSlots.Release(); }
+            vm.SetMedia(info.Dimensions, info.Duration, info.Authors);
+        }
+    }
+
     private static IEnumerable<(string Label, string Value)> MediaRows(MediaInfo info)
     {
         if (info.Dimensions is { } d) yield return ("Dimensions", d);

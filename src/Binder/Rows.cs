@@ -16,7 +16,7 @@ namespace Binder;
 /// </summary>
 public sealed partial class ColumnLayout : INotifyPropertyChanged
 {
-    private readonly double[] widths = [330, 190, 190, 100, 160, 90];
+    private readonly double[] widths = [330, 190, 190, 100, 160, 90, 120, 90, 160];
     private HashSet<ListColumn> shown = [.. ListColumns.Default];
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -26,6 +26,14 @@ public sealed partial class ColumnLayout : INotifyPropertyChanged
     public GridLength SizeWidth => Width(ListColumn.Size);
     public GridLength KindWidth => Width(ListColumn.Kind);
     public GridLength TagsWidth => Width(ListColumn.Tags);
+    public GridLength DimensionsWidth => Width(ListColumn.Dimensions);
+    public GridLength DurationWidth => Width(ListColumn.Duration);
+    public GridLength AuthorsWidth => Width(ListColumn.Authors);
+    public Visibility DimensionsVisibility => Shown(ListColumn.Dimensions);
+    public Visibility DurationVisibility => Shown(ListColumn.Duration);
+    public Visibility AuthorsVisibility => Shown(ListColumn.Authors);
+    /// <summary>Any of the columns read from the item's properties is shown.</summary>
+    public bool NeedsMedia => shown.Contains(ListColumn.Dimensions) || shown.Contains(ListColumn.Duration) || shown.Contains(ListColumn.Authors);
     public Visibility ModifiedVisibility => Shown(ListColumn.Modified);
     public Visibility CreatedVisibility => Shown(ListColumn.Created);
     public Visibility SizeVisibility => Shown(ListColumn.Size);
@@ -150,6 +158,46 @@ public sealed partial class RowVm : INotifyPropertyChanged
         set { if (folderSize != value) { folderSize = value; Raise(nameof(SizeText)); } }
     }
     public bool FolderSizeRequested { get; set; }
+
+    private string dimensionsText = "", durationText = "", authorsText = "";
+    public string DimensionsText { get => dimensionsText; private set => Set(ref dimensionsText, value); }
+    public string DurationText { get => durationText; private set => Set(ref durationText, value); }
+    public string AuthorsText { get => authorsText; private set => Set(ref authorsText, value); }
+    public bool MediaRequested { get; set; }
+
+    private Binder.Core.Polish.CloudState cloud;
+    /// <summary>OneDrive state shown after the name (Explorer's Status column).</summary>
+    public Binder.Core.Polish.CloudState Cloud
+    {
+        get => cloud;
+        set { if (cloud != value) { cloud = value; Raise(nameof(CloudGlyph)); Raise(nameof(CloudVisibility)); Raise(nameof(CloudBrush)); Raise(nameof(CloudTip)); } }
+    }
+    public bool CloudRequested { get; set; }
+    public string CloudGlyph => cloud switch
+    {
+        Binder.Core.Polish.CloudState.OnlineOnly => "",      // cloud
+        Binder.Core.Polish.CloudState.AlwaysOnDevice => "",  // filled check
+        _ => "",                                               // check
+    };
+    public Visibility CloudVisibility => cloud == Binder.Core.Polish.CloudState.None ? Visibility.Collapsed : Visibility.Visible;
+    public Brush CloudBrush => cloud == Binder.Core.Polish.CloudState.OnlineOnly
+        ? (Brush)Application.Current.Resources["SecondaryText"]
+        : (Brush)Application.Current.Resources["CloudSynced"];
+    public string CloudTip => cloud switch
+    {
+        Binder.Core.Polish.CloudState.OnlineOnly => "Available when online",
+        Binder.Core.Polish.CloudState.AlwaysOnDevice => "Always available on this device",
+        Binder.Core.Polish.CloudState.OnDevice => "Available on this device",
+        _ => "",
+    };
+
+    /// <summary>Dimensions, length and authors from the item's properties (read off the UI thread).</summary>
+    public void SetMedia(string? dimensions, TimeSpan? duration, string? authors)
+    {
+        DimensionsText = dimensions ?? "";
+        DurationText = duration is { } t ? (t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss")) : "";
+        AuthorsText = authors ?? "";
+    }
     /// <summary>The kind, or the entry's context when it has one ("Deleted from …", "In …" for search hits).</summary>
     public string KindText => IsNote ? "" : row.Entry.Detail ?? row.Entry.Kind;
 

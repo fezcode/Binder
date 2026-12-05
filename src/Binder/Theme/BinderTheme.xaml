@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <!-- Colors and sizes taken from the reference Finder screenshot (dark). -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -35,6 +35,7 @@
     <SolidColorBrush x:Key="BannerBorder" Color="#6A3A44" />
     <SolidColorBrush x:Key="TagDotStroke" Color="#1E1E20" />
     <SolidColorBrush x:Key="Grip" Color="#50FFFFFF" />
+    <SolidColorBrush x:Key="CloudSynced" Color="#30D158" />
 
     <SolidColorBrush x:Key="CloseButtonFill" Color="#FF5F57" />
     <SolidColorBrush x:Key="MinimizeButtonFill" Color="#FEBC2E" />

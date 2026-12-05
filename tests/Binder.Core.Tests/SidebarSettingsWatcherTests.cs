@@ -81,7 +81,7 @@ public class SettingsTests
             Accent = "#00FF00",
             ShowHidden = true,
             Sort = new SortSpec(SortColumn.Size, false),
-            ColumnWidths = [1, 2, 3, 4, 5, 6],
+            ColumnWidths = [1, 2, 3, 4, 5, 6, 7, 8, 9],
             LastFolder = @"C:\x",
             WindowBounds = [10, 20, 800, 600],
         };
@@ -91,7 +91,7 @@ public class SettingsTests
         Assert.Equal("#00FF00", r.Accent);
         Assert.True(r.ShowHidden);
         Assert.Equal(new SortSpec(SortColumn.Size, false), r.Sort);
-        Assert.Equal([1, 2, 3, 4, 5, 6], r.ColumnWidths);
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9], r.ColumnWidths);
         Assert.Equal(@"C:\x", r.LastFolder);
         Assert.Equal([10, 20, 800, 600], r.WindowBounds!);
     }

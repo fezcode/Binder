@@ -50,6 +50,20 @@ public class ListColumnsTests
     }
 
     [Fact]
+    public void Settings_SixWidths_GainTheMediaColumns()
+    {
+        using var t = new TempTree();
+        string file = t.File("settings.json");
+        File.WriteAllText(file, """{ "ColumnWidths": [400, 200, 180, 90, 150, 80] }""");
+        var s = BinderSettings.Load(file);
+        Assert.Equal(ListColumns.All.Count + 1, s.ColumnWidths.Length);
+        Assert.Equal([400, 200, 180, 90, 150, 80], s.ColumnWidths.Take(6));
+        Assert.Contains(ListColumn.Dimensions, ListColumns.All);
+        Assert.Equal("Length", ListColumns.Title(ListColumn.Duration));
+        Assert.Null(ListColumns.SortsBy(ListColumn.Authors));
+    }
+
+    [Fact]
     public void Settings_ListColumns_RoundTrip_InCanonicalOrder()
     {
         using var t = new TempTree();

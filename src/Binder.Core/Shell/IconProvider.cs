@@ -68,6 +68,37 @@ public sealed class IconProvider
         return IsBlank(icon) ? null : icon;
     });
 
+    private const uint SHGFI_ADDOVERLAYS = 0x20, SHGFI_OVERLAYINDEX = 0x40;
+
+    /// <summary>
+    /// The small icon with the badge an app put on this item (OneDrive sync state, Git status…), exactly as
+    /// Explorer draws it; null when the item has no badge (then the shared icon is right). Never cached: badges
+    /// change as items sync or change.
+    /// </summary>
+    public static Task<IconImage?> GetWithOverlayAsync(string path, bool isFolder) => Workers.RunAsync(() =>
+    {
+        if (!Path.Exists(path)) return null;
+        var info = new SHFILEINFOW();
+        // The overlay index comes back in the top byte of iIcon (SHGFI_OVERLAYINDEX needs SHGFI_ICON too).
+        if (SHGetFileInfoW(path, 0, ref info, (uint)Marshal.SizeOf<SHFILEINFOW>(), SHGFI_ICON | SHGFI_SMALLICON | SHGFI_OVERLAYINDEX) == 0) return null;
+        if (info.hIcon != 0) DestroyIcon(info.hIcon);
+        if (((info.iIcon >> 24) & 0xFF) == 0) return null;
+
+        info = new SHFILEINFOW();
+        if (SHGetFileInfoW(path, 0, ref info, (uint)Marshal.SizeOf<SHFILEINFOW>(), SHGFI_ICON | SHGFI_SMALLICON | SHGFI_ADDOVERLAYS) == 0 || info.hIcon == 0) return null;
+        try
+        {
+            if (!GetIconInfo(info.hIcon, out var ii)) return null;
+            try
+            {
+                var image = Fit(FromBitmap(ii.hbmColor, 0), 16);
+                return IsBlank(image) ? null : image;
+            }
+            finally { DeleteObject(ii.hbmColor); DeleteObject(ii.hbmMask); }
+        }
+        finally { DestroyIcon(info.hIcon); }
+    });
+
     /// <summary>Blocking form for background callers and tests. Never call from a shell worker.</summary>
     public IconImage Get(string path, bool isFolder, int sizePx) => GetAsync(path, isFolder, sizePx).GetAwaiter().GetResult();
 

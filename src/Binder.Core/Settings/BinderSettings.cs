@@ -75,7 +75,7 @@ public sealed class BinderSettings
 
     private static string Key(string folder) => folder.Length > 3 ? folder.TrimEnd('\\') : folder;
     /// <summary>List view widths in DIPs: Name, then each <see cref="ListColumn"/> in enum order.</summary>
-    public double[] ColumnWidths { get; set; } = [330, 190, 190, 100, 160, 90];
+    public double[] ColumnWidths { get; set; } = [330, 190, 190, 100, 160, 90, 120, 90, 160];
     /// <summary>The List view's optional columns that are shown.</summary>
     public List<ListColumn> ListColumns { get; set; } = [.. Model.ListColumns.Default];
     public double SidebarWidth { get; set; } = 220;
@@ -103,7 +103,9 @@ public sealed class BinderSettings
             {
                 { Length: var n } w when n == defaults.Length => w,
                 // Before the column picker: Name, Date Modified, Size, Kind.
-                [var name, var modified, var size, var kind] => [name, modified, defaults[2], size, kind, defaults[5]],
+                [var name, var modified, var size, var kind] => [name, modified, defaults[2], size, kind, .. defaults[5..]],
+                // Before the media columns: keep the six widths, add the rest.
+                { Length: 6 } w => [.. w, .. defaults[6..]],
                 _ => defaults,
             };
             s.ListColumns = [.. Model.ListColumns.Normalize(s.ListColumns)];

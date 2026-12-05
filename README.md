@@ -21,11 +21,15 @@ to open it with its usual app.
 
 Sort by clicking a column heading, and click it again to reverse the order. Drag the lines between
 headings to resize the columns, and right-click the headings to choose which columns appear: Date
-Modified, Date Created, Size, Kind and Tags. When the columns are wider than the window, the list
-scrolls sideways. Long names are shortened from the middle, so the end of the name and its
+Modified, Date Created, Size, Kind, Tags, Dimensions, Length and Authors. When the columns are wider
+than the window, the list scrolls sideways. The Sort menu can **Group By** kind, date or size, keep
+folders on top or mixed in, and **Calculate All Sizes** so folders show their totals. Each folder
+remembers its own view, sort and grouping. Long names are shortened from the middle, so the end of the name and its
 extension stay visible.
 
-The bar at the bottom shows where you are. Click any part of the path to jump there. Under it,
+The bar at the bottom shows where you are. Click any part of the path to jump there, or the arrow
+after a part to pick one of the folders inside it. Right-click **Back** or **Forward** for the places
+they would take you. Under it,
 Binder tells you how many items are selected and how much space is left on the drive.
 
 ## Always up to date
@@ -38,10 +42,11 @@ a USB stick is pulled out, Binder moves to the nearest folder that still exists.
 
 The sidebar holds your **Favorites** (Applications, Desktop, Documents, Downloads),
 **Locations** (OneDrive, your home folder and every drive) and **Tags**. Drives appear and
-disappear as you plug them in. Drag the sidebar's edge to make it wider or narrower.
+disappear as you plug them in, and removable drives have an eject button. Drag the sidebar's edge to
+make it wider or narrower.
 
 Right-click a folder, or the empty space in one, and choose **Pin to Sidebar** to add it to a
-**Pinned** section at the top. Right-click a pin to unpin it or move it. Right-click any built-in
+**Pinned** section at the top. Right-click a pin to unpin it, or drag pins and favorites to reorder them. Right-click any built-in
 entry to hide it, or choose **Edit Sidebar…** to tick entries on and off in one place.
 
 Click the folder name at the top, or press **Ctrl+L**, and type a path. `%USERPROFILE%`-style
@@ -53,7 +58,9 @@ and move the window buttons to the right-hand side.
 Copy, cut and paste with the usual shortcuts. They work with Explorer in both directions, so you can
 copy in Binder and paste on the desktop, or the other way round. Pasting into the folder an item came from
 makes a "- Copy". Rename with **F2** (or click a selected name once more), make a folder with
-**Ctrl+Shift+N**, and duplicate with **Ctrl+D**.
+**Ctrl+Shift+N**, and duplicate with **Ctrl+D**. With several items selected, **F2** renames them all
+at once (replace text, add text, or number them, previewed first), and **Ctrl+Alt+N** puts them in
+a new folder (**New Folder with Selection**). Both undo in one step.
 
 Deleting moves items to the Recycle Bin; **Ctrl+Z** brings them back. **Shift+Delete** deletes
 permanently after asking. Undo also reverses copies, moves, renames and new items, and it never
@@ -63,9 +70,11 @@ When a name is already taken, Binder asks: **Replace**, **Keep Both** or **Skip*
 **Merge**), with "Apply to all" for the rest. Long operations show a progress panel with Cancel.
 All copying, moving and deleting is done by Windows itself, the same way Explorer does it.
 
-Right-click an item or the empty space for Binder's menu, including Compress to ZIP, Copy Path and
-Properties. **More options** opens the full Windows menu with all your shell extensions. Drag items
-onto a folder, a sidebar location or a part of the path; drag them out to Explorer, the desktop or
+Right-click an item or the empty space for Binder's menu, including Compress (ZIP, 7z or tar.gz),
+Extract All (ZIP, 7z, RAR, tar), Quick Actions for pictures (rotate, make a PDF), Copy Path, **Get
+Info** (**Ctrl+I**: details, a comment, Locked and Hidden) and Properties. **More options** opens the full Windows menu with all your shell extensions. Drag items
+onto a folder, a sidebar location or a part of the path (hold them there and the folder opens);
+drag them out to Explorer, the desktop or
 another app. Within one drive a drag moves; across drives it copies; hold **Ctrl** to copy or
 **Shift** to move.
 
@@ -81,8 +90,10 @@ ZIP files open like folders: browse inside, open a file (Binder extracts a tempo
 **Extract All** to unpack the archive into a new folder next to it.
 
 Press **Ctrl+F** (or the magnifying glass) and type to find items whose names contain the text,
-anywhere below the folder on screen. Indexed folders answer from the Windows Search index; others
-are scanned, with results appearing as they're found.
+anywhere below the folder on screen. Add filters such as `kind:pdf`, `kind:image`, `size:>10MB`,
+`date:thisweek`, or `content:` words to look inside files. Indexed folders answer from the Windows
+Search index; others are scanned, with results appearing as they're found. **Save Searchâ€¦** keeps a
+search in the sidebar.
 
 ## Views, preview and tags
 
@@ -92,6 +103,10 @@ Columns shows the folders above you side by side, each headed with its name, wit
 selected file. Drag the grip between columns to make them wider. Every view supports the same
 selection, shortcuts, menus and dragging.
 
+**View â€º Show Preview** (**Ctrl+Shift+P**) adds a pane with the selected item: pictures, the first
+page of PDFs, playable audio and video, the start of text files, and the details. The View menu can
+also hide file extensions, and in Icons view a slider in the status bar sets the icon size.
+
 Press **Space** to preview the selected item without opening it: pictures, the start of text files,
 or a large icon with details for everything else. The arrow keys move through the folder while the
 preview is open; **Space** or **Esc** closes it.
@@ -100,7 +115,8 @@ Give items colour tags (red, orange, yellow, green, blue, purple, gray) from the
 right-click menu. The dots appear after the name. Tags are stored with the file on NTFS drives and never
 change its contents or its modified date. Click a colour under **Tags** in the sidebar to see every
 item with that tag that Binder has tagged or shown. **Share** sends selected files through the
-Windows share sheet.
+Windows share sheet. Badges that apps like Git put on icons appear as in Explorer, and files in OneDrive
+show whether they're online only, on this device, or always kept on it.
 
 ## Tabs and settings
 
@@ -134,7 +150,11 @@ uninstalling Binder puts File Explorer back exactly as it was.
 | Jump to a name | Start typing it |
 | Copy / cut / paste | Ctrl+C / Ctrl+X / Ctrl+V |
 | Duplicate | Ctrl+D |
-| Rename | F2 |
+| Rename (several selected: rename them all) | F2 |
+| New folder with the selected items | Ctrl+Alt+N |
+| Get Info | Ctrl+I |
+| Invert selection | Ctrl+Shift+I |
+| Preview pane | Ctrl+Shift+P |
 | New folder | Ctrl+Shift+N |
 | Move to Recycle Bin / delete permanently | Delete / Shift+Delete |
 | Undo / redo | Ctrl+Z / Ctrl+Y |

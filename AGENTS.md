@@ -38,7 +38,15 @@ folders are writable (paste, drop, new item). Recycle Bin rows use the `$R` data
 - Nothing is overwritten silently: only items the user resolved as **Replace** in
   `ConflictPlanner` run with `FOF_NOCONFIRMATION`. Ordinary copies/moves keep the stock
   Windows prompt for clashes that appear mid-operation.
-- Undo never overwrites (`UndoHistory` leaves an item in place and reports it).
+- Undo never overwrites (`UndoHistory` leaves an item in place and reports it). Several steps that
+  undo as one (Rename N Items, New Folder with Selection) are an `UndoEntry.Steps`: undone last step
+  first, stopping at the first step that couldn't be fully undone, and a new folder is never binned
+  while something is still inside it.
+- Rename N Items renames in two passes through temporary names (`BatchRename.ApplyAsync`), so swaps
+  and chains can't collide; an item whose second step fails goes back to its old name.
+- Archives other than ZIP/tar.gz go through `%SystemRoot%\System32\tar.exe` (bsdtar; the `tar` on PATH
+  may be GNU tar). It can't handle names outside the ANSI code page, so ZIP and tar.gz use .NET.
+  Extracting always makes a new folder ("name 2"…), never merges.
 - Recycle Bin restore reads Windows' own `$I` records and moves the `$R` item back via
   `IFileOperation`. Tests that recycle must `RecycleBin.PurgeAsync` in `finally`.
 - Disk-heavy and clipboard tests share the non-parallel `DiskHeavy` collection.
@@ -94,12 +102,29 @@ Tags live in the `:Binder.Tags` NTFS stream (`Tags`), restoring LastWriteTime an
 is the truth; `TagIndex` (tags.json beside the settings) only remembers where tagged items are, for the
 sidebar's `binder:tag?c=<colour>` places, and prunes items that are gone or untagged.
 
+## Views
+
+Each folder remembers its own view, sort and grouping (`BinderSettings.FolderViews`, least recently
+used dropped past 500); `View`/`Sort`/`GroupBy` are the defaults for the rest. The window keeps the
+effective values in `currentView`/`currentSort`/`currentGroup`: read those, not the settings. Group
+headers are `RowNote.Group` rows, so like every note row they are never acted on as files (check
+`IsNote`). Search results never remember a view (every query is a new location).
+
 ## Themes
 
 Binder's own brushes (`Theme/BinderTheme.xaml`) are shared app-wide and recoloured in place from
 `ThemePalette` (Core) when the theme changes, so every key there needs a dark and a light colour (a
 test checks the keys match). Don't hard-code panel colours in XAML or code: add a brush key. The acrylic
 backdrop is updated in place (`BinderBackdrop.Update`); replacing `SystemBackdrop` repeatedly crashed.
+Every key also needs a `ThemePalette.HighContrastRoles` entry: under a Windows high-contrast theme the
+brushes take system contrast colours. Don't subscribe to `AccessibilitySettings.HighContrastChanged`
+(unpackaged apps crash at start); `UISettings.ColorValuesChanged` fires for it.
+
+## Accessibility
+
+List rows announce `RowVm.ToString()` ("name, kind"). Icon-only buttons get their automation name from
+visible text or the tooltip (`NameIconButtons`); give buttons built in code an explicit
+`AutomationProperties.Name`. A UI Automation sweep should find no unnamed buttons.
 
 ## App icon
 

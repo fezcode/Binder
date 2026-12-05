@@ -89,6 +89,8 @@ public sealed class BinderSettings
     public List<string> Pinned { get; set; } = [];
     /// <summary>Built-in sidebar entries the user turned off (by path: Recents, drives, tags…).</summary>
     public List<string> HiddenSidebarItems { get; set; } = [];
+    /// <summary>Searches kept in the sidebar.</summary>
+    public List<Sidebar.SavedSearch> SavedSearches { get; set; } = [];
     /// <summary>x, y, width, height in physical pixels.</summary>
     public int[]? WindowBounds { get; set; }
 
@@ -116,6 +118,7 @@ public sealed class BinderSettings
             s.FolderViews = new Dictionary<string, FolderView>(s.FolderViews ?? [], StringComparer.OrdinalIgnoreCase);
             s.Pinned ??= [];
             s.HiddenSidebarItems ??= [];
+            s.SavedSearches ??= [];
             s.Sort ??= SortSpec.Default;
             s.ColumnViewWidth = double.IsFinite(s.ColumnViewWidth) ? Math.Clamp(s.ColumnViewWidth, MinColumnViewWidth, MaxColumnViewWidth) : 240;
             return s;

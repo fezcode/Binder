@@ -103,6 +103,10 @@ public sealed partial class MainWindow
             case LocationKind.Zip:
                 if (Location.SplitZip(tree.Folder!) is { } z) Add(menu, "Extract All", "", () => Fire(() => operations.ExtractAllAsync(z.ZipFile)));
                 return menu;
+            case LocationKind.Search:
+                Add(menu, "Save Search…", "\uE721", () => _ = SaveSearchAsync());
+                Add(menu, "Refresh", "\uE72C", () => NavigateTo(tree.Folder!, addToHistory: false), "F5");
+                return menu;
             case not LocationKind.Folder:
                 Add(menu, "Refresh", "", () => NavigateTo(tree.Folder!, addToHistory: false), "F5");
                 return menu;

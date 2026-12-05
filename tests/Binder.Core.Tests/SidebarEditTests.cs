@@ -51,6 +51,18 @@ public class SidebarEditTests
     }
 
     [Fact]
+    public void SavedSearches_AppearBeforeTags()
+    {
+        string loc = Location.Search(@"C:\Users", "kind:pdf");
+        var s = SidebarModel.Build(C, favorites: null, saved: [new SavedSearch("PDFs", loc)]);
+        var section = s.Single(x => x.Title == "Saved Searches");
+        var item = Assert.Single(section.Items);
+        Assert.Equal(("PDFs", loc, SidebarIcon.Search), (item.Title, item.Path, item.Icon));
+        Assert.Equal("Tags", s[^1].Title);
+        Assert.DoesNotContain(SidebarModel.Build(C, favorites: null), x => x.Title == "Saved Searches");
+    }
+
+    [Fact]
     public void Location_Tag_RoundTrips()
     {
         string loc = Location.Tag(TagColor.Purple);

@@ -31,6 +31,7 @@ public sealed partial class MainWindow
         SidebarIcon.Network => "\uE968",
         SidebarIcon.RecycleBin => "\uE74D",
         SidebarIcon.Pinned => "\uE718",
+        SidebarIcon.Search => "\uE721",
         _ => "\uE8B7", // folder
     };
 
@@ -61,7 +62,17 @@ public sealed partial class MainWindow
     {
         e.Handled = true;
         var menu = NewMenu();
-        if (section is "Favorites" or "Pinned")
+        if (section == "Saved Searches")
+        {
+            var list = settings.SavedSearches.ToList();
+            int at = list.FindIndex(s => s.Location == item.Path);
+            if (at < 0) return;
+            void SaveList() { settings.SavedSearches = list; SaveSettings(); RebuildSidebar(); }
+            Add(menu, "Remove Saved Search", "", () => { list.RemoveAt(at); SaveList(); });
+            if (at > 0) Add(menu, "Move Up", "", () => { (list[at - 1], list[at]) = (list[at], list[at - 1]); SaveList(); });
+            if (at < list.Count - 1) Add(menu, "Move Down", "", () => { (list[at + 1], list[at]) = (list[at], list[at + 1]); SaveList(); });
+        }
+        else if (section is "Favorites" or "Pinned")
         {
             bool pinned = section == "Pinned";
             var list = pinned ? [.. settings.Pinned] : CurrentFavorites();
@@ -145,13 +156,14 @@ public sealed partial class MainWindow
         var favorites = settings.Favorites?.ToList();
         var pinned = settings.Pinned.ToList();
         var hidden = settings.HiddenSidebarItems.ToList();
+        var saved = settings.SavedSearches.ToList();
         try
         {
             var (signature, sections) = await Task.Run(() =>
             {
                 var drives = DriveInfo.GetDrives();
                 string sig = string.Join("|", drives.Select(d => d.Name + (d.IsReady ? "+" : "-")));
-                return (sig, SidebarModel.Build(drives, favorites, pinned, hidden));
+                return (sig, SidebarModel.Build(drives, favorites, pinned, hidden, saved));
             });
             if (signature == drivesSignature) return;
             drivesSignature = signature;

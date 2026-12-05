@@ -6,11 +6,14 @@ namespace Binder.Core.Sidebar;
 public enum SidebarIcon
 {
     Applications, Desktop, Documents, Downloads, Cloud, Home, Drive, RemovableDrive,
-    Recents, Shared, ThisPc, Network, RecycleBin, Folder, Pinned, Tag,
+    Recents, Shared, ThisPc, Network, RecycleBin, Folder, Pinned, Tag, Search,
 }
 
 /// <param name="Tag">For a Tags entry: its colour.</param>
 public sealed record SidebarItem(string Title, string Path, SidebarIcon Icon, Polish.TagColor? Tag = null);
+
+/// <summary>A search kept in the sidebar (Finder's Smart Folder): a name and its binder:search location.</summary>
+public sealed record SavedSearch(string Name, string Location);
 
 /// <param name="Title">Empty for the untitled top section (Recents, Shared).</param>
 public sealed record SidebarSection(string Title, IReadOnlyList<SidebarItem> Items);
@@ -25,19 +28,21 @@ public static class SidebarModel
         [KnownFolders.Programs, KnownFolders.Desktop, KnownFolders.Documents, KnownFolders.Downloads];
 
     public static IReadOnlyList<SidebarSection> Build(IEnumerable<DriveInfo> drives, IReadOnlyList<string>? favorites,
-        IReadOnlyList<string>? pinned = null, IReadOnlyCollection<string>? hidden = null) =>
-        Build(drives.Select(ToSpec), favorites, pinned, hidden);
+        IReadOnlyList<string>? pinned = null, IReadOnlyCollection<string>? hidden = null, IReadOnlyList<SavedSearch>? saved = null) =>
+        Build(drives.Select(ToSpec), favorites, pinned, hidden, saved);
 
     /// <param name="favorites">The user's favorites in order (null = defaults). Folders that no longer exist are left out.</param>
     /// <param name="pinned">Pinned folders in order (shown in their own section when there are any).</param>
     /// <param name="hidden">Paths of built-in entries (Recents, drives, tags…) the user turned off.</param>
     public static IReadOnlyList<SidebarSection> Build(IEnumerable<DriveSpec> drives, IReadOnlyList<string>? favorites,
-        IReadOnlyList<string>? pinned = null, IReadOnlyCollection<string>? hidden = null)
+        IReadOnlyList<string>? pinned = null, IReadOnlyCollection<string>? hidden = null, IReadOnlyList<SavedSearch>? saved = null)
     {
         var off = new HashSet<string>(hidden ?? [], StringComparer.OrdinalIgnoreCase);
-        var all = BuildAll(drives, favorites, pinned);
+        var all = BuildAll(drives, favorites, pinned).ToList();
+        // Saved searches go just before Tags; they're the user's own, so never hidden.
+        all.Insert(all.Count - 1, new SidebarSection("Saved Searches", (saved ?? []).Select(s => new SidebarItem(s.Name, s.Location, SidebarIcon.Search)).ToList()));
         return all
-            .Select(s => s.Title is "Favorites" or "Pinned" ? s : s with { Items = s.Items.Where(i => !off.Contains(i.Path)).ToList() })
+            .Select(s => s.Title is "Favorites" or "Pinned" or "Saved Searches" ? s : s with { Items = s.Items.Where(i => !off.Contains(i.Path)).ToList() })
             .Where(s => s.Items.Count > 0)
             .ToList();
     }

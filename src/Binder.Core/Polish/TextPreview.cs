@@ -2,18 +2,18 @@ using System.Text;
 
 namespace Binder.Core.Polish;
 
-/// <summary>The start of a text file for Quick Look; null for binary data.</summary>
+/// <summary>The start of a text file for previews (the first <c>maxBytes</c>); null for binary data.</summary>
 public static class TextPreview
 {
     private const int MaxBytes = 65_536;
 
-    public static string? Read(string path)
+    public static string? Read(string path, int maxBytes = MaxBytes)
     {
         if (CloudFiles.IsOnlineOnly(path)) return null; // reading would download it
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var buffer = new byte[Math.Min(MaxBytes, stream.Length)];
+            var buffer = new byte[Math.Min(maxBytes, stream.Length)];
             int read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
             var span = buffer.AsSpan(0, read);
 
@@ -26,7 +26,7 @@ public static class TextPreview
             else if (span[..Math.Min(4096, span.Length)].Contains((byte)0)) return null;
 
             string text = encoding.GetString(span[skip..]);
-            return text.Length > MaxBytes ? text[..MaxBytes] : text;
+            return text.Length > maxBytes ? text[..maxBytes] : text;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }

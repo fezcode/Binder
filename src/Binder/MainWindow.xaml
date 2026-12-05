@@ -269,7 +269,7 @@
                 <ListView x:Name="FileList" SelectionMode="Extended" Padding="0,4,0,8" ShowsScrollingPlaceholders="False"
                           ScrollViewer.HorizontalScrollMode="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                           ContainerContentChanging="FileListContainerContentChanging" SelectionChanged="FileListSelectionChanged"
-                          DoubleTapped="FileListDoubleTapped" PreviewKeyDown="FileListPreviewKeyDown" CharacterReceived="FileListCharacterReceived"
+                          DoubleTapped="FileListDoubleTapped" PreviewKeyDown="FileListPreviewKeyDown"
                           RightTapped="FileListRightTapped" Background="Transparent"
                           CanDragItems="True" AllowDrop="True" DragItemsStarting="FileListDragItemsStarting"
                           DragOver="FileListDragOver" Drop="FileListDrop" DragLeave="FileListDragLeave">
@@ -408,7 +408,7 @@
                 <!-- Icons view: tiles over the same rows (top-level only). -->
                 <GridView x:Name="IconGrid" Visibility="Collapsed" SelectionMode="Extended" Padding="16,8,16,16" ShowsScrollingPlaceholders="False"
                           SelectionChanged="FileListSelectionChanged" DoubleTapped="FileListDoubleTapped" RightTapped="FileListRightTapped"
-                          PreviewKeyDown="FileListPreviewKeyDown" ContainerContentChanging="TileContainerContentChanging" CharacterReceived="FileListCharacterReceived"
+                          PreviewKeyDown="FileListPreviewKeyDown" ContainerContentChanging="TileContainerContentChanging"
                           CanDragItems="True" AllowDrop="True" DragItemsStarting="FileListDragItemsStarting" DragOver="FileListDragOver" Drop="FileListDrop" DragLeave="FileListDragLeave">
                     <GridView.ItemContainerTransitions><TransitionCollection /></GridView.ItemContainerTransitions>
                     <GridView.Resources>
@@ -456,7 +456,7 @@
                               ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                               ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
                               SelectionChanged="FileListSelectionChanged" DoubleTapped="FileListDoubleTapped" RightTapped="FileListRightTapped"
-                              PreviewKeyDown="FileListPreviewKeyDown" ContainerContentChanging="TileContainerContentChanging" CharacterReceived="FileListCharacterReceived"
+                              PreviewKeyDown="FileListPreviewKeyDown" ContainerContentChanging="TileContainerContentChanging"
                               CanDragItems="True" AllowDrop="True" DragItemsStarting="FileListDragItemsStarting" DragOver="FileListDragOver" Drop="FileListDrop" DragLeave="FileListDragLeave">
                         <GridView.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -526,31 +526,48 @@
             <Grid x:Name="PathBarHost" Grid.Row="4" BorderBrush="{StaticResource Divider}" BorderThickness="0,1,0,0" Padding="16,0">
                 <StackPanel x:Name="Crumbs" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2" />
             </Grid>
-            <!-- Quick Look (Space) -->
+            <!-- Quick Look (Space): a large card over the window; MainWindow.Preview.cs fills PreviewBody for each kind of file. -->
             <Grid x:Name="PreviewOverlay" Grid.Row="0" Grid.RowSpan="6" Visibility="Collapsed" Background="#99000000" Tapped="PreviewOverlayTapped">
-                <Border x:Name="PreviewCard" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="40" MaxWidth="900" MaxHeight="620"
-                        Background="{StaticResource PopupBackground}" BorderBrush="{StaticResource PopupBorder}" BorderThickness="1" CornerRadius="16" Padding="18" Tapped="PreviewCardTapped">
-                    <Grid RowSpacing="12">
+                <Border x:Name="PreviewCard" Margin="28" MaxWidth="1600"
+                        Background="{StaticResource PopupBackground}" BorderBrush="{StaticResource PopupBorder}" BorderThickness="1" CornerRadius="14" Tapped="PreviewCardTapped">
+                    <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <Image x:Name="PreviewSmallIcon" Width="20" Height="20" />
-                            <TextBlock x:Name="PreviewTitle" FontSize="15" FontFamily="{StaticResource UiFontSemiBold}" Foreground="{StaticResource PrimaryText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="760" />
-                        </StackPanel>
-                        <Image x:Name="PreviewImage" Grid.Row="1" Stretch="Uniform" MaxHeight="520" />
-                        <ScrollViewer x:Name="PreviewTextHost" Grid.Row="1" Visibility="Collapsed" MaxHeight="520" Width="760">
-                            <TextBlock x:Name="PreviewText" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{StaticResource PrimaryText}" />
-                        </ScrollViewer>
-                        <StackPanel x:Name="PreviewInfo" Grid.Row="1" Visibility="Collapsed" Spacing="14" HorizontalAlignment="Center" Padding="40,10">
-                            <Image x:Name="PreviewBigIcon" Width="160" Height="160" />
-                            <TextBlock x:Name="PreviewDetails" TextAlignment="Center" Foreground="{StaticResource SecondaryText}" FontSize="13" TextWrapping="Wrap" />
-                        </StackPanel>
+                        <Grid Padding="12,8,10,8" ColumnSpacing="10" BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="PreviewCloseButton" Click="PreviewCloseClick" Width="30" Height="30" Padding="0" CornerRadius="8"
+                                    Background="{StaticResource TransparentBrush}" BorderThickness="0" ToolTipService.ToolTip="Close (Space or Esc)" AutomationProperties.Name="Close Quick Look">
+                                <FontIcon Glyph="&#xE711;" FontSize="12" />
+                            </Button>
+                            <Image x:Name="PreviewSmallIcon" Grid.Column="1" Width="22" Height="22" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                <TextBlock x:Name="PreviewTitle" FontSize="14" FontFamily="{StaticResource UiFontSemiBold}" Foreground="{StaticResource PrimaryText}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="PreviewSubtitle" FontSize="12" Foreground="{StaticResource SecondaryText}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <StackPanel x:Name="PreviewZoomTools" Orientation="Horizontal" Spacing="2" Visibility="Collapsed">
+                                    <Button Click="PreviewZoomOutClick" Width="32" Height="30" Padding="0" CornerRadius="8" Background="{StaticResource TransparentBrush}" BorderThickness="0"
+                                            ToolTipService.ToolTip="Zoom out (Ctrl+-)" AutomationProperties.Name="Zoom out"><FontIcon Glyph="&#xE71F;" FontSize="14" /></Button>
+                                    <Button Click="PreviewFitClick" Width="32" Height="30" Padding="0" CornerRadius="8" Background="{StaticResource TransparentBrush}" BorderThickness="0"
+                                            ToolTipService.ToolTip="Actual fit (Ctrl+0)" AutomationProperties.Name="Fit to window"><FontIcon Glyph="&#xE9A6;" FontSize="14" /></Button>
+                                    <Button Click="PreviewZoomInClick" Width="32" Height="30" Padding="0" CornerRadius="8" Background="{StaticResource TransparentBrush}" BorderThickness="0"
+                                            ToolTipService.ToolTip="Zoom in (Ctrl+=)" AutomationProperties.Name="Zoom in"><FontIcon Glyph="&#xE8A3;" FontSize="14" /></Button>
+                                </StackPanel>
+                                <Button x:Name="PreviewOpenButton" Click="PreviewOpenClick" Content="Open" Padding="14,5,14,6" CornerRadius="8" Margin="6,0,0,0"
+                                        Background="{StaticResource PillBackground}" BorderBrush="{StaticResource PillBorder}" BorderThickness="1" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid x:Name="PreviewBody" Grid.Row="1" />
                     </Grid>
                 </Border>
             </Grid>
-
             <Grid x:Name="StatusHost" Grid.Row="5">
                 <!-- Icons view: tile size (Finder's icon size slider). -->
                 <Slider x:Name="IconSizeSlider" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Center" Width="120" Margin="0,0,58,0"

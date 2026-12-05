@@ -510,6 +510,13 @@ public sealed partial class MainWindow
         Mark();
 
         var swatches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        bool IsPreset(string hex) => Accents.Any(a => string.Equals(a.Hex, hex, StringComparison.OrdinalIgnoreCase));
+        // The custom swatch shows the chosen colour as a dot in the middle of its rainbow ring.
+        var customDot = new Microsoft.UI.Xaml.Shapes.Ellipse
+        {
+            Width = 12, Height = 12, Fill = new SolidColorBrush(ParseHex(settings.Accent)), IsHitTestVisible = false,
+            Visibility = IsPreset(settings.Accent) ? Visibility.Collapsed : Visibility.Visible,
+        };
         foreach (var (name, hex) in Accents)
         {
             var swatch = new Button
@@ -526,10 +533,12 @@ public sealed partial class MainWindow
                 ApplyAccent(hex);
                 SaveSettings();
                 foreach (var s in swatches.Children.OfType<Button>()) s.BorderThickness = new Thickness(s == swatch ? 2 : 0);
+                customDot.Visibility = Visibility.Collapsed;
                 Mark();
             };
             swatches.Children.Add(swatch);
         }
+        swatches.Children.Add(CustomAccentSwatch(swatches, customDot, IsPreset(settings.Accent), Mark));
 
         page.Children.Add(Group("Look",
             Row("Appearance", "Auto follows Windows' light or dark mode.", themes),
@@ -554,6 +563,58 @@ public sealed partial class MainWindow
             Row("Window buttons", "Mac-style circles on the left or right, or Windows' own minimise, maximise and close.",
                 Choice(["Left", "Right", "Windows style"], (int)settings.WindowButtons, i => ApplyWindowButtonsPosition((WindowButtonsPosition)i)))));
         return page;
+    }
+
+    /// <summary>
+    /// "Custom colour…": a rainbow swatch that opens a colour wheel (hue ring, saturation and brightness, a hex field).
+    /// The accent follows the wheel as you drag, and is saved once you pause.
+    /// </summary>
+    private Button CustomAccentSwatch(StackPanel swatches, Microsoft.UI.Xaml.Shapes.Ellipse dot, bool presetChosen, Action marked)
+    {
+        var rainbow = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 1) };
+        foreach (var (hex, at) in new[] { ("#FF3B30", 0.0), ("#FF9500", 0.17), ("#FFCC00", 0.33), ("#34C759", 0.5), ("#32ADE6", 0.67), ("#007AFF", 0.83), ("#AF52DE", 1.0) })
+            rainbow.GradientStops.Add(new GradientStop { Color = ParseHex(hex), Offset = at });
+        var custom = new Button
+        {
+            Width = 24, Height = 24, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0), CornerRadius = new CornerRadius(12),
+            Background = rainbow, BorderBrush = Res("PrimaryText"), BorderThickness = new Thickness(presetChosen ? 0 : 2), Content = dot,
+        };
+        ToolTipService.SetToolTip(custom, "Custom colour…");
+        AutomationProperties.SetName(custom, "Custom colour");
+
+        var picker = new ColorPicker
+        {
+            ColorSpectrumShape = ColorSpectrumShape.Ring, IsAlphaEnabled = false, IsMoreButtonVisible = false,
+            IsColorChannelTextInputVisible = false, IsHexInputVisible = true, IsColorPreviewVisible = true, IsColorSliderVisible = true,
+            Color = ParseHex(settings.Accent), Width = 300,
+        };
+        var save = DispatcherQueue.CreateTimer();
+        save.Interval = TimeSpan.FromMilliseconds(400);
+        save.IsRepeating = false;
+        save.Tick += (_, _) => SaveSettings();
+        bool syncing = false; // the wheel set from the current accent (opening the flyout) isn't a choice
+        picker.ColorChanged += (_, e) =>
+        {
+            if (syncing) return;
+            string hex = $"#{e.NewColor.R:X2}{e.NewColor.G:X2}{e.NewColor.B:X2}";
+            settings.Accent = hex;
+            ApplyAccent(hex);
+            dot.Fill = new SolidColorBrush(e.NewColor);
+            dot.Visibility = Visibility.Visible;
+            foreach (var s in swatches.Children.OfType<Button>()) s.BorderThickness = new Thickness(s == custom ? 2 : 0);
+            marked();
+            save.Stop(); save.Start();
+        };
+
+        var panel = new StackPanel { Spacing = 12, Padding = new Thickness(6), Width = 316 }; // fixed, so the flyout never scrolls sideways
+        panel.Children.Add(new TextBlock { Text = "Custom accent colour", FontFamily = Font("UiFontSemiBold"), Foreground = Res("PrimaryText") });
+        panel.Children.Add(picker);
+        panel.Children.Add(Note("Very light colours get dark text on selected rows, so names stay readable."));
+        var flyout = new Flyout { Content = panel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom };
+        flyout.Opening += (_, _) => { syncing = true; picker.Color = ParseHex(settings.Accent); syncing = false; };
+        flyout.Closed += (_, _) => { save.Stop(); SaveSettings(); };
+        custom.Flyout = flyout;
+        return custom;
     }
 
     private UIElement SidebarPane()

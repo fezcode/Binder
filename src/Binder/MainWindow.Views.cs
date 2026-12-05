@@ -166,9 +166,14 @@ public sealed partial class MainWindow
         _ = Load();
         async Task Load()
         {
-            var image = Location.KindOf(path) == LocationKind.Zip ? null : await Thumbnails.GetAsync(path, pixels);
-            image ??= await icons.GetAsync(path, vm.Entry.IsFolder, pixels > 96 ? 256 : 48);
-            vm.LargeIcon = IconImages.ToImageSource(image);
+            // The icon first: it's shared by every file of a type and cached, so tiles fill in at once. Then the real
+            // thumbnail, which can take a while (a folder's is drawn from what's inside it), replaces it when it's ready.
+            var icon = await icons.GetAsync(path, vm.Entry.IsFolder, pixels > 96 ? 256 : 48);
+            if (vm.Discarded) return;
+            if (vm.LargeIcon is null) vm.LargeIcon = IconImages.ToImageSource(icon);
+            if (Location.KindOf(path) == LocationKind.Zip) return;
+            if (await Thumbnails.GetThumbnailOnlyAsync(path, pixels, () => !vm.Discarded) is { } thumb && !vm.Discarded)
+                vm.LargeIcon = IconImages.ToImageSource(thumb);
         }
     }
 
@@ -206,7 +211,6 @@ public sealed partial class MainWindow
         columnLast.RightTapped += FileListRightTapped;
         columnLast.PreviewKeyDown += FileListPreviewKeyDown;
         columnLast.ContainerContentChanging += SmallIconContainerContentChanging;
-        columnLast.CharacterReceived += FileListCharacterReceived;
         columnLast.CanDragItems = true;
         columnLast.AllowDrop = true;
         columnLast.DragItemsStarting += FileListDragItemsStarting;

@@ -17,6 +17,9 @@ public sealed partial class MainWindow
     {
         Root.AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(RootPreviewKeyDown), handledEventsToo: true);
         Root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(RootPointerPressed), handledEventsToo: true);
+        // On the whole window, not just the file list: typing a name works after clicking the sidebar, the path bar
+        // or a toolbar button too (it used to do nothing unless the list had focus).
+        Root.CharacterReceived += TypeAheadCharacterReceived;
     }
 
     private static bool IsDown(VirtualKey key) =>
@@ -28,7 +31,7 @@ public sealed partial class MainWindow
     {
         bool alt = IsDown(VirtualKey.Menu), ctrl = IsDown(VirtualKey.Control), shift = IsDown(VirtualKey.Shift);
         if (PrefsOpen) { if (PrefsKey(e.Key, ctrl, alt)) e.Handled = true; return; } // Settings is a sheet over everything
-        if (PreviewKey(e.Key)) { e.Handled = true; return; }
+        if (PreviewOpen) { if (PreviewKey(e.Key, ctrl)) e.Handled = true; return; } // Quick Look keeps the keys (copying selected text)
         if (e.Key == VirtualKey.Space && !ctrl && !alt && !TextBoxFocused && (DateTime.UtcNow - typeAheadAt).TotalSeconds > 1) { TogglePreview(); e.Handled = true; return; }
         switch (e.Key)
         {
@@ -135,26 +138,21 @@ public sealed partial class MainWindow
         (ActiveList.ContainerFromItem(vm) as Microsoft.UI.Xaml.Controls.Primitives.SelectorItem)?.Focus(FocusState.Keyboard);
     }
 
-    /// <summary>Type a name's first letters to jump to it (prefix resets after a second's pause).</summary>
-    private void FileListCharacterReceived(UIElement sender, CharacterReceivedRoutedEventArgs e)
+    /// <summary>Type a name's first letters to jump to it (prefix resets after a second's pause). Text boxes, Settings
+    /// and Quick Look keep their keys.</summary>
+    private void TypeAheadCharacterReceived(UIElement sender, CharacterReceivedRoutedEventArgs e)
     {
-        if (char.IsControl(e.Character) || TextBoxFocused || (e.Character == ' ' && typeAhead.Length == 0)) return;
+        if (e.Handled || char.IsControl(e.Character) || TextBoxFocused || PrefsOpen || PreviewOpen || renaming is not null) return;
+        if (IsDown(VirtualKey.Control) || IsDown(VirtualKey.Menu)) return; // shortcuts, not names
         var now = DateTime.UtcNow;
-        typeAhead = (now - typeAheadAt).TotalSeconds > 1 ? e.Character.ToString() : typeAhead + e.Character;
+        bool fresh = (now - typeAheadAt).TotalSeconds > 1;
+        if (e.Character == ' ' && fresh) return; // Space on its own is Quick Look
+        typeAhead = fresh ? e.Character.ToString() : typeAhead + e.Character;
         typeAheadAt = now;
 
-        int start = ActiveList.SelectedIndex;
-        // A repeated single letter cycles through matches; a longer prefix searches from the current row.
-        int from = typeAhead.Length == 1 ? start + 1 : Math.Max(start, 0);
-        for (int n = 0; n < rows.Count; n++)
-        {
-            var candidate = rows[(from + n) % rows.Count];
-            if (!candidate.IsNote && candidate.Entry.Name.StartsWith(typeAhead, StringComparison.CurrentCultureIgnoreCase))
-            {
-                Select(candidate);
-                break;
-            }
-        }
+        var names = rows.Select(r => r.IsNote ? null : r.Entry.Name).ToList();
+        int found = Binder.Core.Model.TypeAhead.Find(names, ActiveList.SelectedIndex, typeAhead);
+        if (found >= 0) Select(rows[found]);
         e.Handled = true;
     }
 }

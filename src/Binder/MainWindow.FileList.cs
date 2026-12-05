@@ -65,6 +65,11 @@ public sealed partial class MainWindow
         var color = Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
         ((SolidColorBrush)Application.Current.Resources["AccentBrush"]).Color = color; // the selected row pill
         ((SolidColorBrush)Application.Current.Resources["MarqueeFill"]).Color = color; // the selection box
+        if (!HighContrast)
+        {
+            uint text = uint.Parse(Binder.Core.Settings.ThemePalette.TextOn(hex)[1..], NumberStyles.HexNumber);
+            ((SolidColorBrush)Application.Current.Resources["SelectedText"]).Color = Windows.UI.Color.FromArgb(255, (byte)(text >> 16), (byte)(text >> 8), (byte)text);
+        }
     }
 
     private void HookSplitter(Controls.Splitter splitter, int column)
@@ -351,13 +356,14 @@ public sealed partial class MainWindow
         if (plan.Reset)
         {
             var selected = forceReset ? [] : ActiveList.SelectedItems.OfType<RowVm>().Select(r => r.Key).ToHashSet();
+            foreach (var old in rows) old.Discarded = true;
             rows = new ObservableCollection<RowVm>(next.Select(r => new RowVm(r)));
             BindRows();
             foreach (var vm in rows.Where(r => selected.Contains(r.Key))) ActiveList.SelectedItems.Add(vm);
         }
         else
         {
-            foreach (int i in plan.RemoveAt) rows.RemoveAt(i);
+            foreach (int i in plan.RemoveAt) { rows[i].Discarded = true; rows.RemoveAt(i); }
             foreach (int i in plan.InsertAt) rows.Insert(i, new RowVm(next[i]));
             for (int i = 0; i < next.Count; i++) rows[i].Update(next[i]);
         }

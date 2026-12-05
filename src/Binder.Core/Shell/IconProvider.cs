@@ -16,6 +16,9 @@ public sealed class IconProvider
     private static readonly HashSet<string> PerFileExtensions = new(StringComparer.OrdinalIgnoreCase) { ".exe", ".lnk", ".ico", ".url" };
     private static Guid FactoryId = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
     private static readonly ShellWorkers Workers = new(Math.Clamp(Environment.ProcessorCount / 2, 2, 4));
+    // Thumbnails have threads of their own: a folder's or a big video's thumbnail can take a long time, and icons
+    // (cached per type, so quick) must never wait behind them.
+    private static readonly ShellWorkers ThumbnailWorkers = new(Math.Clamp(Environment.ProcessorCount / 2, 2, 4));
     // One task per icon: concurrent first requests for the same icon share a single shell call.
     private readonly ConcurrentDictionary<string, Task<IconImage>> cache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -37,9 +40,12 @@ public sealed class IconProvider
         return icon;
     }
 
-    /// <summary>A thumbnail (not cached: thumbnails are per file). Falls back to the icon; null if both fail.</summary>
-    internal static Task<IconImage?> LoadThumbnailAsync(string path, int size) => Workers.RunAsync(() =>
+    /// <summary>A thumbnail (not cached: thumbnails are per file). Falls back to the icon unless <paramref name="iconFallback"/>
+    /// is off; null if nothing is available, or when <paramref name="wanted"/> says by the time a worker gets to it that
+    /// it's no longer needed (the folder was left, the tile was recycled).</summary>
+    internal static Task<IconImage?> LoadThumbnailAsync(string path, int size, Func<bool>? wanted = null, bool iconFallback = true) => ThumbnailWorkers.RunAsync(() =>
     {
+        if (wanted?.Invoke() == false) return null;
         try
         {
             SHCreateItemFromParsingName(path, 0, ref FactoryId, out var factory);
@@ -57,6 +63,7 @@ public sealed class IconProvider
             finally { Marshal.ReleaseComObject(factory); }
         }
         catch (Exception e) when (e is COMException or ArgumentException or FileNotFoundException or UnauthorizedAccessException) { return null; }
+        if (!iconFallback) return null;
         var icon = LoadWithRetry(path, Directory.Exists(path), Math.Min(size, 256));
         return IsBlank(icon) ? null : icon;
     });

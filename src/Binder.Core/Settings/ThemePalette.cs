@@ -64,6 +64,20 @@ public static class ThemePalette
         ["SelectedText"] = ContrastRole.HighlightText,
     };
 
+    /// <summary>
+    /// The text colour for a selected row on <paramref name="accentHex"/>: white, or near-black when the accent is so
+    /// light (a custom pale yellow, say) that white text would be hard to read (relative luminance over 0.45).
+    /// </summary>
+    public static string TextOn(string accentHex)
+    {
+        if (accentHex is not { Length: 7 } || accentHex[0] != '#'
+            || !uint.TryParse(accentHex.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out uint rgb)) return "#FFFFFF";
+        static double Channel(uint c) { double s = c / 255.0; return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }
+        double l = 0.2126 * Channel((rgb >> 16) & 0xFF) + 0.7152 * Channel((rgb >> 8) & 0xFF) + 0.0722 * Channel(rgb & 0xFF);
+        // Only clearly light colours switch: Binder's own accents (blue, graphite…) keep white text, as macOS does.
+        return l > 0.45 ? "#1D1D1F" : "#FFFFFF";
+    }
+
     public static IReadOnlyDictionary<string, string> Dark { get; } = new Dictionary<string, string>
     {
         ["WindowBackground"] = "#1C1C1E",

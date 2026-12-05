@@ -229,6 +229,10 @@ public sealed partial class RowVm : INotifyPropertyChanged
     public ImageSource? LargeIcon { get => largeIcon; set => Set(ref largeIcon, value); }
     public bool LargeIconRequested { get; set; }
 
+    /// <summary>Set when the row leaves the list (another folder, a refresh that rebuilt it): queued thumbnail work for it
+    /// is skipped. Read from shell worker threads.</summary>
+    public volatile bool Discarded;
+
     private IReadOnlyList<Brush> tagBrushes = [];
     /// <summary>Colour dots for the item's tags (read lazily).</summary>
     public IReadOnlyList<Brush> TagBrushes { get => tagBrushes; set => Set(ref tagBrushes, value); }

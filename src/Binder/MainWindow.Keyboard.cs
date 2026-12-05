@@ -26,8 +26,9 @@ public sealed partial class MainWindow
 
     private void RootPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (PreviewKey(e.Key)) { e.Handled = true; return; }
         bool alt = IsDown(VirtualKey.Menu), ctrl = IsDown(VirtualKey.Control), shift = IsDown(VirtualKey.Shift);
+        if (PrefsOpen) { if (PrefsKey(e.Key, ctrl, alt)) e.Handled = true; return; } // Settings is a sheet over everything
+        if (PreviewKey(e.Key)) { e.Handled = true; return; }
         if (e.Key == VirtualKey.Space && !ctrl && !alt && !TextBoxFocused && (DateTime.UtcNow - typeAheadAt).TotalSeconds > 1) { TogglePreview(); e.Handled = true; return; }
         switch (e.Key)
         {

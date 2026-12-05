@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Draws Binder's app icon and writes src/Binder/Assets/Binder.ico (16-256 px) and docs/images/icon.png (512 px).
+  Draws Binder's app icon and writes src/Binder/Assets/Binder.ico (16-256 px) and docs/images/icon.png + src/Binder/Assets/Binder.png (512 px).
 
 .DESCRIPTION
   Every size is drawn as vectors in a 1024-unit design space, so small sizes stay crisp instead of being
@@ -239,5 +239,6 @@ foreach ($img in $images) { $w.Write($img) }
 
 $png = New-IconBitmap 512 $Variant
 $png.Save((Join-Path $root 'docs\images\icon.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+$png.Save((Join-Path $root 'src\Binder\Assets\Binder.png'), [System.Drawing.Imaging.ImageFormat]::Png) # Settings and About show it
 $png.Dispose()
 "Wrote $ico ($($sizes -join ', ') px) and docs\images\icon.png ($Variant)"

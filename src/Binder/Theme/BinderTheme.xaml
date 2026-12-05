@@ -32,6 +32,9 @@
     <SolidColorBrush x:Key="PopupBorder" Color="#3A3A3D" />
     <SolidColorBrush x:Key="SecondaryButton" Color="#3A3A3D" />
     <SolidColorBrush x:Key="BannerBackground" Color="#3A2A2E" />
+    <SolidColorBrush x:Key="PrefsBackground" Color="#2A2A2D" />
+    <SolidColorBrush x:Key="PrefsBand" Color="#232326" />
+    <SolidColorBrush x:Key="PrefsScrim" Color="#73000000" />
     <SolidColorBrush x:Key="BannerBorder" Color="#6A3A44" />
     <SolidColorBrush x:Key="TagDotStroke" Color="#1E1E20" />
     <SolidColorBrush x:Key="Grip" Color="#50FFFFFF" />

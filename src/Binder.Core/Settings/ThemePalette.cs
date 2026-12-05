@@ -56,6 +56,9 @@ public static class ThemePalette
         ["TagDotStroke"] = ContrastRole.WindowText,
         ["Grip"] = ContrastRole.WindowText,
         ["CloudSynced"] = ContrastRole.Hotlight,
+        ["PrefsBackground"] = ContrastRole.Window,
+        ["PrefsBand"] = ContrastRole.Window,
+        ["PrefsScrim"] = ContrastRole.Window,
         // Not in the light/dark tables (they don't change with the theme) but must follow high contrast.
         ["AccentBrush"] = ContrastRole.Highlight,
         ["SelectedText"] = ContrastRole.HighlightText,
@@ -97,6 +100,9 @@ public static class ThemePalette
         ["TagDotStroke"] = "#1E1E20",
         ["Grip"] = "#50FFFFFF",
         ["CloudSynced"] = "#30D158",
+        ["PrefsBackground"] = "#2A2A2D",
+        ["PrefsBand"] = "#232326",
+        ["PrefsScrim"] = "#73000000",
     };
 
     public static IReadOnlyDictionary<string, string> Light { get; } = new Dictionary<string, string>
@@ -135,5 +141,8 @@ public static class ThemePalette
         ["TagDotStroke"] = "#FFFFFF",
         ["Grip"] = "#40000000",
         ["CloudSynced"] = "#248A3D",
+        ["PrefsBackground"] = "#F2F2F4",
+        ["PrefsBand"] = "#E7E7EA",
+        ["PrefsScrim"] = "#40000000",
     };
 }

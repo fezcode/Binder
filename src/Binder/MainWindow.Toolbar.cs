@@ -215,18 +215,16 @@ public sealed partial class MainWindow
     private void OpenTerminalAt(string folder)
     {
         var choice = settings.Terminal;
-        try
+        if (!Binder.Core.Shell.Terminal.TryCommand(choice, settings.TerminalCommand, folder, out var psi, out var error))
         {
-            Process.Start(Binder.Core.Shell.Terminal.Command(choice, settings.TerminalCommand, folder))?.Dispose();
+            // Windows Terminal isn't installed: Windows PowerShell is always there.
+            if (choice == Binder.Core.Shell.TerminalChoice.WindowsTerminal
+                && Binder.Core.Shell.Terminal.TryCommand(Binder.Core.Shell.TerminalChoice.WindowsPowerShell, null, folder, out psi, out _)) { }
+            else { ShowBanner($"Couldn't open {Binder.Core.Shell.Terminal.Title(choice)}: {error}"); return; }
         }
+        try { Process.Start(psi!)?.Dispose(); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            if (choice == Binder.Core.Shell.TerminalChoice.WindowsTerminal)
-            {
-                // Windows Terminal isn't installed: Windows PowerShell is always there.
-                try { Process.Start(Binder.Core.Shell.Terminal.Command(Binder.Core.Shell.TerminalChoice.WindowsPowerShell, null, folder))?.Dispose(); return; }
-                catch (System.ComponentModel.Win32Exception) { }
-            }
             ShowBanner($"Couldn't open {Binder.Core.Shell.Terminal.Title(choice)}: {e.Message}");
         }
     }

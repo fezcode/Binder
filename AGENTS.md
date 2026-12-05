@@ -126,6 +126,15 @@ Every key also needs a `ThemePalette.HighContrastRoles` entry: under a Windows h
 brushes take system contrast colours. Don't subscribe to `AccessibilitySettings.HighContrastChanged`
 (unpackaged apps crash at start); `UISettings.ColorValuesChanged` fires for it.
 
+## Open in Terminal
+
+`Terminal.TryCommand` builds every terminal start: no shell execute, the folder as working directory and
+as `BINDER_PATH`, programs by full path (built-ins from their system folders, custom ones from PATH,
+never the current folder). A custom command is split into arguments first and `{path}` is filled in
+inside each, so a folder name can't add or break arguments; `{path}` is refused as the program and inside
+shell code (cmd /c /k /r, PowerShell -Command/-EncodedCommand, sh -c, wsl except --cd). Keep it that
+way: never build a terminal command line by text substitution.
+
 ## Hisashi menubar (hoswl)
 
 Binder is a client of Hisashi's OS Window Layer (`../hisashi/docs/hoswl-protocol.md`): NDJSON over

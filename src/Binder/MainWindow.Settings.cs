@@ -92,19 +92,36 @@ public sealed partial class MainWindow
             };
             var terminalCommand = new TextBox
             {
-                Header = "Custom command ({path} is replaced by the folder)", Text = settings.TerminalCommand ?? "",
-                PlaceholderText = "\"C:\\Tools\\alacritty.exe\" --working-directory \"{path}\"",
+                Header = "Custom command ({path} is the folder, passed as one argument)", Text = settings.TerminalCommand ?? "",
+                PlaceholderText = "\"C:\\Tools\\alacritty.exe\" --working-directory {path}",
                 Visibility = settings.Terminal == Binder.Core.Shell.TerminalChoice.Custom ? Visibility.Visible : Visibility.Collapsed,
             };
+            // Checked as you type: the same rules Open in Terminal applies (see Binder.Core.Shell.Terminal).
+            var terminalCheck = new TextBlock
+            {
+                FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["SecondaryText"],
+                Visibility = terminalCommand.Visibility,
+            };
+            void CheckTerminal()
+            {
+                terminalCheck.Visibility = terminalCommand.Visibility;
+                if (string.IsNullOrWhiteSpace(terminalCommand.Text)) { terminalCheck.Text = "Empty: Windows Terminal is used. The program always starts in the folder, which is also in the BINDER_PATH variable."; return; }
+                terminalCheck.Text = Binder.Core.Shell.Terminal.TryCommand(Binder.Core.Shell.TerminalChoice.Custom, terminalCommand.Text, @"C:\Example Folder", out _, out var problem)
+                    ? "OK. The program starts in the folder, which is also in the BINDER_PATH variable (use that inside shell code)."
+                    : "⚠ " + problem;
+            }
+            CheckTerminal();
+            terminalCommand.TextChanged += (_, _) => CheckTerminal();
             terminal.SelectionChanged += (_, _) =>
             {
                 settings.Terminal = (Binder.Core.Shell.TerminalChoice)terminal.SelectedIndex;
                 terminalCommand.Visibility = settings.Terminal == Binder.Core.Shell.TerminalChoice.Custom ? Visibility.Visible : Visibility.Collapsed;
+                CheckTerminal();
                 SaveSettings();
             };
             terminalCommand.LostFocus += (_, _) => { settings.TerminalCommand = terminalCommand.Text; SaveSettings(); };
             terminalCommand.TextChanged += (_, _) => settings.TerminalCommand = terminalCommand.Text;
-            panel.Children.Add(new StackPanel { Spacing = 6, Children = { terminal, terminalCommand } });
+            panel.Children.Add(new StackPanel { Spacing = 6, Children = { terminal, terminalCommand, terminalCheck } });
 
             var hidden = new ToggleSwitch { Header = "Show hidden files", IsOn = settings.ShowHidden };
             hidden.Toggled += (_, _) => SetShowHidden(hidden.IsOn);

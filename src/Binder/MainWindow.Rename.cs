@@ -26,7 +26,9 @@ public sealed partial class MainWindow
 
     private void BeginRenameSelection()
     {
-        if (rows.Where(r => r.IsSelected && !r.IsNote).ToList() is [var one]) BeginRename(one);
+        var selected = rows.Where(r => r.IsSelected && !r.IsNote).ToList();
+        if (selected is [var one]) BeginRename(one);
+        else if (selected.Count > 1 && CurrentKind == LocationKind.Folder) _ = BatchRenameAsync(selected.Select(r => r.Entry.Path).ToList());
     }
 
     private void RenameBoxLoaded(object sender, RoutedEventArgs e)

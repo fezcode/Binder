@@ -67,6 +67,7 @@ public sealed partial class MainWindow
         if (canPaste && single && selected[0].Entry.IsFolder) Add(menu, "Paste into Folder", "", () => Fire(() => PasteAsync(intoSelectedFolder: true)), "Ctrl+V");
         Add(menu, "Duplicate", "", () => Fire(() => DuplicateAsync()), "Ctrl+D");
         if (single) Add(menu, "Rename", "", BeginRenameSelection, "F2");
+        else if (selected.Count > 1 && CurrentKind == LocationKind.Folder) Add(menu, $"Rename {selected.Count} Items…", "", () => _ = BatchRenameAsync(paths), "F2");
         Add(menu, "Move to Recycle Bin", "", () => Fire(() => DeleteSelectionAsync(permanent: false)), "Delete");
         menu.Items.Add(new MenuFlyoutSeparator());
         if (selected.Count > 1 && CurrentKind == LocationKind.Folder) Add(menu, $"New Folder with Selection ({selected.Count} Items)", "", () => Fire(() => NewFolderWithSelectionAsync()), "Ctrl+Alt+N");
@@ -74,15 +75,17 @@ public sealed partial class MainWindow
         FillTagMenu(tagsMenu.Items);
         menu.Items.Add(tagsMenu);
         if (selected.Any(r => !r.Entry.IsFolder)) Add(menu, "Share…", "\uE72D", ShareSelection);
-        Add(menu, "Compress to ZIP", "", () => Fire(() => CompressSelectionAsync()));
+        menu.Items.Add(CompressMenu());
+        if (QuickActionsMenu(paths) is { } quick) menu.Items.Add(quick);
         Add(menu, "Copy Path", "", CopySelectedPaths);
         if (single && selected[0].Entry.IsFolder && Location.IsWritable(selected[0].Entry.Path))
         {
             Add(menu, "Pin to Sidebar", "\uE718", () => PinFolder(selected[0].Entry.Path));
             Add(menu, "Add to Favorites", "\uE734", () => AddFavorite(selected[0].Entry.Path));
         }
-        if (single && !selected[0].Entry.IsFolder && selected[0].Entry.Path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-            Add(menu, "Extract All", "\uE8B7", () => Fire(() => operations.ExtractAllAsync(selected[0].Entry.Path)));
+        if (single && !selected[0].Entry.IsFolder && Archives.IsArchive(selected[0].Entry.Path) && CurrentKind == LocationKind.Folder)
+            Add(menu, "Extract All", "", () => Fire(() => operations.ExtractArchiveAsync(selected[0].Entry.Path)));
+        if (single) Add(menu, "Get Info", "", () => _ = ShowGetInfoAsync(selected[0]), "Ctrl+I");
         if (single) Add(menu, "Properties", "", () => ShowProperties(selected[0].Entry.Path));
         menu.Items.Add(new MenuFlyoutSeparator());
         Add(menu, "More options", "", () => ShowNativeMenu(selected.Select(r => r.Entry.Path).ToList()));

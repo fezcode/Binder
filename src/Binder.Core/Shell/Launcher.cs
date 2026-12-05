@@ -27,6 +27,23 @@ public static class Launcher
         }
     }
 
+    /// <summary>The friendly name of the app that opens this kind of file ("Notepad"), or null if none is set.</summary>
+    public static string? DefaultAppName(string path)
+    {
+        string ext = Path.GetExtension(path);
+        if (string.IsNullOrEmpty(ext)) return null;
+        uint size = 0;
+        const int FriendlyAppName = 4; // ASSOCSTR_FRIENDLYAPPNAME
+        if (AssocQueryStringW(0x440 /* ASSOCF_NOTRUNCATE | ASSOCF_INIT_IGNOREUNKNOWN */, FriendlyAppName, ext, null, null, ref size) != 1 /* S_FALSE */ || size == 0) return null;
+        var buffer = new char[size];
+        if (AssocQueryStringW(0x440, FriendlyAppName, ext, null, buffer, ref size) != 0) return null;
+        string name = new string(buffer, 0, (int)Math.Max(0, size - 1));
+        return string.IsNullOrWhiteSpace(name) ? null : name;
+    }
+
+    [System.Runtime.InteropServices.DllImport("shlwapi.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int AssocQueryStringW(uint flags, int str, string assoc, string? extra, char[]? output, ref uint size);
+
     public static string? OpenWith(string path)
     {
         try

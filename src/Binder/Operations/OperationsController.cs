@@ -206,6 +206,95 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
             }
         });
 
+    /// <summary>Rename N Items: applies a checked plan as one undoable step.</summary>
+    public Task BatchRenameAsync(IReadOnlyList<RenamePlanItem> plan) =>
+        RunAsync("Renaming", async (_, _) =>
+        {
+            var result = await BatchRename.ApplyAsync(plan);
+            Report(new OpResult(false, result.Failures, result.Renamed), "renamed");
+            if (result.Undo is not null) history.Record(result.Undo);
+            return result.Renamed.Select(r => r.To).ToList();
+        });
+
+    /// <summary>Extract All for any archive (ZIP, 7z, RAR, tar…) into a new folder beside it.</summary>
+    public Task ExtractArchiveAsync(string archive) =>
+        RunAsync("Extracting", async (_, ct) =>
+        {
+            try
+            {
+                string folder = await Binder.Core.Places.Archives.ExtractAsync(archive, ct);
+                history.Record(new UndoEntry.Created(folder, Folder: true));
+                return [folder];
+            }
+            catch (OperationCanceledException) { return []; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
+            {
+                host.ShowBanner($"Couldn't extract: {e.Message}");
+                return [];
+            }
+        });
+
+    /// <summary>Compress to 7z or tar.gz: a new archive beside the items, named after the first one or "Archive".</summary>
+    public Task CompressAsAsync(IReadOnlyList<string> paths, Binder.Core.Places.ArchiveFormat format) =>
+        RunAsync("Compressing", async (_, ct) =>
+        {
+            string folder = Path.GetDirectoryName(paths[0].TrimEnd('\\'))!;
+            string ext = format == Binder.Core.Places.ArchiveFormat.SevenZip ? ".7z" : ".tar.gz";
+            string stem = paths.Count == 1 ? Path.GetFileNameWithoutExtension(paths[0].TrimEnd('\\')) : "Archive";
+            string name = Names.NewItemName(stem, ext, n => Path.Exists(Path.Combine(folder, n)));
+            string destination = Path.Combine(folder, name);
+            try
+            {
+                await Binder.Core.Places.Archives.CreateAsync(paths, destination, format, ct);
+                history.Record(new UndoEntry.Created(destination, Folder: false));
+                return [destination];
+            }
+            catch (OperationCanceledException) { return []; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                host.ShowBanner($"Couldn't compress: {e.Message}");
+                return [];
+            }
+        });
+
+    /// <summary>Quick Actions › Rotate: each picture turned 90° in place.</summary>
+    public Task RotateAsync(IReadOnlyList<string> images, bool clockwise) =>
+        RunAsync("Rotating", async (_, ct) =>
+        {
+            var failed = new List<OpFailure>();
+            await Task.Run(() =>
+            {
+                foreach (var image in images)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    try { Binder.Core.Polish.ImageTools.Rotate(image, clockwise); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException) { failed.Add(new OpFailure(image, e.Message)); }
+                }
+            }, ct);
+            Report(new OpResult(false, failed, []), "rotated");
+            return images.ToList();
+        });
+
+    /// <summary>Quick Actions › Create PDF: one page per picture, in the order given.</summary>
+    public Task MakePdfAsync(IReadOnlyList<string> images) =>
+        RunAsync("Creating PDF", async (_, _) =>
+        {
+            string folder = Path.GetDirectoryName(images[0])!;
+            string stem = images.Count == 1 ? Path.GetFileNameWithoutExtension(images[0]) : "Images";
+            string pdf = Path.Combine(folder, Names.NewItemName(stem, ".pdf", n => Path.Exists(Path.Combine(folder, n))));
+            try
+            {
+                await Task.Run(() => Binder.Core.Polish.PdfMaker.FromImages(images, pdf));
+                history.Record(new UndoEntry.Created(pdf, Folder: false));
+                return [pdf];
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                host.ShowBanner($"Couldn't create the PDF: {e.Message}");
+                return [];
+            }
+        });
+
     public Task UndoAsync() => UndoRedoAsync(undo: true);
     public Task RedoAsync() => UndoRedoAsync(undo: false);
 

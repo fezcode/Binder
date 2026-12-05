@@ -16,7 +16,7 @@ public sealed record Format(string BaseName, int StartAt, bool NumberAfter) : Re
 public sealed record RenamePlanItem(string Path, string OldName, string NewName, string? Problem);
 
 /// <summary>Finder's "Rename N items": works out every new name up front so the whole batch can be checked before anything runs.</summary>
-public static class BatchRename
+public static partial class BatchRename
 {
     private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
     {

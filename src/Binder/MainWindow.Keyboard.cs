@@ -48,6 +48,7 @@ public sealed partial class MainWindow
             case (VirtualKey)190 when ctrl && shift: SetShowHidden(!settings.ShowHidden); break; // Ctrl+Shift+.
             case VirtualKey.P when ctrl && shift: SetPreviewPane(!settings.ShowPreviewPane); break;
             case VirtualKey.I when ctrl && shift && !TextBoxFocused: InvertSelection(); break;
+            case VirtualKey.I when ctrl && !shift && !TextBoxFocused: GetInfoSelection(); break;
             default:
                 if (!TextBoxFocused && FileCommand(e.Key, ctrl, shift)) break;
                 return;

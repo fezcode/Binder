@@ -64,6 +64,7 @@ public sealed partial class MainWindow
         if (hex.Length != 7 || hex[0] != '#' || !uint.TryParse(hex[1..], NumberStyles.HexNumber, null, out uint rgb)) return;
         var color = Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
         ((SolidColorBrush)Application.Current.Resources["AccentBrush"]).Color = color; // the selected row pill
+        ((SolidColorBrush)Application.Current.Resources["MarqueeFill"]).Color = color; // the selection box
     }
 
     private void HookSplitter(Controls.Splitter splitter, int column)
@@ -205,7 +206,7 @@ public sealed partial class MainWindow
         tree.SetRoot(folder, result.Entries);
         loadingFolder = null; // shown now: changes apply to it as usual
         SyncRows(forceReset: true);
-        if (settings.ViewFor(folder).View is var wanted && wanted != currentView) ApplyView(wanted, save: false);
+        if (ArrivalView(folder) is var wanted && wanted != currentView) ApplyView(wanted, save: false);
         if (rows.Count > 0) ActiveList.ScrollIntoView(rows[0]);
         SchedulePreviewPane();
         freeBytes = kind is LocationKind.Folder or LocationKind.Zip ? await Task.Run(() => FreeSpace(folder)) : null;

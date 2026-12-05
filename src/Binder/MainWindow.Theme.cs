@@ -43,6 +43,7 @@ public sealed partial class MainWindow
             if (resources.TryGetValue(key, out var value) && value is SolidColorBrush brush) brush.Color = Parse(hex);
         if (resources.TryGetValue("SelectedText", out var sel) && sel is SolidColorBrush selected) selected.Color = Microsoft.UI.Colors.White;
         if (resources.TryGetValue("AccentBrush", out var acc) && acc is SolidColorBrush accent) accent.Color = Parse(s.Accent);
+        if (resources.TryGetValue("MarqueeFill", out var mf) && mf is SolidColorBrush marquee) marquee.Color = Parse(s.Accent);
         if (resources.TryGetValue("SidebarBackground", out var sidebar) && sidebar is SolidColorBrush sb)
             sb.Opacity = s.ReduceTransparency ? 1 : 1 - s.SidebarTransparency;
     }

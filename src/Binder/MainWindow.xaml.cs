@@ -20,6 +20,7 @@ public sealed partial class MainWindow : Window
         ConfigurePreviewPane();
         ConfigureIconSize();
         ConfigureAccessibility();
+        ConfigureMarquee();
         ConfigurePathBar();
         ConfigureKeyboard();
         ConfigureOperations();

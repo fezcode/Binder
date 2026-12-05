@@ -36,6 +36,7 @@
     <SolidColorBrush x:Key="TagDotStroke" Color="#1E1E20" />
     <SolidColorBrush x:Key="Grip" Color="#50FFFFFF" />
     <SolidColorBrush x:Key="CloudSynced" Color="#30D158" />
+    <SolidColorBrush x:Key="MarqueeFill" Color="#B8327A" Opacity="0.18" />
 
     <SolidColorBrush x:Key="CloseButtonFill" Color="#FF5F57" />
     <SolidColorBrush x:Key="MinimizeButtonFill" Color="#FEBC2E" />

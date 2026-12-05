@@ -22,6 +22,15 @@ public class FolderViewTests
         Assert.Equal(ViewMode.List, s.ViewFor(@"C:\Other").View);
     }
 
+    [Theory]
+    [InlineData(ViewMode.Columns, null, ViewMode.Columns)]               // the reported bug: Columns fell back to List
+    [InlineData(ViewMode.Columns, ViewMode.Icons, ViewMode.Columns)]     // browsing in columns stays in columns
+    [InlineData(ViewMode.List, null, ViewMode.List)]                     // no view of its own: keep the current one
+    [InlineData(ViewMode.Icons, null, ViewMode.Icons)]
+    [InlineData(ViewMode.List, ViewMode.Gallery, ViewMode.Gallery)]      // a folder's own view wins otherwise
+    public void ArrivalView_KeepsTheWindowsView_UnlessTheFolderHasItsOwn(ViewMode current, ViewMode? own, ViewMode expected) =>
+        Assert.Equal(expected, BinderSettings.ArrivalView(current, own));
+
     [Fact]
     public void HasOwnView_MatchesDriveRootsAndFolders()
     {

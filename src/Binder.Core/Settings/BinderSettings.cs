@@ -35,6 +35,8 @@ public sealed class BinderSettings
     public bool ShowHidden { get; set; }
     /// <summary>Show file name extensions (".txt"); off hides them, as Explorer can.</summary>
     public bool ShowExtensions { get; set; } = true;
+    /// <summary>Selection boxes may start on top of items (then items can't be dragged); off: only from empty space.</summary>
+    public bool BoxSelectOnItems { get; set; }
     /// <summary>Put Binder's menus in Hisashi's menubar (hoswl) when Hisashi is running.</summary>
     public bool HisashiMenubar { get; set; } = true;
     /// <summary>The preview pane on the right of the window.</summary>
@@ -74,6 +76,13 @@ public sealed class BinderSettings
             foreach (var old in FolderViews.OrderBy(p => p.Value.Used).Take(FolderViews.Count - MaxFolderViews).Select(p => p.Key).ToList())
                 FolderViews.Remove(old);
     }
+
+    /// <summary>
+    /// The view after opening a folder in a window: Columns stays Columns (it's a way of browsing through folders, as in
+    /// Finder); otherwise the folder's own remembered view if it has one, else the view the window is already in.
+    /// </summary>
+    public static ViewMode ArrivalView(ViewMode current, ViewMode? folderOwn) =>
+        current == ViewMode.Columns ? ViewMode.Columns : folderOwn ?? current;
 
     /// <summary>True when the folder has a remembered view of its own.</summary>
     public bool HasOwnView(string folder) => FolderViews.ContainsKey(Key(folder));

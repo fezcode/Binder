@@ -38,6 +38,10 @@ public sealed partial class MainWindow
         SaveSettings();
     }
 
+    /// <summary>The view a folder opens in here (see BinderSettings.ArrivalView: Columns stays Columns).</summary>
+    private ViewMode ArrivalView(string folder) =>
+        BinderSettings.ArrivalView(currentView, settings.HasOwnView(folder) ? settings.ViewFor(folder).View : null);
+
     /// <summary>Before a folder is shown: its remembered view, sort and grouping (or the defaults).</summary>
     private void TakeFolderView(string folder)
     {
@@ -45,7 +49,7 @@ public sealed partial class MainWindow
         currentSort = v.Sort;
         currentGroup = v.Group;
         tree.Sort(currentSort);
-        tree.SetGroup(v.View == ViewMode.List ? currentGroup : GroupBy.None);
+        tree.SetGroup(ArrivalView(folder) == ViewMode.List ? currentGroup : GroupBy.None);
         SyncToolbarMenus();
         SyncGroupMenu();
     }

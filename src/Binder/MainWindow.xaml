@@ -314,7 +314,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="{x:Bind Indent, Mode=OneWay}" Padding="4,0,0,0" Spacing="4">
-                                    <Border Width="20" Height="24" Background="Transparent" Tapped="ChevronTapped" DoubleTapped="ChevronDoubleTapped"
+                                    <Border Width="20" Height="24" Background="Transparent" Tapped="ChevronTapped" DoubleTapped="ChevronDoubleTapped" Tag="chevron"
                                             Opacity="{x:Bind ChevronOpacity, Mode=OneWay}">
                                         <FontIcon Glyph="&#xE76C;" FontSize="10" FontFamily="{StaticResource IconFont}" RenderTransformOrigin="0.5,0.5">
                                             <FontIcon.RenderTransform>
@@ -473,6 +473,11 @@
                         Background="{StaticResource BannerBackground}" BorderBrush="{StaticResource BannerBorder}" BorderThickness="1" CornerRadius="10" Padding="14,8">
                     <TextBlock x:Name="BannerText" Foreground="{StaticResource PrimaryText}" TextWrapping="Wrap" MaxWidth="560" />
                 </Border>
+                <!-- Rubber-band selection: drawn on top, never takes the pointer (MainWindow.Marquee.cs). -->
+                <Canvas x:Name="MarqueeLayer" IsHitTestVisible="False">
+                    <Rectangle x:Name="MarqueeBox" Visibility="Collapsed" RadiusX="3" RadiusY="3" StrokeThickness="1"
+                               Stroke="{StaticResource AccentBrush}" Fill="{StaticResource MarqueeFill}" />
+                </Canvas>
             </Grid>
             <!-- The preview pane (View › Show Preview, Ctrl+Shift+P): the selected item, its details and comment. -->
             <Grid x:Name="PreviewPaneHost" Grid.Column="1" Grid.RowSpan="2" Visibility="Collapsed" Width="300" Margin="0,0,12,8">
@@ -515,9 +520,16 @@
 
             <Grid x:Name="StatusHost" Grid.Row="5">
                 <!-- Icons view: tile size (Finder's icon size slider). -->
-                <Slider x:Name="IconSizeSlider" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Center" Width="120" Margin="0,0,20,0"
+                <Slider x:Name="IconSizeSlider" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Center" Width="120" Margin="0,0,58,0"
                         Minimum="32" Maximum="256" StepFrequency="8" ValueChanged="IconSizeChanged" ToolTipService.ToolTip="Icon size"
                         AutomationProperties.Name="Icon size" />
+                <!-- Box Select on Items: selection boxes can start on top of items too (they can't be dragged then). -->
+                <ToggleButton x:Name="BoxSelectButton" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0"
+                              Width="30" Height="24" Padding="0" CornerRadius="6" Click="BoxSelectButtonClick"
+                              ToolTipService.ToolTip="Box select on items: drag over items to select them instead of moving them"
+                              AutomationProperties.Name="Box select on items">
+                    <FontIcon Glyph="&#xE8B3;" FontSize="13" FontFamily="{StaticResource IconFont}" />
+                </ToggleButton>
                 <TextBlock x:Name="StatusLine" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13"
                            Foreground="{StaticResource SecondaryText}" />
             </Grid>

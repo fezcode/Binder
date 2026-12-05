@@ -97,6 +97,20 @@ public class SettingsTests
     }
 
     [Fact]
+    public void Settings_ColumnViewWidth_RoundTripsAndIsClamped()
+    {
+        using var t = new TempTree();
+        string file = t.File("settings.json");
+        Assert.Equal(240, new BinderSettings().ColumnViewWidth);
+        new BinderSettings { ColumnViewWidth = 333 }.Save(file);
+        Assert.Equal(333, BinderSettings.Load(file).ColumnViewWidth);
+        new BinderSettings { ColumnViewWidth = 5 }.Save(file); // a hand-edited or corrupt value
+        Assert.Equal(BinderSettings.MinColumnViewWidth, BinderSettings.Load(file).ColumnViewWidth);
+        new BinderSettings { ColumnViewWidth = 99999 }.Save(file);
+        Assert.Equal(BinderSettings.MaxColumnViewWidth, BinderSettings.Load(file).ColumnViewWidth);
+    }
+
+    [Fact]
     public void Settings_Defaults()
     {
         var d = new BinderSettings();

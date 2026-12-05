@@ -268,6 +268,11 @@
                              half the row height gives the screenshot's pill-shaped selection and bands. -->
                         <CornerRadius x:Key="ListViewItemCornerRadius">12</CornerRadius>
                     </ListView.Resources>
+                    <!-- No add/delete/reorder animations: a re-sort removes and re-inserts many rows at once and
+                         the stock transitions left those rows stuck invisible. -->
+                    <ListView.ItemContainerTransitions>
+                        <TransitionCollection />
+                    </ListView.ItemContainerTransitions>
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
                             <Setter Property="MinHeight" Value="24" />
@@ -330,6 +335,7 @@
                           SelectionChanged="FileListSelectionChanged" DoubleTapped="FileListDoubleTapped" RightTapped="FileListRightTapped"
                           PreviewKeyDown="FileListPreviewKeyDown" ContainerContentChanging="TileContainerContentChanging" CharacterReceived="FileListCharacterReceived"
                           CanDragItems="True" AllowDrop="True" DragItemsStarting="FileListDragItemsStarting" DragOver="FileListDragOver" Drop="FileListDrop" DragLeave="FileListDragLeave">
+                    <GridView.ItemContainerTransitions><TransitionCollection /></GridView.ItemContainerTransitions>
                     <GridView.Resources>
                         <SolidColorBrush x:Key="GridViewItemBackgroundSelected" Color="Transparent" />
                         <SolidColorBrush x:Key="GridViewItemBackgroundSelectedPointerOver" Color="Transparent" />
@@ -348,7 +354,8 @@
                                 <Border Width="76" Height="76" CornerRadius="12" Background="{x:Bind TileBackground, Mode=OneWay}" HorizontalAlignment="Center">
                                     <Image Source="{x:Bind LargeIcon, Mode=OneWay}" Width="60" Height="60" Stretch="Uniform" />
                                 </Border>
-                                <TextBlock Text="{x:Bind Entry.Name}" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontSize="12" />
+                                <!-- Fixed two-line height: the grid sizes every tile from the first one, so a one-line first name would clip the rest. -->
+                                <TextBlock Text="{x:Bind Entry.Name}" ToolTipService.ToolTip="{x:Bind Entry.Name}" Height="34" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontSize="12" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
                             </StackPanel>
                         </DataTemplate>
                     </GridView.ItemTemplate>
@@ -356,7 +363,7 @@
 
                 <!-- Columns view: ancestor columns, then the current folder (the active list), then a preview. -->
                 <ScrollViewer x:Name="ColumnsHost" Visibility="Collapsed" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
-                    <StackPanel x:Name="ColumnsPanel" Orientation="Horizontal" Padding="8,4,8,8" Spacing="6" />
+                    <StackPanel x:Name="ColumnsPanel" Orientation="Horizontal" Padding="8,4,8,8" />
                 </ScrollViewer>
 
                 <!-- Gallery view: a large preview of the selected item over a filmstrip of the folder. -->
@@ -381,6 +388,7 @@
                                 <ItemsStackPanel Orientation="Horizontal" />
                             </ItemsPanelTemplate>
                         </GridView.ItemsPanel>
+                        <GridView.ItemContainerTransitions><TransitionCollection /></GridView.ItemContainerTransitions>
                         <GridView.Resources>
                             <SolidColorBrush x:Key="GridViewItemBackgroundSelected" Color="Transparent" />
                             <SolidColorBrush x:Key="GridViewItemBackgroundSelectedPointerOver" Color="Transparent" />

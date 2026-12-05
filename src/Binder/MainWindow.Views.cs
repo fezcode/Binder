@@ -118,7 +118,7 @@ public sealed partial class MainWindow
             string next = folder;
             for (int i = chain.Count - 1; i >= 0; i--)
             {
-                ColumnsPanel.Children.Insert(0, AncestorColumn(chain[i], next));
+                ColumnsPanel.Children.Insert(0, ColumnFrame(chain[i], AncestorColumn(chain[i], next)));
                 next = chain[i];
             }
         }
@@ -139,18 +139,70 @@ public sealed partial class MainWindow
         columnLast.DragLeave += FileListDragLeave;
         columnLast.ItemTemplate = ColumnTemplate();
         columnLast.ItemsSource = rows;
-        ColumnsPanel.Children.Add(columnLast);
-        ColumnsPanel.Children.Add(new Border { Width = 260, CornerRadius = new CornerRadius(12), Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x22, 0x22, 0x25)), Child = new StackPanel { Padding = new Thickness(16), Spacing = 10 } });
+        ColumnsPanel.Children.Add(ColumnFrame(folder, columnLast));
+        ColumnsPanel.Children.Add(new Border { Width = 260, CornerRadius = new CornerRadius(12), Background = ColumnBackground, Child = new StackPanel { Padding = new Thickness(16), Spacing = 10 } });
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ColumnsHost.ChangeView(ColumnsHost.ScrollableWidth, null, null, true));
     }
 
-    private static ListView NewColumn() => new()
+    private static readonly Brush ColumnBackground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x22, 0x22, 0x25));
+
+    private static ListView NewColumn() => new() { Padding = new Thickness(4, 0, 4, 4), ItemContainerTransitions = [] };
+
+    /// <summary>
+    /// A column card: the folder's name on top (full path in the tooltip), the list below, and a grip on the
+    /// right edge that resizes the column. The new width is saved and used for every column from then on.
+    /// </summary>
+    private Grid ColumnFrame(string folder, ListView list)
     {
-        Width = 240,
-        CornerRadius = new CornerRadius(12),
-        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x22, 0x22, 0x25)),
-        Padding = new Thickness(4),
-    };
+        var card = new Grid { Width = settings.ColumnViewWidth, CornerRadius = new CornerRadius(12), Background = ColumnBackground };
+        card.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        card.RowDefinitions.Add(new RowDefinition());
+        var header = new TextBlock
+        {
+            Text = ColumnTitle(folder),
+            Margin = new Thickness(14, 9, 14, 5),
+            FontSize = 12,
+            FontFamily = (FontFamily)Application.Current.Resources["UiFontSemiBold"],
+            Foreground = (Brush)Application.Current.Resources["SecondaryText"],
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        ToolTipService.SetToolTip(header, folder);
+        card.Children.Add(header);
+        Grid.SetRow(list, 1);
+        card.Children.Add(list);
+
+        // The grip sits in the gap between cards, so it never covers the list's scroll bar.
+        var grip = new Controls.Splitter { Width = 8 };
+        grip.Children.Add(new Border
+        {
+            Width = 2, Height = 28, CornerRadius = new CornerRadius(1),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF)),
+        });
+        double start = 0;
+        grip.DragStarted += () => start = card.ActualWidth;
+        grip.Dragged += dx => card.Width = Math.Clamp(start + dx, BinderSettings.MinColumnViewWidth, BinderSettings.MaxColumnViewWidth);
+        grip.DragCompleted += () =>
+        {
+            settings.ColumnViewWidth = card.Width;
+            SaveSettings();
+        };
+
+        var frame = new Grid();
+        frame.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        frame.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        frame.Children.Add(card);
+        Grid.SetColumn(grip, 1);
+        frame.Children.Add(grip);
+        return frame;
+    }
+
+    /// <summary>"Local Disk (C:)" for a drive root, otherwise the folder's own name.</summary>
+    private static string ColumnTitle(string folder) =>
+        Location.KindOf(folder) == LocationKind.Folder && !folder.StartsWith(@"\\") && Path.GetPathRoot(folder) is { } root
+            && string.Equals(root.TrimEnd('\\'), folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
+            ? Core.Sidebar.SidebarModel.DriveTitle(root)
+            : Location.Title(folder);
 
     private ListView AncestorColumn(string folder, string highlighted)
     {
@@ -169,7 +221,16 @@ public sealed partial class MainWindow
             if (items.FirstOrDefault(v => string.Equals(v.Entry.Path.TrimEnd('\\'), highlighted.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) is { } on)
             {
                 column.SelectedItem = on;
-                column.ScrollIntoView(on);
+                // Before layout ScrollIntoView does nothing, so also scroll once the column is on screen.
+                column.ScrollIntoView(on, ScrollIntoViewAlignment.Leading);
+                column.Loaded += (_, _) => column.ScrollIntoView(on, ScrollIntoViewAlignment.Leading);
+                column.LayoutUpdated += ScrollOnce;
+                void ScrollOnce(object? s, object e)
+                {
+                    if (column.ActualHeight <= 0) return;
+                    column.LayoutUpdated -= ScrollOnce;
+                    column.ScrollIntoView(on, ScrollIntoViewAlignment.Leading);
+                }
             }
             column.SelectionChanged += (_, _) =>
             {

@@ -24,6 +24,17 @@
     <SolidColorBrush x:Key="DisabledText" Color="#5A5A5F" />
     <SolidColorBrush x:Key="AccentBrush" Color="#B8327A" />
     <SolidColorBrush x:Key="SelectedText" Color="#FFFFFF" />
+    <!-- Panels, popups and small marks. Every colour here has a light counterpart in
+         Binder.Core.Settings.ThemePalette; switching theme recolours these brushes in place. -->
+    <SolidColorBrush x:Key="ColumnBackground" Color="#222225" />
+    <SolidColorBrush x:Key="CardBackground" Color="#202023" />
+    <SolidColorBrush x:Key="PopupBackground" Color="#2C2C2E" />
+    <SolidColorBrush x:Key="PopupBorder" Color="#3A3A3D" />
+    <SolidColorBrush x:Key="SecondaryButton" Color="#3A3A3D" />
+    <SolidColorBrush x:Key="BannerBackground" Color="#3A2A2E" />
+    <SolidColorBrush x:Key="BannerBorder" Color="#6A3A44" />
+    <SolidColorBrush x:Key="TagDotStroke" Color="#1E1E20" />
+    <SolidColorBrush x:Key="Grip" Color="#50FFFFFF" />
 
     <SolidColorBrush x:Key="CloseButtonFill" Color="#FF5F57" />
     <SolidColorBrush x:Key="MinimizeButtonFill" Color="#FEBC2E" />

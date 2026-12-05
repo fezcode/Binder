@@ -25,6 +25,13 @@ public sealed class BinderSettings
     public WindowButtonsPosition WindowButtons { get; set; } = WindowButtonsPosition.Left;
     public string Accent { get; set; } = "#B8327A";
     public bool ShowHidden { get; set; }
+    public ThemeChoice Theme { get; set; } = ThemeChoice.Dark;
+    /// <summary>How much of the desktop shows through the window, 0 (solid tint) to 1 (clearest acrylic).</summary>
+    public double WindowTransparency { get; set; } = 0.14;
+    /// <summary>How see-through the sidebar panel is, 0 to 1.</summary>
+    public double SidebarTransparency { get; set; } = 0.28;
+    /// <summary>No acrylic: a plain solid window.</summary>
+    public bool ReduceTransparency { get; set; }
     public ViewMode View { get; set; } = ViewMode.List;
     public SortSpec Sort { get; set; } = SortSpec.Default;
     /// <summary>List view widths in DIPs: Name, then each <see cref="ListColumn"/> in enum order.</summary>
@@ -60,6 +67,8 @@ public sealed class BinderSettings
                 _ => defaults,
             };
             s.ListColumns = [.. Model.ListColumns.Normalize(s.ListColumns)];
+            s.WindowTransparency = Unit(s.WindowTransparency, 0.14);
+            s.SidebarTransparency = Unit(s.SidebarTransparency, 0.28);
             s.Pinned ??= [];
             s.HiddenSidebarItems ??= [];
             s.Sort ??= SortSpec.Default;
@@ -71,6 +80,8 @@ public sealed class BinderSettings
             return new BinderSettings();
         }
     }
+
+    private static double Unit(double value, double fallback) => double.IsFinite(value) ? Math.Clamp(value, 0, 1) : fallback;
 
     public void Save(string file)
     {

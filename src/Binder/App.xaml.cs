@@ -91,8 +91,24 @@ public partial class App : Application
             _ = Task.Run(() => Binder.Core.Places.ZipReader.CleanTemp(Binder.Core.Places.ZipReader.TempRoot, TimeSpan.FromDays(1)));
         }
 
+        MainWindow.ApplyPalette(Settings);
+        // "System" follows Windows' light/dark switch while Binder runs (the event arrives off the UI thread).
+        systemColors.ColorValuesChanged += (_, _) => ui.TryEnqueue(() =>
+        {
+            if (Settings.Theme == Binder.Core.Settings.ThemeChoice.System) ApplyTheme();
+        });
+
         if (startInBackground) SetBackgroundMode(true);
         else OpenWindow(path);
+    }
+
+    private readonly Windows.UI.ViewManagement.UISettings systemColors = new();
+
+    /// <summary>Re-applies theme and transparency settings to Binder's brushes and every open window.</summary>
+    internal void ApplyTheme()
+    {
+        MainWindow.ApplyPalette(Settings);
+        foreach (var w in windows) w.ApplyWindowTheme();
     }
 
     private Mutex? primary;

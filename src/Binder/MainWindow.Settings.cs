@@ -40,7 +40,7 @@ public sealed partial class MainWindow
                 {
                     Width = 26, Height = 26, Padding = new Thickness(0), CornerRadius = new CornerRadius(13),
                     Background = new SolidColorBrush(color),
-                    BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.White),
+                    BorderBrush = (Brush)Application.Current.Resources["PrimaryText"], // visible in light and dark
                     BorderThickness = new Thickness(string.Equals(settings.Accent, hex, StringComparison.OrdinalIgnoreCase) ? 2 : 0),
                 };
                 ToolTipService.SetToolTip(swatch, name);
@@ -54,6 +54,31 @@ public sealed partial class MainWindow
                 swatches.Children.Add(swatch);
             }
             panel.Children.Add(new StackPanel { Spacing = 6, Children = { new TextBlock { Text = "Accent colour" }, swatches } });
+
+            ContentDialog? dialogRef = null;
+            var theme = new ComboBox { Header = "Appearance", ItemsSource = new[] { "Dark", "Light", "System" }, SelectedIndex = (int)settings.Theme, MinWidth = 200 };
+            theme.SelectionChanged += (_, _) =>
+            {
+                settings.Theme = (ThemeChoice)theme.SelectedIndex;
+                SaveSettings();
+                App.Current.ApplyTheme();
+                if (dialogRef is not null) dialogRef.RequestedTheme = Root.ActualTheme;
+            };
+            panel.Children.Add(theme);
+
+            var reduce = new ToggleSwitch { Header = "Reduce transparency", IsOn = settings.ReduceTransparency };
+            var windowClear = TransparencySlider("Window transparency", settings.WindowTransparency, v => settings.WindowTransparency = v);
+            var sidebarClear = TransparencySlider("Sidebar transparency", settings.SidebarTransparency, v => settings.SidebarTransparency = v);
+            void SyncTransparencyControls() => windowClear.IsEnabled = sidebarClear.IsEnabled = !settings.ReduceTransparency;
+            reduce.Toggled += (_, _) =>
+            {
+                settings.ReduceTransparency = reduce.IsOn;
+                SaveSettings();
+                App.Current.ApplyTheme();
+                SyncTransparencyControls();
+            };
+            SyncTransparencyControls();
+            panel.Children.Add(new StackPanel { Spacing = 4, Children = { reduce, windowClear, sidebarClear } });
 
             var hidden = new ToggleSwitch { Header = "Show hidden files", IsOn = settings.ShowHidden };
             hidden.Toggled += (_, _) => SetShowHidden(hidden.IsOn);
@@ -98,11 +123,29 @@ public sealed partial class MainWindow
                 Title = "Settings",
                 Content = new ScrollViewer { Content = panel, MaxHeight = 520 },
                 CloseButtonText = "Done",
-                RequestedTheme = ElementTheme.Dark,
+                RequestedTheme = Root.ActualTheme,
             };
+            dialogRef = dialog;
             await dialog.ShowAsync();
         }
         finally { settingsOpen = false; }
+    }
+
+    /// <summary>A 0–100 % slider for a 0–1 setting; applies live, saves when the drag ends.</summary>
+    private Slider TransparencySlider(string header, double value, Action<double> set)
+    {
+        var slider = new Slider { Header = header, Minimum = 0, Maximum = 100, StepFrequency = 1, Value = Math.Round(value * 100), MinWidth = 260 };
+        var save = DispatcherQueue.CreateTimer();
+        save.Interval = TimeSpan.FromMilliseconds(400);
+        save.IsRepeating = false;
+        save.Tick += (_, _) => SaveSettings();
+        slider.ValueChanged += (_, e) =>
+        {
+            set(e.NewValue / 100);
+            App.Current.ApplyTheme();
+            save.Stop(); save.Start();
+        };
+        return slider;
     }
 
     private static Windows.UI.Color ParseHex(string hex)

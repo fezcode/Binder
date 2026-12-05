@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace Binder.Operations;
 
-/// <summary>Finder-styled dialogs: dark, rounded, Inter, accent primary action.</summary>
+/// <summary>Finder-styled dialogs: in the window's theme, rounded, Inter, accent primary action.</summary>
 internal static class Dialogs
 {
     private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
@@ -14,9 +14,9 @@ internal static class Dialogs
     {
         XamlRoot = root,
         CornerRadius = new CornerRadius(14),
-        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x2A, 0x2A, 0x2D)),
+        Background = Res("PopupBackground"),
         BorderBrush = Res("PillBorder"),
-        RequestedTheme = ElementTheme.Dark,
+        RequestedTheme = (root.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Dark,
     };
 
     private static Button ActionButton(string text, bool primary, bool danger = false) => new()
@@ -27,8 +27,8 @@ internal static class Dialogs
         CornerRadius = new CornerRadius(16),
         Padding = new Thickness(16, 0, 16, 0),
         Background = danger ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE5, 0x48, 0x4D))
-                   : primary ? Res("AccentBrush") : new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x3A, 0x3A, 0x3D)),
-        Foreground = Res("SelectedText"),
+                   : primary ? Res("AccentBrush") : Res("SecondaryButton"),
+        Foreground = danger || primary ? Res("SelectedText") : Res("PrimaryText"),
     };
 
     /// <summary>"An item named … already exists". Null = the user cancelled the whole operation (Esc).</summary>

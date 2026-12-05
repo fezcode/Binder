@@ -248,9 +248,9 @@
                         <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="Transparent" />
                         <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
                         <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
-                        <SolidColorBrush x:Key="ListViewItemForeground" Color="#EBEBF0" />
+                        <StaticResource x:Key="ListViewItemForeground" ResourceKey="PrimaryText" />
                         <SolidColorBrush x:Key="ListViewItemForegroundSelected" Color="#FFFFFF" />
-                        <SolidColorBrush x:Key="ListViewItemForegroundPointerOver" Color="#FFFFFF" />
+                        <StaticResource x:Key="ListViewItemForegroundPointerOver" ResourceKey="PrimaryText" />
                         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
                         <!-- The item template reads its corner radius from this resource, not from CornerRadius:
                              half the row height gives the screenshot's pill-shaped selection and bands. -->
@@ -305,7 +305,7 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="Brush">
-                                                <Ellipse Width="9" Height="9" Fill="{x:Bind}" Stroke="#1E1E20" StrokeThickness="1.5" />
+                                                <Ellipse Width="9" Height="9" Fill="{x:Bind}" Stroke="{StaticResource TagDotStroke}" StrokeThickness="1.5" />
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
@@ -328,7 +328,7 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="Brush">
-                                            <Ellipse Width="11" Height="11" Fill="{x:Bind}" Stroke="#1E1E20" StrokeThickness="1.5" />
+                                            <Ellipse Width="11" Height="11" Fill="{x:Bind}" Stroke="{StaticResource TagDotStroke}" StrokeThickness="1.5" />
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -380,7 +380,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="126" />
                     </Grid.RowDefinitions>
-                    <Border CornerRadius="14" Background="#202023">
+                    <Border CornerRadius="14" Background="{StaticResource CardBackground}">
                         <Image x:Name="GalleryImage" Stretch="Uniform" Margin="16" />
                     </Border>
                     <TextBlock x:Name="GalleryCaption" Grid.Row="1" HorizontalAlignment="Center" Foreground="{StaticResource SecondaryText}" FontSize="13" TextTrimming="CharacterEllipsis" />
@@ -419,7 +419,7 @@
 
                 <!-- File operation progress: appears when an operation runs longer than 400 ms. -->
                 <Border x:Name="ProgressPanel" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,14"
-                        Background="#2C2C2E" BorderBrush="#3A3A3D" BorderThickness="1" CornerRadius="14" Padding="16,10" MinWidth="380">
+                        Background="{StaticResource PopupBackground}" BorderBrush="{StaticResource PopupBorder}" BorderThickness="1" CornerRadius="14" Padding="16,10" MinWidth="380">
                     <Grid ColumnSpacing="14">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -430,12 +430,12 @@
                             <ProgressBar x:Name="ProgressBarControl" Minimum="0" Maximum="1" Foreground="{StaticResource AccentBrush}" CornerRadius="3" />
                         </StackPanel>
                         <Button x:Name="ProgressCancel" Grid.Column="1" Content="Cancel" Style="{StaticResource GhostButton}" Height="30" Padding="14,0"
-                                Background="#3A3A3D" CornerRadius="15" VerticalAlignment="Center" Click="ProgressCancelClick" />
+                                Background="{StaticResource SecondaryButton}" CornerRadius="15" VerticalAlignment="Center" Click="ProgressCancelClick" />
                     </Grid>
                 </Border>
 
                 <Border x:Name="Banner" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,12"
-                        Background="#3A2A2E" BorderBrush="#6A3A44" BorderThickness="1" CornerRadius="10" Padding="14,8">
+                        Background="{StaticResource BannerBackground}" BorderBrush="{StaticResource BannerBorder}" BorderThickness="1" CornerRadius="10" Padding="14,8">
                     <TextBlock x:Name="BannerText" Foreground="{StaticResource PrimaryText}" TextWrapping="Wrap" MaxWidth="560" />
                 </Border>
             </Grid>
@@ -446,7 +446,7 @@
             <!-- Quick Look (Space) -->
             <Grid x:Name="PreviewOverlay" Grid.Row="0" Grid.RowSpan="6" Visibility="Collapsed" Background="#99000000" Tapped="PreviewOverlayTapped">
                 <Border x:Name="PreviewCard" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="40" MaxWidth="900" MaxHeight="620"
-                        Background="#262629" BorderBrush="#3A3A3D" BorderThickness="1" CornerRadius="16" Padding="18" Tapped="PreviewCardTapped">
+                        Background="{StaticResource PopupBackground}" BorderBrush="{StaticResource PopupBorder}" BorderThickness="1" CornerRadius="16" Padding="18" Tapped="PreviewCardTapped">
                     <Grid RowSpacing="12">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />

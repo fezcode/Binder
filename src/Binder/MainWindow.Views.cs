@@ -144,7 +144,7 @@ public sealed partial class MainWindow
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ColumnsHost.ChangeView(ColumnsHost.ScrollableWidth, null, null, true));
     }
 
-    private static readonly Brush ColumnBackground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x22, 0x22, 0x25));
+    private static Brush ColumnBackground => (Brush)Application.Current.Resources["ColumnBackground"];
 
     private static ListView NewColumn() => new() { Padding = new Thickness(4, 0, 4, 4), ItemContainerTransitions = [] };
 
@@ -177,7 +177,7 @@ public sealed partial class MainWindow
         {
             Width = 2, Height = 28, CornerRadius = new CornerRadius(1),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF)),
+            Background = (Brush)Application.Current.Resources["Grip"],
         });
         double start = 0;
         grip.DragStarted += () => start = card.ActualWidth;

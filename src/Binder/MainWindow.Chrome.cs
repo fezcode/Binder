@@ -13,23 +13,46 @@ using WinRT.Interop;
 
 namespace Binder;
 
-/// <summary>Dark acrylic behind the whole window; the panels on top are mostly opaque.</summary>
-internal sealed class BinderBackdrop : SystemBackdrop
+/// <summary>Acrylic behind the whole window in the theme's window colour; the panels on top are mostly opaque.</summary>
+/// <param name="transparency">0 = solid tint, 1 = the clearest acrylic.</param>
+internal sealed class BinderBackdrop(Color tint, double transparency) : SystemBackdrop
 {
     private DesktopAcrylicController? controller;
+
+    /// <summary>
+    /// Changes colour and see-through amount in place. Replacing the window's SystemBackdrop on every slider
+    /// step instead crashed: Windows called back into an already-disconnected backdrop.
+    /// </summary>
+    public void Update(Color newTint, double newTransparency)
+    {
+        tint = newTint;
+        transparency = newTransparency;
+        if (controller is not null) Configure(controller);
+    }
+
+    private void Configure(DesktopAcrylicController c)
+    {
+        float clarity = (float)Math.Clamp(transparency, 0, 1);
+        c.TintColor = tint;
+        c.FallbackColor = tint;
+        c.TintOpacity = 1f - clarity;
+        c.LuminosityOpacity = Math.Max(0.1f, 1f - clarity * 0.8f);
+    }
 
     protected override void OnTargetConnected(ICompositionSupportsSystemBackdrop target, XamlRoot root)
     {
         base.OnTargetConnected(target, root);
-        controller = new DesktopAcrylicController
-        {
-            TintColor = Color.FromArgb(255, 0x1C, 0x1C, 0x1E),
-            FallbackColor = Color.FromArgb(255, 0x1C, 0x1C, 0x1E),
-            TintOpacity = 0.86f,
-            LuminosityOpacity = 0.9f,
-        };
+        controller = new DesktopAcrylicController();
+        Configure(controller);
         controller.SetSystemBackdropConfiguration(GetDefaultSystemBackdropConfiguration(target, root));
         controller.AddSystemBackdropTarget(target);
+    }
+
+    protected override void OnDefaultSystemBackdropConfigurationChanged(ICompositionSupportsSystemBackdrop target, XamlRoot xamlRoot)
+    {
+        // Can arrive after disconnection (target gone); the base implementation then throws.
+        if (controller is null || target is null || xamlRoot is null) return;
+        controller.SetSystemBackdropConfiguration(GetDefaultSystemBackdropConfiguration(target, xamlRoot));
     }
 
     protected override void OnTargetDisconnected(ICompositionSupportsSystemBackdrop target)
@@ -60,8 +83,7 @@ public sealed partial class MainWindow
         Frame.PreferredMinimumHeight = 400;
         int round = 2; // DWMWCP_ROUND
         DwmSetWindowAttribute(WindowNative.GetWindowHandle(this), 33, ref round, sizeof(int));
-        if (DesktopAcrylicController.IsSupported()) SystemBackdrop = new BinderBackdrop();
-        else Root.Background = (Brush)Application.Current.Resources["WindowBackground"];
+        ApplyWindowTheme();
 
         RestoreBounds();
         nonClient = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);

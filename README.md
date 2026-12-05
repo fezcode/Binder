@@ -1,196 +1,222 @@
-<p align="center"><img src="docs/images/icon.png" width="76" height="76" alt=""></p>
+<p align="center"><img src="docs/images/icon.png" width="96" height="96" alt="Binder icon"></p>
 
 <h1 align="center">Binder</h1>
 
-<p align="center">A native Windows file manager with a calm, Finder-style window.</p>
+<p align="center"><b>A calm, Finder-style file manager for Windows 11.</b><br>
+Native, fast, and built to replace File Explorer.</p>
 
 <p align="center">
-  <a href="#keyboard-shortcuts">Keyboard shortcuts</a>
-  &nbsp; · &nbsp; <a href="#build">Build from source</a>
-  &nbsp; · &nbsp; <a href="#roadmap">Roadmap</a>
+  <a href="https://github.com/fezcode/Binder/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/fezcode/Binder?label=release&color=B8327A"></a>
+  <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-0A84FF">
+  <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4">
+  <img alt="WinUI 3" src="https://img.shields.io/badge/WinUI-3-30D158">
+  <a href="LICENSE.txt"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-8E8E93"></a>
 </p>
 
-![Binder showing a Documents folder with two folders expanded in place and a file selected](docs/images/banner.png)
+<p align="center">
+  <a href="#install">Install</a> &nbsp;·&nbsp;
+  <a href="#features">Features</a> &nbsp;·&nbsp;
+  <a href="#keyboard-shortcuts">Shortcuts</a> &nbsp;·&nbsp;
+  <a href="#how-binder-treats-your-files">Safety</a> &nbsp;·&nbsp;
+  <a href="#build-from-source">Build</a>
+</p>
 
-## Browse in place
+<p align="center"><img src="docs/images/list.png" alt="Binder in List view with a Markdown file selected and the preview pane open"></p>
 
-Folders open in place: click the arrow beside a folder, or select it and press **→**, and its contents
-appear indented underneath. **←** folds it away again. Hold **Alt** while clicking the arrow to open
-three levels at once. Double-click a folder (or press **Enter**) to step into it; double-click a file
-to open it with its usual app.
+Binder brings the quiet, rounded look of the Mac Finder to Windows without pretending Windows is a Mac.
+Folders open in place, every view shares the same selection and shortcuts, and all copying, moving and
+deleting is done by Windows itself, exactly as Explorer does it. It is a native WinUI 3 app: no web view,
+no Electron, no runtime to install.
 
-Sort by clicking a column heading, and click it again to reverse the order. Drag the lines between
-headings to resize the columns, and right-click the headings to choose which columns appear: Date
-Modified, Date Created, Size, Kind, Tags, Dimensions, Length and Authors. When the columns are wider
-than the window, the list scrolls sideways. The Sort menu can **Group By** kind, date or size, keep
-folders on top or mixed in, and **Calculate All Sizes** so folders show their totals. Each folder
-remembers its own view, sort and grouping. Long names are shortened from the middle, so the end of the name and its
-extension stay visible.
+## Highlights
 
-The bar at the bottom shows where you are. Click any part of the path to jump there, or the arrow
-after a part to pick one of the folders inside it. Right-click **Back** or **Forward** for the places
-they would take you. Under it,
-Binder tells you how many items are selected and how much space is left on the drive.
+- **Four views.** List with folders that expand in place, Icons with real thumbnails, Columns, and
+  Gallery. Each folder remembers its own view, sort and grouping.
+- **Quick Look.** Press Space to preview pictures and text without opening them, and arrow through the folder.
+- **Colour tags.** Finder-style tags stored with the file on NTFS, with a sidebar place for each colour.
+- **Tabs, search and places.** Tabs with their own history, live search with filters such as `kind:pdf`
+  or `size:>10MB`, Recents, Network, the Recycle Bin and ZIP files you can browse like folders.
+- **Undo everything.** Copies, moves, renames, new folders and deletes all undo, and undo never
+  overwrites anything.
+- **Replace File Explorer.** One switch makes folders, drives and Win+E open in Binder. Turning it off,
+  or uninstalling, puts Explorer back exactly as it was.
+- **Looks at home.** Dark, light or automatic themes, an accent colour, acrylic transparency you can tune,
+  and Mac-style or Windows-style window buttons.
 
-## Always up to date
+## Screenshots
 
-When files change on disk, in Explorer, a download or a build, Binder updates the list within a
-moment and keeps your selection and scroll position. If the folder you are looking at is deleted or
-a USB stick is pulled out, Binder moves to the nearest folder that still exists.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/icons.png" alt="Icons view with picture thumbnails"><p align="center"><sub>Icons, with real thumbnails</sub></p></td>
+    <td width="50%"><img src="docs/images/columns.png" alt="Columns view showing a project folder"><p align="center"><sub>Columns</sub></p></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/gallery.png" alt="Gallery view with a large picture and a filmstrip"><p align="center"><sub>Gallery</sub></p></td>
+    <td><img src="docs/images/quicklook.png" alt="Quick Look previewing a picture"><p align="center"><sub>Quick Look (Space)</sub></p></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/settings.png" alt="Settings laid out like System Preferences"><p align="center"><sub>Settings, laid out like System Preferences</sub></p></td>
+    <td><img src="docs/images/light.png" alt="Binder in the light theme"><p align="center"><sub>Light theme</sub></p></td>
+  </tr>
+</table>
 
-## Get around
+## Install
 
-The sidebar holds your **Favorites** (Applications, Desktop, Documents, Downloads),
-**Locations** (OneDrive, your home folder and every drive) and **Tags**. Drives appear and
-disappear as you plug them in, and removable drives have an eject button. Drag the sidebar's edge to
-make it wider or narrower.
+1. Download **Binder-Setup-x.y.z.exe** from the [latest release](https://github.com/fezcode/Binder/releases/latest).
+2. Run it. Binder installs for your user only (no administrator rights) into
+   `%LOCALAPPDATA%\Programs\Binder`, with optional Start menu and desktop shortcuts.
+3. To use Binder instead of File Explorer, open **Settings** (Ctrl+,) and choose **Replace Explorer**.
 
-Right-click a folder, or the empty space in one, and choose **Pin to Sidebar** to add it to a
-**Pinned** section at the top. Right-click a pin to unpin it, or drag pins and favorites to reorder them. Right-click any built-in
-entry to hide it, or choose **Edit Sidebar…** to tick entries on and off in one place.
+Requirements: Windows 11, x64. The installer is self-contained: .NET and the Windows App SDK are included.
+Uninstall from Settings > Apps like any other app; uninstalling always restores File Explorer. Your
+preferences live in `%LOCALAPPDATA%\Binder` and are kept unless you ask the uninstaller to remove them.
 
-Click the folder name at the top, or press **Ctrl+L**, and type a path. `%USERPROFILE%`-style
-variables work. The **⋯** menu can copy the current path, open a terminal there, show hidden files
-and move the window buttons to the right-hand side.
+## Features
 
-## Work with files
+### Browse in place
 
-Copy, cut and paste with the usual shortcuts. They work with Explorer in both directions, so you can
-copy in Binder and paste on the desktop, or the other way round. Pasting into the folder an item came from
-makes a "- Copy". Rename with **F2** (or click a selected name once more), make a folder with
-**Ctrl+Shift+N**, and duplicate with **Ctrl+D**. With several items selected, **F2** renames them all
-at once (replace text, add text, or number them, previewed first), and **Ctrl+Alt+N** puts them in
-a new folder (**New Folder with Selection**). Both undo in one step.
+Click the arrow beside a folder, or select it and press Right, and its contents appear indented underneath;
+Left folds it away. Hold Alt while clicking the arrow to open three levels at once. Double-click a folder,
+or press Enter, to step into it.
 
-Deleting moves items to the Recycle Bin; **Ctrl+Z** brings them back. **Shift+Delete** deletes
-permanently after asking. Undo also reverses copies, moves, renames and new items, and it never
-overwrites something that has since taken an item's old place.
+Click a column heading to sort, and again to reverse. Drag the lines between headings to resize, and
+right-click them to choose from fifteen columns: Date Modified, Created and Accessed, Size, Kind,
+Extension, Tags, Dimensions, Length, Authors, Comments, Owner, Attributes and Where. Group by kind, date or
+size, keep folders on top, or calculate every folder's size.
 
-When a name is already taken, Binder asks: **Replace**, **Keep Both** or **Skip** (folders offer
-**Merge**), with "Apply to all" for the rest. Long operations show a progress panel with Cancel.
-All copying, moving and deleting is done by Windows itself, the same way Explorer does it.
+The path bar at the bottom shows where you are. Click any part to jump there, click the arrow after a part
+to pick a folder inside it, or right-click a part for Open in New Tab, Copy Path, Open in Terminal, Pin to
+Sidebar and the full Windows menu.
 
-Right-click an item or the empty space for Binder's menu, including Compress (ZIP, 7z or tar.gz),
-Extract All (ZIP, 7z, RAR, tar), Quick Actions for pictures (rotate, make a PDF), Copy Path, **Get
-Info** (**Ctrl+I**: details, a comment, Locked and Hidden) and Properties. **More options** opens the full Windows menu with all your shell extensions. Drag items
-onto a folder, a sidebar location or a part of the path (hold them there and the folder opens);
-drag them out to Explorer, the desktop or
-another app. Within one drive a drag moves; across drives it copies; hold **Ctrl** to copy or
-**Shift** to move.
+### Select the way you expect
 
-## Places and search
+Drag a selection box from empty space in List or Icons view; hold Ctrl to add to the selection. The
+button at the bottom right lets the box start on top of items too. Type the start of a name to jump to it.
 
-The sidebar opens **Recents** (the files Windows lists as recently used), **Shared** (folders this
-PC shares), **This PC**, **Network** (mapped drives and saved network locations; type `\\server`
-with Ctrl+L to see a server's shares) and the **Recycle Bin**, where you can **Put Back** items,
-delete them for good, or empty the bin. Favorites are yours to edit: right-click a folder and choose
-**Add to Favorites**; right-click a favorite to remove it or move it up or down.
+### Work with files
 
-ZIP files open like folders: browse inside, open a file (Binder extracts a temporary copy), or choose
-**Extract All** to unpack the archive into a new folder next to it.
+Copy, cut and paste work with Explorer in both directions. Rename with F2, or select several items and
+press F2 to rename them all at once (replace text, add text, or number them, previewed first). Ctrl+Alt+N
+puts the selection in a new folder. Duplicate with Ctrl+D.
 
-Press **Ctrl+F** (or the magnifying glass) and type to find items whose names contain the text,
-anywhere below the folder on screen. Add filters such as `kind:pdf`, `kind:image`, `size:>10MB`,
-`date:thisweek`, or `content:` words to look inside files. Indexed folders answer from the Windows
-Search index; others are scanned, with results appearing as they're found. **Save Searchâ€¦** keeps a
-search in the sidebar.
+When a name is already taken, Binder asks: Replace, Keep Both or Skip (folders can Merge), with "Apply to
+all". Long operations show progress with Cancel. Delete moves items to the Recycle Bin; Shift+Delete deletes
+permanently after asking.
 
-## Views, preview and tags
+The right-click menu adds Compress (ZIP, 7z, tar.gz), Extract All (ZIP, 7z, RAR, tar), Quick Actions for
+pictures (rotate losslessly, make a PDF), Get Info (details, comments, Locked and Hidden), Share and
+Properties. **More options** opens the full Windows menu with every shell extension you have installed.
+Drag items onto folders, sidebar places or parts of the path, or out to other apps.
 
-Switch between **List**, **Icons**, **Columns** and **Gallery** with the view button or
-**Ctrl+1** to **Ctrl+4**. Icons and Gallery show real thumbnails of photos, videos and documents;
-Columns shows the folders above you side by side, each headed with its name, with a preview of the
-selected file. Drag the grip between columns to make them wider. Every view supports the same
-selection, shortcuts, menus and dragging.
+### Places, search and tags
 
-**View â€º Show Preview** (**Ctrl+Shift+P**) adds a pane with the selected item: pictures, the first
-page of PDFs, playable audio and video, the start of text files, and the details. The View menu can
-also hide file extensions, and in Icons view a slider in the status bar sets the icon size.
+The sidebar holds Pinned folders, Favorites, Locations (drives appear and disappear as you plug them in,
+and removable drives can be ejected), saved searches and Tags. Recents, Shared, This PC, Network and the
+Recycle Bin (with Put Back) are places too, and ZIP files open like folders.
 
-Press **Space** to preview the selected item without opening it: pictures, the start of text files,
-or a large icon with details for everything else. The arrow keys move through the folder while the
-preview is open; **Space** or **Esc** closes it.
+Ctrl+F searches everything below the current folder as you type. Add filters such as `kind:image`,
+`size:>10MB`, `date:thisweek` or `content:` words; indexed folders answer from Windows Search. Save a search
+to keep it in the sidebar.
 
-Give items colour tags (red, orange, yellow, green, blue, purple, gray) from the tag button or the
-right-click menu. The dots appear after the name. Tags are stored with the file on NTFS drives and never
-change its contents or its modified date. Click a colour under **Tags** in the sidebar to see every
-item with that tag that Binder has tagged or shown. **Share** sends selected files through the
-Windows share sheet. Badges that apps like Git put on icons appear as in Explorer, and files in OneDrive
-show whether they're online only, on this device, or always kept on it.
+### Views and preview
 
-## Tabs and settings
+Switch views with Ctrl+1 to Ctrl+4. Icons and Gallery show real thumbnails; Columns shows the folders
+above you side by side. The preview pane (Ctrl+Shift+P) shows pictures, PDF pages, audio and video, text,
+and details. Space opens Quick Look; the arrow keys move through the folder while it is open.
 
-**Ctrl+T** opens a new tab, **Ctrl+W** closes it and **Ctrl+Tab** switches. Middle-click a folder, or
-right-click it and choose **Open in New Tab**. Each tab keeps its own back and forward history.
+### Settings
 
-**Settings** (in the **⋯** menu, or **Ctrl+,**) chooses the window button side, the accent colour,
-**Dark**, **Light** or **System** appearance (System follows Windows), how see-through the window
-and the sidebar are (or **Reduce transparency** for a solid window), hidden files and the default
-view.
+Settings (Ctrl+, or the **...** menu) is laid out like the classic macOS System Preferences: search,
+back and forward, and a pane for each area.
 
-## Use Binder instead of File Explorer
-
-In Settings, turn on **Open folders with Binder**. Folders and drives you open anywhere, and **Win+E**,
-then open in Binder, which starts quietly at sign-in with a tray icon so new windows appear instantly.
-Only your own user settings change. Turning the switch off, pressing **Restore Explorer**, or
-uninstalling Binder puts File Explorer back exactly as it was.
+| Pane | What it holds |
+| --- | --- |
+| General | Default view, preview pane, box select on items |
+| Appearance | Dark, light or automatic theme, accent colour, transparency, window buttons |
+| Sidebar | Which pins, favorites, places, drives and tags the sidebar shows |
+| Views | List columns, icon size, folder sizes |
+| Files & Folders | Filename extensions, hidden files |
+| Network | Network in the sidebar, Map and Disconnect Network Drive |
+| Terminal | Windows Terminal, PowerShell 7, Windows PowerShell, Command Prompt or a custom command |
+| Menubar | Binder's menus in the Hisashi menubar, when it's running |
+| Keyboard | Every shortcut |
+| Replace Explorer | Open folders, drives and Win+E with Binder, and put Explorer back |
+| About | Version, build and the technology Binder is made with |
 
 ## Keyboard shortcuts
 
 | Action | Shortcut |
 | --- | --- |
 | Open the selected item | Enter |
-| Expand / collapse a folder | → / ← |
-| Back / forward | Alt+← / Alt+→, Backspace, mouse side buttons |
-| Up to the parent folder | Alt+↑ |
+| Expand / collapse a folder | Right / Left |
+| Back / forward | Alt+Left / Alt+Right, Backspace, mouse side buttons |
+| Enclosing folder | Alt+Up |
 | Go to a folder by path | Ctrl+L |
-| Refresh | F5 |
-| Show / hide hidden files | Ctrl+Shift+. |
-| Select all | Ctrl+A |
-| Jump to a name | Start typing it |
+| Search | Ctrl+F |
+| Quick Look | Space |
+| List / Icons / Columns / Gallery | Ctrl+1 / 2 / 3 / 4 |
+| New tab / close tab / next tab | Ctrl+T / Ctrl+W / Ctrl+Tab |
 | Copy / cut / paste | Ctrl+C / Ctrl+X / Ctrl+V |
 | Duplicate | Ctrl+D |
 | Rename (several selected: rename them all) | F2 |
-| New folder with the selected items | Ctrl+Alt+N |
+| New folder / new folder with selection | Ctrl+Shift+N / Ctrl+Alt+N |
 | Get Info | Ctrl+I |
-| Invert selection | Ctrl+Shift+I |
-| Preview pane | Ctrl+Shift+P |
-| New folder | Ctrl+Shift+N |
 | Move to Recycle Bin / delete permanently | Delete / Shift+Delete |
 | Undo / redo | Ctrl+Z / Ctrl+Y |
-| Search | Ctrl+F |
-| Quick preview | Space |
-| List / Icons / Columns / Gallery | Ctrl+1 / 2 / 3 / 4 |
-| New tab / close tab / next tab | Ctrl+T / Ctrl+W / Ctrl+Tab |
+| Select all / invert selection | Ctrl+A / Ctrl+Shift+I |
+| Preview pane | Ctrl+Shift+P |
+| Show hidden files | Ctrl+Shift+. |
+| Refresh | F5 |
 | Settings | Ctrl+, |
 
-## Build
+## How Binder treats your files
 
-Binder uses C#, WinUI 3 and .NET 10 and runs on Windows 11 x64. With the .NET 10 SDK installed,
-run it from the repository root:
+- **Windows does the work.** Every copy, move, rename and delete goes through the Windows Shell's
+  `IFileOperation`, the same engine Explorer uses. Binder never moves bytes itself.
+- **Nothing is overwritten silently.** Only items you chose to Replace are replaced. Undo never overwrites
+  something that has since taken an item's old place.
+- **Renaming many items is crash-safe.** Batch renames go through temporary names with a journal, so
+  swaps and chains can't collide, and anything a crash interrupts is put back on the next start.
+- **Rotating JPEGs is lossless.** Binder changes the EXIF orientation instead of re-encoding the image.
+- **Folders stay renameable.** Binder watches drives without holding handles inside your folders, so other
+  programs can still rename or move them, and USB sticks still eject.
+- **Open in Terminal can't be hijacked by a folder name.** Terminal commands are built argument by
+  argument, programs are found by full path, and folder names never reach shell code.
+- **Replacing Explorer is reversible.** Only your own user's settings change, and Binder records exactly
+  what it replaced.
+
+## Built with
+
+| | |
+| --- | --- |
+| Language | C# on .NET 10, published self-contained for win-x64 |
+| UI | WinUI 3 on the Windows App SDK 1.8, unpackaged |
+| Shell | `IFileOperation`, `IShellItemImageFactory`, `IContextMenu`, Windows Search |
+| Archives | System.IO.Compression (ZIP, tar.gz) and Windows' bsdtar (7z, RAR) |
+| Typeface | Inter |
+| Installer | Forge |
+
+## Build from source
+
+You need Windows 11 and the .NET 10 SDK.
 
 ```powershell
 dotnet run --project src/Binder              # run
 dotnet run --project src/Binder -- C:\Users  # run, opening a folder
 dotnet test tests/Binder.Core.Tests          # unit tests
 .\build.ps1                                  # self-contained publish into dist\win-x64
-.\version.ps1                                # check the version
-.\installer.ps1                              # build dist\installer\Binder-Setup-<version>.exe (needs ..\Forge)
-.\tools\make-icon.ps1                        # redraw the app icon (-Preview sheet.png compares variants)
+.\installer.ps1                              # dist\installer\Binder-Setup-<version>.exe (needs ..\Forge)
+.\version.ps1                                # report or bump the version
+.\tools\make-icon.ps1                        # redraw the app icon
 ```
 
-## Roadmap
-
-Binder is being built in phases, each tested before the next starts.
-
-1. **Browse** — done: sidebar, list view, path bar, live updates.
-2. **Operate** — done: copy, move, rename, delete to the Recycle Bin with undo, drag and drop, the
-   Windows right-click menu.
-3. **Find & places** — done: search, Recents, network, Recycle Bin, ZIP folders, favorites.
-4. **Views & polish** — done: icon, column and gallery views, quick preview, tags, tabs, settings,
-   and an optional switch to make Binder your default file manager.
-5. **Ship** — done: a Forge installer; uninstalling always restores File Explorer.
+| Folder | What's in it |
+| --- | --- |
+| `src/Binder.Core` | Model, folder reading, shell lookups, file operations, settings. No UI; unit tested. |
+| `src/Binder` | The WinUI 3 app, a thin view over Core |
+| `tests/Binder.Core.Tests` | xUnit tests |
+| `docs` | Design notes and images |
 
 ## License
 
-MIT, see [LICENSE.txt](LICENSE.txt).
+MIT. See [LICENSE.txt](LICENSE.txt). Inter is licensed under the SIL Open Font License.

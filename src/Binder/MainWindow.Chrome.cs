@@ -96,7 +96,12 @@ public sealed partial class MainWindow
         Buttons.MinimizeRequested += (_, _) => Frame.Minimize();
         Buttons.MaximizeRequested += (_, _) => ToggleMaximized();
         Buttons.SnapLayoutsRequested += (_, _) => Binder.Core.Shell.SnapLayouts.Show(WindowNative.GetWindowHandle(this));
-        Activated += (_, e) => Buttons.IsWindowActive = e.WindowActivationState != WindowActivationState.Deactivated;
+        Activated += (_, e) => Buttons.IsWindowActive = WinButtons.IsWindowActive = e.WindowActivationState != WindowActivationState.Deactivated;
+        WinButtons.CloseRequested += (_, _) => Close();
+        WinButtons.MinimizeRequested += (_, _) => Frame.Minimize();
+        WinButtons.MaximizeRequested += (_, _) => ToggleMaximized();
+        WinButtons.SnapLayoutsRequested += (_, _) => Binder.Core.Shell.SnapLayouts.Show(WindowNative.GetWindowHandle(this));
+        AppWindow.Changed += (_, a) => { if (a.DidPresenterChange || a.DidSizeChange) WinButtons.IsMaximized = Frame.State == OverlappedPresenterState.Maximized; };
 
         Root.SizeChanged += (_, _) => UpdateRegions();
         Root.Loaded += (_, _) =>
@@ -115,14 +120,25 @@ public sealed partial class MainWindow
         element.SizeChanged += (_, _) => UpdateRegions();
     }
 
+    /// <summary>Windows style caption buttons (made once; shown instead of the circles when chosen).</summary>
+    private readonly Controls.CaptionButtons WinButtons = new();
+
+    private FrameworkElement ActiveButtons => settings.WindowButtons == WindowButtonsPosition.Windows ? WinButtons : Buttons;
+
     internal void ApplyWindowButtonsPosition(WindowButtonsPosition position, bool save = true)
     {
         LeftButtonsSlot.Child = null;
         RightButtonsSlot.Child = null;
-        bool right = position == WindowButtonsPosition.Right;
-        (right ? RightButtonsSlot : LeftButtonsSlot).Child = Buttons;
+        bool windows = position == WindowButtonsPosition.Windows;
+        bool right = position == WindowButtonsPosition.Right || windows;
+        (right ? RightButtonsSlot : LeftButtonsSlot).Child = windows ? WinButtons : Buttons;
         RightButtonsSlot.Visibility = right ? Visibility.Visible : Visibility.Collapsed;
         LeftButtonsSlot.Visibility = right ? Visibility.Collapsed : Visibility.Visible;
+        // Windows style sits flush in the corner (out of the toolbar's padding), as in any Windows app.
+        RightButtonsSlot.Padding = windows ? new Thickness(0) : new Thickness(6, 0, 4, 0);
+        RightButtonsSlot.Margin = windows ? new Thickness(8, -10, -12, 0) : new Thickness(0);
+        RightButtonsSlot.VerticalAlignment = windows ? VerticalAlignment.Top : VerticalAlignment.Center;
+        WinButtons.IsMaximized = Frame.State == OverlappedPresenterState.Maximized;
         // Mirrored on the right (green, yellow, red) so close sits at the window's outer edge.
         Buttons.Mirrored = right;
         settings.WindowButtons = position;
@@ -133,7 +149,7 @@ public sealed partial class MainWindow
     private void UpdateRegionsIfMoved()
     {
         if (Root.XamlRoot is null) return;
-        if (!ToPixels(ToolbarHost).Equals(lastToolbarRect) || !ToPixels(Buttons).Equals(lastButtonsRect)) UpdateRegions();
+        if (!ToPixels(ToolbarHost).Equals(lastToolbarRect) || !ToPixels(ActiveButtons).Equals(lastButtonsRect)) UpdateRegions();
     }
 
     /// <summary>The toolbar strip and the sidebar's top strip drag the window; controls in them stay clickable.</summary>
@@ -141,7 +157,7 @@ public sealed partial class MainWindow
     {
         if (nonClient is null || Root.XamlRoot is null) return;
         lastToolbarRect = ToPixels(ToolbarHost);
-        lastButtonsRect = ToPixels(Buttons);
+        lastButtonsRect = ToPixels(ActiveButtons);
 
         var caption = new List<RectInt32> { lastToolbarRect };
         if (LeftButtonsSlot.Visibility == Visibility.Visible) caption.Add(ToPixels(LeftButtonsSlot));

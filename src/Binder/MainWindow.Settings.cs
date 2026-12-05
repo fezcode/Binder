@@ -28,8 +28,8 @@ public sealed partial class MainWindow
             var manager = new DefaultFileManager();
             var panel = new StackPanel { Spacing = 16, MinWidth = 420 };
 
-            var buttons = new ComboBox { Header = "Window buttons", ItemsSource = new[] { "Left", "Right" }, SelectedIndex = settings.WindowButtons == WindowButtonsPosition.Left ? 0 : 1, MinWidth = 200 };
-            buttons.SelectionChanged += (_, _) => ApplyWindowButtonsPosition(buttons.SelectedIndex == 0 ? WindowButtonsPosition.Left : WindowButtonsPosition.Right);
+            var buttons = new ComboBox { Header = "Window buttons", ItemsSource = new[] { "Left", "Right", "Windows style" }, SelectedIndex = (int)settings.WindowButtons, MinWidth = 200 };
+            buttons.SelectionChanged += (_, _) => ApplyWindowButtonsPosition((WindowButtonsPosition)buttons.SelectedIndex);
             panel.Children.Add(buttons);
 
             var swatches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };

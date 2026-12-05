@@ -159,6 +159,7 @@ public sealed partial class MainWindow
         ShowHiddenItem.IsChecked = settings.ShowHidden;
         ButtonsLeftItem.IsChecked = settings.WindowButtons == WindowButtonsPosition.Left;
         ButtonsRightItem.IsChecked = settings.WindowButtons == WindowButtonsPosition.Right;
+        ButtonsWindowsItem.IsChecked = settings.WindowButtons == WindowButtonsPosition.Windows;
         SyncViewOptionMenus();
         MenubarChanged();
     }
@@ -192,6 +193,7 @@ public sealed partial class MainWindow
 
     private void WindowButtonsLeftClick(object sender, RoutedEventArgs e) => ApplyWindowButtonsPosition(WindowButtonsPosition.Left);
     private void WindowButtonsRightClick(object sender, RoutedEventArgs e) => ApplyWindowButtonsPosition(WindowButtonsPosition.Right);
+    private void WindowButtonsWindowsClick(object sender, RoutedEventArgs e) => ApplyWindowButtonsPosition(WindowButtonsPosition.Windows);
 
     private void CopyPathClick(object sender, RoutedEventArgs e)
     {

@@ -4,7 +4,8 @@ using Binder.Core.Model;
 
 namespace Binder.Core.Settings;
 
-public enum WindowButtonsPosition { Left, Right }
+/// <summary>The Finder-style circles on the left or right, or Windows 11 style buttons in the top-right corner.</summary>
+public enum WindowButtonsPosition { Left, Right, Windows }
 
 public enum ViewMode { List, Icons, Columns, Gallery }
 

@@ -169,6 +169,7 @@
                                         <MenuFlyoutSubItem Text="Window Buttons">
                                             <RadioMenuFlyoutItem x:Name="ButtonsLeftItem" Text="Left" GroupName="wb" Click="WindowButtonsLeftClick" />
                                             <RadioMenuFlyoutItem x:Name="ButtonsRightItem" Text="Right" GroupName="wb" Click="WindowButtonsRightClick" />
+                                            <RadioMenuFlyoutItem x:Name="ButtonsWindowsItem" Text="Windows Style" GroupName="wb" Click="WindowButtonsWindowsClick" />
                                         </MenuFlyoutSubItem>
                                         <MenuFlyoutSeparator />
                                         <MenuFlyoutItem Text="Copy Path" Click="CopyPathClick">

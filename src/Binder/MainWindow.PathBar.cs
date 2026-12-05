@@ -46,7 +46,21 @@ public sealed partial class MainWindow
             bool isFile = target is not null && i == crumbs.Count - 1 && !(ActiveList.SelectedItem is RowVm { Entry.IsFolder: true });
             if (i > 0)
             {
-                var separator = new TextBlock { Text = "›", Foreground = secondary, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 2, 1) };
+                // The arrow between two parts lists the folders inside the part before it (Explorer's address bar).
+                var separator = new Button
+                {
+                    Style = (Style)Application.Current.Resources["GhostButton"],
+                    Content = new TextBlock { Text = "›", Foreground = secondary, Margin = new Thickness(0, 0, 0, 1) },
+                    Height = 22, Padding = new Thickness(4, 0, 4, 0), Margin = new Thickness(0), CornerRadius = new CornerRadius(5),
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                string parentOfNext = crumbs[i - 1].Path;
+                if (Location.KindOf(parentOfNext) == LocationKind.Folder)
+                {
+                    ToolTipService.SetToolTip(separator, "Folders in " + crumbs[i - 1].Name);
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(separator, "Folders in " + crumbs[i - 1].Name);
+                    separator.Click += (_, _) => _ = ShowSubfolderMenuAsync(separator, parentOfNext);
+                }
                 Crumbs.Children.Add(separator);
                 crumbParts.Add(separator);
             }

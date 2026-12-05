@@ -29,4 +29,19 @@ public sealed class NavigationHistory
         if (!CanGoForward) throw new InvalidOperationException("Nothing to go forward to.");
         return stack[++index];
     }
+
+    /// <summary>Places Back would visit, the nearest first (for the Back button's menu).</summary>
+    public IReadOnlyList<string> BackList => index <= 0 ? [] : stack.Take(index).Reverse().ToList();
+
+    /// <summary>Places Forward would visit, the nearest first.</summary>
+    public IReadOnlyList<string> ForwardList => index < 0 ? [] : stack.Skip(index + 1).ToList();
+
+    /// <summary>Moves <paramref name="steps"/> back (negative) or forward (positive) at once; the rest stays.</summary>
+    public string Jump(int steps)
+    {
+        int target = index + steps;
+        if (index < 0 || target < 0 || target >= stack.Count) throw new ArgumentOutOfRangeException(nameof(steps));
+        index = target;
+        return stack[index];
+    }
 }

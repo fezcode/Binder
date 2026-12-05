@@ -9,6 +9,7 @@
     <Grid x:Name="Root" Background="Transparent">
         <Grid.Resources>
             <local:ColumnLayout x:Key="Columns" />
+            <local:TileLayout x:Key="Tiles" />
         </Grid.Resources>
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="SidebarColumn" Width="236" />
@@ -58,11 +59,11 @@
                 <Border x:Name="NavPill" Grid.Column="0" Background="{StaticResource PillBackground}" CornerRadius="{StaticResource PillRadius}"
                         BorderBrush="{StaticResource PillBorder}" BorderThickness="1" Height="40">
                     <StackPanel Orientation="Horizontal">
-                        <Button x:Name="BackButton" Style="{StaticResource GhostButton}" Width="44" Click="BackClick" ToolTipService.ToolTip="Back (Alt+Left)">
+                        <Button x:Name="BackButton" Style="{StaticResource GhostButton}" Width="44" Click="BackClick" RightTapped="HistoryRightTapped" ToolTipService.ToolTip="Back (Alt+Left). Right-click for history">
                             <FontIcon Glyph="&#xE76B;" FontSize="15" FontFamily="{StaticResource IconFont}" />
                         </Button>
                         <Rectangle Width="1" Height="20" Fill="{StaticResource PillBorder}" VerticalAlignment="Center" />
-                        <Button x:Name="ForwardButton" Style="{StaticResource GhostButton}" Width="44" Click="ForwardClick" ToolTipService.ToolTip="Forward (Alt+Right)">
+                        <Button x:Name="ForwardButton" Style="{StaticResource GhostButton}" Width="44" Click="ForwardClick" RightTapped="HistoryRightTapped" ToolTipService.ToolTip="Forward (Alt+Right). Right-click for history">
                             <FontIcon Glyph="&#xE76C;" FontSize="15" FontFamily="{StaticResource IconFont}" />
                         </Button>
                     </StackPanel>
@@ -376,9 +377,9 @@
                     </GridView.Resources>
                     <GridView.ItemTemplate>
                         <DataTemplate x:DataType="local:RowVm">
-                            <StackPanel Width="108" Padding="4" Spacing="4" PointerEntered="RowPointerEntered" PointerExited="RowPointerExited" Opacity="{x:Bind RowOpacity, Mode=OneWay}">
-                                <Border Width="76" Height="76" CornerRadius="12" Background="{x:Bind TileBackground, Mode=OneWay}" HorizontalAlignment="Center">
-                                    <Image Source="{x:Bind LargeIcon, Mode=OneWay}" Width="60" Height="60" Stretch="Uniform" />
+                            <StackPanel Width="{Binding TileWidth, Source={StaticResource Tiles}}" Padding="4" Spacing="4" PointerEntered="RowPointerEntered" PointerExited="RowPointerExited" Opacity="{x:Bind RowOpacity, Mode=OneWay}">
+                                <Border Width="{Binding BoxSize, Source={StaticResource Tiles}}" Height="{Binding BoxSize, Source={StaticResource Tiles}}" CornerRadius="12" Background="{x:Bind TileBackground, Mode=OneWay}" HorizontalAlignment="Center">
+                                    <Image Source="{x:Bind LargeIcon, Mode=OneWay}" Width="{Binding ImageSize, Source={StaticResource Tiles}}" Height="{Binding ImageSize, Source={StaticResource Tiles}}" Stretch="Uniform" />
                                 </Border>
                                 <!-- Fixed two-line height: the grid sizes every tile from the first one, so a one-line first name would clip the rest. -->
                                 <TextBlock Text="{x:Bind ShortName}" ToolTipService.ToolTip="{x:Bind Entry.Name}" Height="34" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontSize="12" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
@@ -498,6 +499,10 @@
             </Grid>
 
             <Grid x:Name="StatusHost" Grid.Row="5">
+                <!-- Icons view: tile size (Finder's icon size slider). -->
+                <Slider x:Name="IconSizeSlider" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Center" Width="120" Margin="0,0,20,0"
+                        Minimum="32" Maximum="256" StepFrequency="8" ValueChanged="IconSizeChanged" ToolTipService.ToolTip="Icon size"
+                        AutomationProperties.Name="Icon size" />
                 <TextBlock x:Name="StatusLine" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13"
                            Foreground="{StaticResource SecondaryText}" />
             </Grid>

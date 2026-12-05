@@ -55,6 +55,7 @@ public sealed partial class MainWindow
             if (dropRow is not null) dropRow.IsDropTarget = false;
             dropRow = target;
             if (target is not null) target.IsDropTarget = true;
+            SpringTo(target?.Entry.Path);
         }
         Accept(e, target?.Entry.Path ?? TargetFolder(preferSelectedFolder: false));
     }
@@ -82,6 +83,40 @@ public sealed partial class MainWindow
     {
         if (dropRow is not null) dropRow.IsDropTarget = false;
         dropRow = null;
+        SpringTo(null);
+    }
+
+    // ---- spring-loaded folders: hold a drag over a folder and it opens -----------------------------------
+
+    private DispatcherTimer? springTimer;
+    private string? springTarget;
+
+    /// <summary>(Re)starts the spring for <paramref name="folder"/>; null stops it.</summary>
+    private void SpringTo(string? folder)
+    {
+        if (string.Equals(folder, springTarget, StringComparison.OrdinalIgnoreCase) && folder is not null) return;
+        springTarget = folder;
+        springTimer?.Stop();
+        if (folder is null || string.Equals(folder.TrimEnd('\\'), tree.Folder?.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
+        springTimer ??= CreateSpringTimer();
+        springTimer.Start();
+    }
+
+    private DispatcherTimer CreateSpringTimer()
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (springTarget is { } folder && Directory.Exists(folder))
+            {
+                springTarget = null;
+                if (dropRow is not null) dropRow.IsDropTarget = false;
+                dropRow = null;
+                NavigateTo(folder); // the drag carries on into the opened folder
+            }
+        };
+        return timer;
     }
 
     // ---- drop in: sidebar items and path segments ----------------------------------------------------
@@ -90,8 +125,9 @@ public sealed partial class MainWindow
     private void AttachDropTarget(UIElement element, Func<string?> folder)
     {
         element.AllowDrop = true;
-        element.DragOver += (_, e) => Accept(e, folder());
-        element.Drop += async (_, e) => await DropAsync(e, folder());
+        element.DragOver += (_, e) => { if (IsSidebarReorder(e)) return; Accept(e, folder()); SpringTo(folder()); };
+        element.DragLeave += (_, _) => SpringTo(null);
+        element.Drop += async (_, e) => { SpringTo(null); if (!IsSidebarReorder(e)) await DropAsync(e, folder()); };
     }
 
     // ---- shared ------------------------------------------------------------------------------------------

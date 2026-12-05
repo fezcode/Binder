@@ -117,6 +117,8 @@ public sealed partial class MainWindow
         BindRows();
         SyncViewMenu();
         SyncGroupMenu();
+        SyncIconSizeSlider();
+        if (mode == ViewMode.Icons) SizeTileGrid();
         SelectPaths(keep);
         UpdateGalleryPreview();
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ActiveList.Focus(FocusState.Programmatic));
@@ -136,14 +138,20 @@ public sealed partial class MainWindow
     {
         if (args.InRecycleQueue || args.Item is not RowVm vm || vm.IsNote) return;
         LoadTags(vm);
+        LoadLargeIcon(vm);
+    }
+
+    private void LoadLargeIcon(RowVm vm)
+    {
         if (vm.LargeIconRequested) return;
         vm.LargeIconRequested = true;
         string path = vm.Entry.Path;
+        int pixels = ThumbnailPixels;
         _ = Load();
         async Task Load()
         {
-            var image = Location.KindOf(path) == LocationKind.Zip ? null : await Thumbnails.GetAsync(path, 96);
-            image ??= await icons.GetAsync(path, vm.Entry.IsFolder, 48);
+            var image = Location.KindOf(path) == LocationKind.Zip ? null : await Thumbnails.GetAsync(path, pixels);
+            image ??= await icons.GetAsync(path, vm.Entry.IsFolder, pixels > 96 ? 256 : 48);
             vm.LargeIcon = IconImages.ToImageSource(image);
         }
     }

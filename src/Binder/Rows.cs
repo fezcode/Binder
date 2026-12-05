@@ -68,6 +68,27 @@ public sealed partial class ColumnLayout : INotifyPropertyChanged
     private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
+/// <summary>Icons view tile sizes, from the icon size slider (shared by every tile).</summary>
+public sealed partial class TileLayout : INotifyPropertyChanged
+{
+    private double image = 64;
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public double ImageSize => image;
+    public double BoxSize => image + 16;
+    public double TileWidth => Math.Max(108, BoxSize + 32);
+    /// <summary>Box, the two-line name and the gaps.</summary>
+    public double TileHeight => BoxSize + 4 + 34 + 8;
+
+    public void Set(double size)
+    {
+        if (Math.Abs(size - image) < 0.5) return;
+        image = size;
+        foreach (var name in new[] { nameof(ImageSize), nameof(BoxSize), nameof(TileWidth), nameof(TileHeight) })
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
+}
+
 /// <summary>One visible row of the file list.</summary>
 public sealed partial class RowVm : INotifyPropertyChanged
 {

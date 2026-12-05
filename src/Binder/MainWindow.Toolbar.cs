@@ -211,16 +211,23 @@ public sealed partial class MainWindow
         if (history.Current is { } folder) OpenTerminalAt(folder);
     }
 
-    private static void OpenTerminalAt(string folder)
+    /// <summary>Starts the terminal chosen in Settings in <paramref name="folder"/>; says so when it can't.</summary>
+    private void OpenTerminalAt(string folder)
     {
+        var choice = settings.Terminal;
         try
         {
-            Process.Start(new ProcessStartInfo("wt.exe", ["-d", folder]) { UseShellExecute = true })?.Dispose();
+            Process.Start(Binder.Core.Shell.Terminal.Command(choice, settings.TerminalCommand, folder))?.Dispose();
         }
-        catch (System.ComponentModel.Win32Exception)
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            // Windows Terminal not installed: fall back to PowerShell in that folder.
-            Process.Start(new ProcessStartInfo("powershell.exe") { UseShellExecute = true, WorkingDirectory = folder })?.Dispose();
+            if (choice == Binder.Core.Shell.TerminalChoice.WindowsTerminal)
+            {
+                // Windows Terminal isn't installed: Windows PowerShell is always there.
+                try { Process.Start(Binder.Core.Shell.Terminal.Command(Binder.Core.Shell.TerminalChoice.WindowsPowerShell, null, folder))?.Dispose(); return; }
+                catch (System.ComponentModel.Win32Exception) { }
+            }
+            ShowBanner($"Couldn't open {Binder.Core.Shell.Terminal.Title(choice)}: {e.Message}");
         }
     }
 }

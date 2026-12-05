@@ -84,6 +84,28 @@ public sealed partial class MainWindow
             menubar.Toggled += (_, _) => { App.Current.SetMenubarEnabled(menubar.IsOn); SaveSettings(); };
             panel.Children.Add(menubar);
 
+            var terminal = new ComboBox
+            {
+                Header = "Open in Terminal uses", MinWidth = 220,
+                ItemsSource = Enum.GetValues<Binder.Core.Shell.TerminalChoice>().Select(Binder.Core.Shell.Terminal.Title).ToList(),
+                SelectedIndex = (int)settings.Terminal,
+            };
+            var terminalCommand = new TextBox
+            {
+                Header = "Custom command ({path} is replaced by the folder)", Text = settings.TerminalCommand ?? "",
+                PlaceholderText = "\"C:\\Tools\\alacritty.exe\" --working-directory \"{path}\"",
+                Visibility = settings.Terminal == Binder.Core.Shell.TerminalChoice.Custom ? Visibility.Visible : Visibility.Collapsed,
+            };
+            terminal.SelectionChanged += (_, _) =>
+            {
+                settings.Terminal = (Binder.Core.Shell.TerminalChoice)terminal.SelectedIndex;
+                terminalCommand.Visibility = settings.Terminal == Binder.Core.Shell.TerminalChoice.Custom ? Visibility.Visible : Visibility.Collapsed;
+                SaveSettings();
+            };
+            terminalCommand.LostFocus += (_, _) => { settings.TerminalCommand = terminalCommand.Text; SaveSettings(); };
+            terminalCommand.TextChanged += (_, _) => settings.TerminalCommand = terminalCommand.Text;
+            panel.Children.Add(new StackPanel { Spacing = 6, Children = { terminal, terminalCommand } });
+
             var hidden = new ToggleSwitch { Header = "Show hidden files", IsOn = settings.ShowHidden };
             hidden.Toggled += (_, _) => SetShowHidden(hidden.IsOn);
             panel.Children.Add(hidden);
@@ -137,6 +159,7 @@ public sealed partial class MainWindow
             };
             dialogRef = dialog;
             await dialog.ShowAsync();
+            SaveSettings(); // e.g. a custom terminal command still being typed
         }
         finally { settingsOpen = false; }
     }

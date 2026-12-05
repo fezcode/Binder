@@ -36,6 +36,10 @@ public sealed class BinderSettings
     public bool ShowHidden { get; set; }
     /// <summary>Show file name extensions (".txt"); off hides them, as Explorer can.</summary>
     public bool ShowExtensions { get; set; } = true;
+    /// <summary>What Open in Terminal starts.</summary>
+    public Shell.TerminalChoice Terminal { get; set; } = Shell.TerminalChoice.WindowsTerminal;
+    /// <summary>For a Custom terminal: the command line, with {path} replaced by the folder.</summary>
+    public string? TerminalCommand { get; set; }
     /// <summary>Selection boxes may start on top of items (then items can't be dragged); off: only from empty space.</summary>
     public bool BoxSelectOnItems { get; set; }
     /// <summary>Put Binder's menus in Hisashi's menubar (hoswl) when Hisashi is running.</summary>

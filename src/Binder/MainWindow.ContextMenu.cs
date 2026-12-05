@@ -76,7 +76,10 @@ public sealed partial class MainWindow
         Add(menu, "Compress to ZIP", "", () => Fire(() => CompressSelectionAsync()));
         Add(menu, "Copy Path", "", CopySelectedPaths);
         if (single && selected[0].Entry.IsFolder && Location.IsWritable(selected[0].Entry.Path))
+        {
+            Add(menu, "Pin to Sidebar", "\uE718", () => PinFolder(selected[0].Entry.Path));
             Add(menu, "Add to Favorites", "\uE734", () => AddFavorite(selected[0].Entry.Path));
+        }
         if (single && !selected[0].Entry.IsFolder && selected[0].Entry.Path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             Add(menu, "Extract All", "\uE8B7", () => Fire(() => operations.ExtractAllAsync(selected[0].Entry.Path)));
         if (single) Add(menu, "Properties", "", () => ShowProperties(selected[0].Entry.Path));
@@ -107,6 +110,7 @@ public sealed partial class MainWindow
         menu.Items.Add(new MenuFlyoutSeparator());
         Add(menu, "Copy Path", "", () => CopyText(tree.Folder));
         Add(menu, "Open in Terminal", "", () => OpenTerminalClick(this, new RoutedEventArgs()));
+        if (tree.Folder is { } shown) Add(menu, "Pin to Sidebar", "", () => PinFolder(shown));
         if (tree.Folder is { } folder) Add(menu, "Properties", "", () => ShowProperties(folder));
         menu.Items.Add(new MenuFlyoutSeparator());
         Add(menu, "More options", "", ShowNativeBackgroundMenu);

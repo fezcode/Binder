@@ -6,6 +6,8 @@ namespace Binder.Core.Places;
 /// <summary>Reads any location — real folder, ZIP, or virtual place — into the list's entries.</summary>
 public sealed class LocationReader(FolderReader folders)
 {
+    private static readonly Shell.KindProvider Kinds = new();
+
     public Task<ReadResult> ReadAsync(string location, bool showHidden, CancellationToken ct) => Location.KindOf(location) switch
     {
         LocationKind.Folder => folders.ReadAsync(location, showHidden, ct),
@@ -17,6 +19,7 @@ public sealed class LocationReader(FolderReader folders)
         LocationKind.Server => NetworkPlaces.ReadServerAsync(location, ct),
         // Search results are streamed by FileSearch, not read in one go.
         LocationKind.Search => Task.FromResult(new ReadResult([], ReadStatus.Ok)),
+        LocationKind.Tag => Task.Run(() => Polish.TagIndex.Default.Read(Location.ParseTag(location)!.Value, Kinds), ct),
         LocationKind.Zip => Task.Run(() => Location.SplitZip(location) is { } z ? ZipReader.Read(z.ZipFile, z.Inner) : ReadResult.Missing, ct),
         _ => Task.FromResult(ReadResult.Failed("This place can't be shown.")),
     };

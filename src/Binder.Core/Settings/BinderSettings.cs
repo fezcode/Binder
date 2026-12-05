@@ -38,6 +38,10 @@ public sealed class BinderSettings
     public string? LastFolder { get; set; }
     /// <summary>Sidebar favorites in order; null = the defaults (Applications, Desktop, Documents, Downloads).</summary>
     public List<string>? Favorites { get; set; }
+    /// <summary>Folders pinned to the sidebar's Pinned section, in order.</summary>
+    public List<string> Pinned { get; set; } = [];
+    /// <summary>Built-in sidebar entries the user turned off (by path: Recents, drives, tags…).</summary>
+    public List<string> HiddenSidebarItems { get; set; } = [];
     /// <summary>x, y, width, height in physical pixels.</summary>
     public int[]? WindowBounds { get; set; }
 
@@ -56,6 +60,8 @@ public sealed class BinderSettings
                 _ => defaults,
             };
             s.ListColumns = [.. Model.ListColumns.Normalize(s.ListColumns)];
+            s.Pinned ??= [];
+            s.HiddenSidebarItems ??= [];
             s.Sort ??= SortSpec.Default;
             s.ColumnViewWidth = double.IsFinite(s.ColumnViewWidth) ? Math.Clamp(s.ColumnViewWidth, MinColumnViewWidth, MaxColumnViewWidth) : 240;
             return s;

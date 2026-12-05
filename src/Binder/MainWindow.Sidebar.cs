@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 
 namespace Binder;
 
@@ -29,6 +30,7 @@ public sealed partial class MainWindow
         SidebarIcon.ThisPc => "\uE7F8",
         SidebarIcon.Network => "\uE968",
         SidebarIcon.RecycleBin => "\uE74D",
+        SidebarIcon.Pinned => "\uE718",
         _ => "\uE8B7", // folder
     };
 
@@ -51,17 +53,60 @@ public sealed partial class MainWindow
         SetFavorites(favs);
     }
 
-    private void FavoriteMenu(Button button, SidebarItem item, RightTappedRoutedEventArgs e)
+    private static int IndexOf(List<string> list, string path) =>
+        list.FindIndex(f => string.Equals(f.TrimEnd('\\'), path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Right-click on a sidebar entry: reorder or remove favorites and pins, hide built-ins, edit the sidebar.</summary>
+    private void SidebarMenu(Button button, SidebarItem item, string section, RightTappedRoutedEventArgs e)
     {
-        var favs = CurrentFavorites();
-        int index = favs.FindIndex(f => string.Equals(f.TrimEnd('\\'), item.Path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
-        if (index < 0) return;
         e.Handled = true;
         var menu = NewMenu();
-        Add(menu, "Remove from Favorites", "", () => { favs.RemoveAt(index); SetFavorites(favs); });
-        if (index > 0) Add(menu, "Move Up", "", () => { (favs[index - 1], favs[index]) = (favs[index], favs[index - 1]); SetFavorites(favs); });
-        if (index < favs.Count - 1) Add(menu, "Move Down", "", () => { (favs[index + 1], favs[index]) = (favs[index], favs[index + 1]); SetFavorites(favs); });
+        if (section is "Favorites" or "Pinned")
+        {
+            bool pinned = section == "Pinned";
+            var list = pinned ? [.. settings.Pinned] : CurrentFavorites();
+            int index = IndexOf(list, item.Path);
+            if (index < 0) return;
+            void Save() { if (pinned) SetPinned(list); else SetFavorites(list); }
+            Add(menu, pinned ? "Unpin" : "Remove from Favorites", "", () => { list.RemoveAt(index); Save(); });
+            if (index > 0) Add(menu, "Move Up", "", () => { (list[index - 1], list[index]) = (list[index], list[index - 1]); Save(); });
+            if (index < list.Count - 1) Add(menu, "Move Down", "", () => { (list[index + 1], list[index]) = (list[index], list[index + 1]); Save(); });
+        }
+        else
+        {
+            Add(menu, "Hide from Sidebar", "", () => SetHiddenSidebarItems([.. settings.HiddenSidebarItems, item.Path]));
+        }
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add(menu, "Edit Sidebar…", "", () => _ = EditSidebarAsync());
         menu.ShowAt(button, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = e.GetPosition(button) });
+    }
+
+    private void SetPinned(List<string> pinned)
+    {
+        settings.Pinned = pinned;
+        SaveSettings();
+        RebuildSidebar();
+    }
+
+    internal void PinFolder(string folder)
+    {
+        var pins = settings.Pinned.ToList();
+        if (IndexOf(pins, folder) >= 0) return;
+        pins.Add(folder);
+        SetPinned(pins);
+    }
+
+    private void SetHiddenSidebarItems(List<string> hidden)
+    {
+        settings.HiddenSidebarItems = [.. hidden.Distinct(StringComparer.OrdinalIgnoreCase)];
+        SaveSettings();
+        RebuildSidebar();
+    }
+
+    private void RebuildSidebar()
+    {
+        drivesSignature = ""; // force the sidebar to rebuild
+        _ = RefreshSidebarAsync();
     }
 
     private void ConfigureSidebar()
@@ -97,13 +142,15 @@ public sealed partial class MainWindow
         if (sidebarRefreshing) return;
         sidebarRefreshing = true;
         var favorites = settings.Favorites?.ToList();
+        var pinned = settings.Pinned.ToList();
+        var hidden = settings.HiddenSidebarItems.ToList();
         try
         {
             var (signature, sections) = await Task.Run(() =>
             {
                 var drives = DriveInfo.GetDrives();
                 string sig = string.Join("|", drives.Select(d => d.Name + (d.IsReady ? "+" : "-")));
-                return (sig, SidebarModel.Build(drives, favorites));
+                return (sig, SidebarModel.Build(drives, favorites, pinned, hidden));
             });
             if (signature == drivesSignature) return;
             drivesSignature = signature;
@@ -122,16 +169,30 @@ public sealed partial class MainWindow
         foreach (var section in sections)
         {
             if (section.Title.Length > 0)
-                SidebarPanel.Children.Add(new TextBlock
+            {
+                var header = new TextBlock
                 {
                     Text = section.Title,
                     FontSize = 12,
                     FontFamily = (FontFamily)Application.Current.Resources["UiFontSemiBold"],
                     Foreground = (Brush)Application.Current.Resources["SecondaryText"],
                     Margin = new Thickness(10, SidebarPanel.Children.Count == 0 ? 4 : 18, 0, 6),
-                });
+                };
+                header.RightTapped += (_, e) =>
+                {
+                    e.Handled = true;
+                    var menu = NewMenu();
+                    Add(menu, "Edit Sidebar…", "", () => _ = EditSidebarAsync());
+                    menu.ShowAt(header, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = e.GetPosition(header) });
+                };
+                SidebarPanel.Children.Add(header);
+            }
             foreach (var item in section.Items)
             {
+                // Tags show a colour dot instead of a glyph.
+                FrameworkElement icon = item.Tag is { } tag
+                    ? new Ellipse { Width = 12, Height = 12, Margin = new Thickness(2, 0, 3, 0), Fill = TagBrushCache[tag], VerticalAlignment = VerticalAlignment.Center }
+                    : new FontIcon { Glyph = Glyph(item.Icon), FontSize = 17, FontFamily = (FontFamily)Application.Current.Resources["IconFont"] };
                 var button = new Button
                 {
                     Style = (Style)Application.Current.Resources["GhostButton"],
@@ -146,15 +207,16 @@ public sealed partial class MainWindow
                         Spacing = 12,
                         Children =
                         {
-                            new FontIcon { Glyph = Glyph(item.Icon), FontSize = 17, FontFamily = (FontFamily)Application.Current.Resources["IconFont"] },
+                            icon,
                             new TextBlock { Text = item.Title, FontSize = 14, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
                         },
                     },
                 };
-                ToolTipService.SetToolTip(button, item.Path);
+                if (item.Tag is null) ToolTipService.SetToolTip(button, item.Path);
                 button.Click += (_, _) => NavigateTo(item.Path);
                 if (Location.IsWritable(item.Path)) AttachDropTarget(button, () => item.Path);
-                if (section.Title == "Favorites") button.RightTapped += (_, e) => FavoriteMenu(button, item, e);
+                string sectionTitle = section.Title;
+                button.RightTapped += (_, e) => SidebarMenu(button, item, sectionTitle, e);
                 sidebarButtons.Add((item, button));
                 SidebarPanel.Children.Add(button);
             }

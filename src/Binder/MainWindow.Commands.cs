@@ -44,7 +44,7 @@ public sealed partial class MainWindow
     /// </summary>
     private bool CanModifySelection(string action)
     {
-        if (CurrentKind is LocationKind.Folder or LocationKind.Search or LocationKind.Recents) return true;
+        if (CurrentKind is LocationKind.Folder or LocationKind.Search or LocationKind.Recents or LocationKind.Tag) return true;
         ShowBanner($"{action} isn't available here.");
         return false;
     }
@@ -86,7 +86,7 @@ public sealed partial class MainWindow
         {
             case LocationKind.Recycle: return operations.DeleteRecycledAsync(paths); // already in the bin: delete permanently
             case LocationKind.Zip: ShowBanner("Items inside an archive can't be deleted here."); return Task.CompletedTask;
-            case LocationKind.Folder or LocationKind.Search or LocationKind.Recents: return operations.DeleteAsync(paths, permanent);
+            case LocationKind.Folder or LocationKind.Search or LocationKind.Recents or LocationKind.Tag: return operations.DeleteAsync(paths, permanent);
             default: ShowBanner("These items can't be deleted here."); return Task.CompletedTask;
         }
     }

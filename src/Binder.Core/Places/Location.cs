@@ -1,6 +1,6 @@
 namespace Binder.Core.Places;
 
-public enum LocationKind { Folder, Zip, ThisPc, Recycle, Network, Server, Recents, Shared, Search }
+public enum LocationKind { Folder, Zip, ThisPc, Recycle, Network, Server, Recents, Shared, Search, Tag }
 
 /// <summary>
 /// Where the list is looking. Real folders are plain paths; virtual places use a <c>binder:</c> scheme;
@@ -15,6 +15,13 @@ public static class Location
     public const string Recents = "binder:recents";
     public const string Shared = "binder:shared";
     private const string SearchPrefix = "binder:search?";
+    private const string TagPrefix = "binder:tag?c=";
+
+    /// <summary>Every item carrying <paramref name="color"/> that Binder knows of.</summary>
+    public static string Tag(Polish.TagColor color) => TagPrefix + color;
+
+    public static Polish.TagColor? ParseTag(string location) =>
+        location.StartsWith(TagPrefix, StringComparison.Ordinal) && Enum.TryParse<Polish.TagColor>(location[TagPrefix.Length..], out var c) ? c : null;
 
     public static LocationKind KindOf(string location)
     {
@@ -27,6 +34,7 @@ public static class Location
             case Shared: return LocationKind.Shared;
         }
         if (location.StartsWith(SearchPrefix, StringComparison.Ordinal)) return LocationKind.Search;
+        if (location.StartsWith(TagPrefix, StringComparison.Ordinal)) return LocationKind.Tag;
         if (IsServer(location)) return LocationKind.Server;
         return SplitZip(location) is not null ? LocationKind.Zip : LocationKind.Folder;
     }
@@ -50,6 +58,7 @@ public static class Location
         LocationKind.Shared => "Shared",
         LocationKind.Search => $"Search “{ParseSearch(location)?.Query}”",
         LocationKind.Server => location.TrimEnd('\\'),
+        LocationKind.Tag => ParseTag(location)?.ToString() ?? "Tag",
         _ => Path.GetFileName(location.TrimEnd('\\')) is { Length: > 0 } name ? name : location,
     };
 

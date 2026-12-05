@@ -83,7 +83,7 @@ public sealed partial class MainWindow
     /// <summary>A second, unhurried click on an already-selected name starts rename (not a double-click).</summary>
     private void NameTapped(object sender, TappedRoutedEventArgs e)
     {
-        if (((FrameworkElement)sender).DataContext is not RowVm vm || vm.IsNote || CurrentKind is not (LocationKind.Folder or LocationKind.Search or LocationKind.Recents)) return;
+        if (((FrameworkElement)sender).DataContext is not RowVm vm || vm.IsNote || CurrentKind is not (LocationKind.Folder or LocationKind.Search or LocationKind.Recents or LocationKind.Tag)) return;
         bool wasOnlySelection = vm.IsSelected && rows.Count(r => r.IsSelected) == 1;
         slowClick?.Stop();
         if (!wasOnlySelection) return;

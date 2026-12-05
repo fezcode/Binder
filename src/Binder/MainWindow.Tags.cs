@@ -33,12 +33,17 @@ public sealed partial class MainWindow
         _ = Apply();
         async Task Apply()
         {
-            var tags = await Task.Run(() => Tags.Read(path));
+            var tags = await Task.Run(() =>
+            {
+                var read = Tags.Read(path);
+                if (read.Count > 0) TagIndex.Default.Record(path, read); // tagged items found anywhere join the sidebar's Tags
+                return read;
+            });
             ShowTags(vm, tags);
         }
     }
 
-    private bool CanTagSelection => CurrentKind is LocationKind.Folder or LocationKind.Search or LocationKind.Recents
+    private bool CanTagSelection => CurrentKind is LocationKind.Folder or LocationKind.Search or LocationKind.Recents or LocationKind.Tag
         && rows.Any(r => r.IsSelected && !r.IsNote);
 
     /// <summary>The seven colours, checked when every selected item has that tag; plus "Remove All Tags".</summary>
@@ -80,7 +85,9 @@ public sealed partial class MainWindow
             var tags = Tags.Read(path).ToList();
             tags.Remove(color);
             if (on) tags.Add(color);
-            return Tags.Write(path, tags) ? tags : null;
+            if (!Tags.Write(path, tags)) return null;
+            TagIndex.Default.Record(path, tags);
+            return tags;
         }).ToList());
         int failed = 0;
         for (int i = 0; i < targets.Count; i++)
@@ -89,12 +96,18 @@ public sealed partial class MainWindow
             else failed++;
         }
         if (failed > 0) ShowBanner(failed == targets.Count ? "Tags can't be saved here." : $"Tags couldn't be saved for {failed} item(s).");
+        if (CurrentKind == LocationKind.Tag) _ = RefreshAsync(); // an item may have left this tag
     }
 
     private async void ClearTags(IReadOnlyList<RowVm> targets)
     {
         var paths = targets.Select(r => r.Entry.Path).ToList();
-        var ok = await Task.Run(() => paths.Select(p => Tags.Write(p, [])).ToList());
+        var ok = await Task.Run(() => paths.Select(p =>
+        {
+            bool written = Tags.Write(p, []);
+            if (written) TagIndex.Default.Record(p, []);
+            return written;
+        }).ToList());
         int failed = 0;
         for (int i = 0; i < targets.Count; i++)
         {
@@ -102,6 +115,7 @@ public sealed partial class MainWindow
             else failed++;
         }
         if (failed > 0) ShowBanner($"Tags couldn't be removed from {failed} item(s).");
+        if (CurrentKind == LocationKind.Tag) _ = RefreshAsync();
     }
 
     private void TagsButtonClick(object sender, RoutedEventArgs e)

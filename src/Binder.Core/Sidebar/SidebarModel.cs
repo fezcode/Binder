@@ -6,10 +6,11 @@ namespace Binder.Core.Sidebar;
 public enum SidebarIcon
 {
     Applications, Desktop, Documents, Downloads, Cloud, Home, Drive, RemovableDrive,
-    Recents, Shared, ThisPc, Network, RecycleBin, Folder,
+    Recents, Shared, ThisPc, Network, RecycleBin, Folder, Pinned, Tag,
 }
 
-public sealed record SidebarItem(string Title, string Path, SidebarIcon Icon);
+/// <param name="Tag">For a Tags entry: its colour.</param>
+public sealed record SidebarItem(string Title, string Path, SidebarIcon Icon, Polish.TagColor? Tag = null);
 
 /// <param name="Title">Empty for the untitled top section (Recents, Shared).</param>
 public sealed record SidebarSection(string Title, IReadOnlyList<SidebarItem> Items);
@@ -23,11 +24,29 @@ public static class SidebarModel
     public static IReadOnlyList<string> DefaultFavorites =>
         [KnownFolders.Programs, KnownFolders.Desktop, KnownFolders.Documents, KnownFolders.Downloads];
 
-    public static IReadOnlyList<SidebarSection> Build(IEnumerable<DriveInfo> drives, IReadOnlyList<string>? favorites) =>
-        Build(drives.Select(ToSpec), favorites);
+    public static IReadOnlyList<SidebarSection> Build(IEnumerable<DriveInfo> drives, IReadOnlyList<string>? favorites,
+        IReadOnlyList<string>? pinned = null, IReadOnlyCollection<string>? hidden = null) =>
+        Build(drives.Select(ToSpec), favorites, pinned, hidden);
 
     /// <param name="favorites">The user's favorites in order (null = defaults). Folders that no longer exist are left out.</param>
-    public static IReadOnlyList<SidebarSection> Build(IEnumerable<DriveSpec> drives, IReadOnlyList<string>? favorites)
+    /// <param name="pinned">Pinned folders in order (shown in their own section when there are any).</param>
+    /// <param name="hidden">Paths of built-in entries (Recents, drives, tags…) the user turned off.</param>
+    public static IReadOnlyList<SidebarSection> Build(IEnumerable<DriveSpec> drives, IReadOnlyList<string>? favorites,
+        IReadOnlyList<string>? pinned = null, IReadOnlyCollection<string>? hidden = null)
+    {
+        var off = new HashSet<string>(hidden ?? [], StringComparer.OrdinalIgnoreCase);
+        var all = BuildAll(drives, favorites, pinned);
+        return all
+            .Select(s => s.Title is "Favorites" or "Pinned" ? s : s with { Items = s.Items.Where(i => !off.Contains(i.Path)).ToList() })
+            .Where(s => s.Items.Count > 0)
+            .ToList();
+    }
+
+    /// <summary>Every built-in entry the user can turn on or off (for Edit Sidebar), by section.</summary>
+    public static IReadOnlyList<SidebarSection> Hideable(IEnumerable<DriveInfo> drives) =>
+        BuildAll(drives.Select(ToSpec), [], []).Where(s => s.Title is not ("Favorites" or "Pinned")).ToList();
+
+    private static IReadOnlyList<SidebarSection> BuildAll(IEnumerable<DriveSpec> drives, IReadOnlyList<string>? favorites, IReadOnlyList<string>? pinned)
     {
         var top = new SidebarSection("",
         [
@@ -49,12 +68,22 @@ public static class SidebarModel
         locations.Add(new("Network", Location.Network, SidebarIcon.Network));
         locations.Add(new("Recycle Bin", Location.RecycleBin, SidebarIcon.RecycleBin));
 
-        return [top, new SidebarSection("Favorites", favs), new SidebarSection("Locations", locations)];
+        var pins = (pinned ?? [])
+            .Where(Directory.Exists)
+            .Select(p => new SidebarItem(FavoriteTitle(p), p, SidebarIcon.Pinned))
+            .ToList();
+        var tags = Enum.GetValues<Polish.TagColor>()
+            .Select(c => new SidebarItem(c.ToString(), Location.Tag(c), SidebarIcon.Tag, c))
+            .ToList();
+
+        return [top, new SidebarSection("Pinned", pins), new SidebarSection("Favorites", favs),
+            new SidebarSection("Locations", locations), new SidebarSection("Tags", tags)];
     }
 
     private static bool Same(string a, string b) => string.Equals(a.TrimEnd('\\'), b.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
-    private static string FavoriteTitle(string path) =>
+    /// <summary>How a favorite or pinned folder is named in the sidebar ("Applications" for the Start menu's Programs).</summary>
+    public static string FavoriteTitle(string path) =>
         Same(path, KnownFolders.Programs) ? "Applications" : Path.GetFileName(path.TrimEnd('\\')) is { Length: > 0 } n ? n : path;
 
     private static SidebarIcon FavoriteIcon(string path) =>

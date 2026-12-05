@@ -20,8 +20,10 @@ three levels at once. Double-click a folder (or press **Enter**) to step into it
 to open it with its usual app.
 
 Sort by clicking a column heading, and click it again to reverse the order. Drag the lines between
-headings to resize the columns. Long names are shortened from the middle, so the end of the name
-and its extension stay visible.
+headings to resize the columns, and right-click the headings to choose which columns appear: Date
+Modified, Date Created, Size, Kind and Tags. When the columns are wider than the window, the list
+scrolls sideways. Long names are shortened from the middle, so the end of the name and its
+extension stay visible.
 
 The bar at the bottom shows where you are. Click any part of the path to jump there. Under it,
 Binder tells you how many items are selected and how much space is left on the drive.
@@ -34,9 +36,13 @@ a USB stick is pulled out, Binder moves to the nearest folder that still exists.
 
 ## Get around
 
-The sidebar holds your **Favorites** (Applications, Desktop, Documents, Downloads) and
-**Locations** (OneDrive, your home folder and every drive). Drives appear and disappear as you
-plug them in. Drag the sidebar's edge to make it wider or narrower.
+The sidebar holds your **Favorites** (Applications, Desktop, Documents, Downloads),
+**Locations** (OneDrive, your home folder and every drive) and **Tags**. Drives appear and
+disappear as you plug them in. Drag the sidebar's edge to make it wider or narrower.
+
+Right-click a folder, or the empty space in one, and choose **Pin to Sidebar** to add it to a
+**Pinned** section at the top. Right-click a pin to unpin it or move it. Right-click any built-in
+entry to hide it, or choose **Edit Sidebar…** to tick entries on and off in one place.
 
 Click the folder name at the top, or press **Ctrl+L**, and type a path. `%USERPROFILE%`-style
 variables work. The **⋯** menu can copy the current path, open a terminal there, show hidden files
@@ -82,8 +88,9 @@ are scanned, with results appearing as they're found.
 
 Switch between **List**, **Icons**, **Columns** and **Gallery** with the view button or
 **Ctrl+1** to **Ctrl+4**. Icons and Gallery show real thumbnails of photos, videos and documents;
-Columns shows the folders above you side by side with a preview of the selected file. Every view
-supports the same selection, shortcuts, menus and dragging.
+Columns shows the folders above you side by side, each headed with its name, with a preview of the
+selected file. Drag the grip between columns to make them wider. Every view supports the same
+selection, shortcuts, menus and dragging.
 
 Press **Space** to preview the selected item without opening it: pictures, the start of text files,
 or a large icon with details for everything else. The arrow keys move through the folder while the
@@ -91,7 +98,9 @@ preview is open; **Space** or **Esc** closes it.
 
 Give items colour tags (red, orange, yellow, green, blue, purple, gray) from the tag button or the
 right-click menu. The dots appear after the name. Tags are stored with the file on NTFS drives and never
-change its contents or its modified date. **Share** sends selected files through the Windows share sheet.
+change its contents or its modified date. Click a colour under **Tags** in the sidebar to see every
+item with that tag that Binder has tagged or shown. **Share** sends selected files through the
+Windows share sheet.
 
 ## Tabs and settings
 
@@ -99,7 +108,9 @@ change its contents or its modified date. **Share** sends selected files through
 right-click it and choose **Open in New Tab**. Each tab keeps its own back and forward history.
 
 **Settings** (in the **⋯** menu, or **Ctrl+,**) chooses the window button side, the accent colour,
-hidden files and the default view.
+**Dark**, **Light** or **System** appearance (System follows Windows), how see-through the window
+and the sidebar are (or **Reduce transparency** for a solid window), hidden files and the default
+view.
 
 ## Use Binder instead of File Explorer
 
@@ -145,6 +156,7 @@ dotnet test tests/Binder.Core.Tests          # unit tests
 .\build.ps1                                  # self-contained publish into dist\win-x64
 .\version.ps1                                # check the version
 .\installer.ps1                              # build dist\installer\Binder-Setup-<version>.exe (needs ..\Forge)
+.\tools\make-icon.ps1                        # redraw the app icon (-Preview sheet.png compares variants)
 ```
 
 ## Roadmap

@@ -86,9 +86,26 @@ records what it replaced; `Binder.exe --restore-explorer` undoes it. Tests use
 
 The running instance confirms each hand-off once its UI thread acted on it; a per-session mutex picks
 the primary. For automated runs next to the user's own Binder, set `BINDER_INSTANCE=.test` (separate
-pipe and mutex); `BINDER_TEST_INJECTED_WINE=1` lets a synthetic Win+E reach the hook.
+pipe and mutex) and `BINDER_SETTINGS=<scratch>\settings.json` (separate settings and tags.json, so a
+test never changes the user's preferences); `BINDER_TEST_INJECTED_WINE=1` lets a synthetic Win+E reach
+the hook.
 
-Tags live in the `:Binder.Tags` NTFS stream (`Tags`), restoring LastWriteTime and read-only.
+Tags live in the `:Binder.Tags` NTFS stream (`Tags`), restoring LastWriteTime and read-only. The stream
+is the truth; `TagIndex` (tags.json beside the settings) only remembers where tagged items are, for the
+sidebar's `binder:tag?c=<colour>` places, and prunes items that are gone or untagged.
+
+## Themes
+
+Binder's own brushes (`Theme/BinderTheme.xaml`) are shared app-wide and recoloured in place from
+`ThemePalette` (Core) when the theme changes, so every key there needs a dark and a light colour (a
+test checks the keys match). Don't hard-code panel colours in XAML or code: add a brush key. The acrylic
+backdrop is updated in place (`BinderBackdrop.Update`); replacing `SystemBackdrop` repeatedly crashed.
+
+## App icon
+
+`tools/make-icon.ps1` draws the icon as vectors at every size and writes `src/Binder/Assets/Binder.ico`
+and `docs/images/icon.png`; `-Preview sheet.png` renders the variants side by side. Edit the script
+rather than the .ico.
 
 ## Self-contained WinUI 3
 

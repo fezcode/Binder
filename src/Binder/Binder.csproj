@@ -10,7 +10,7 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <WindowsAppSdkDeploymentManagerInitialize>false</WindowsAppSdkDeploymentManagerInitialize>
     <!-- Single source of truth for the version; version.ps1 reports and bumps it. -->
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Company>Fezcode</Company>
     <Product>Binder</Product>
     <ApplicationManifest>app.manifest</ApplicationManifest>

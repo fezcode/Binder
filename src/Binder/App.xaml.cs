@@ -109,8 +109,47 @@ public partial class App : Application
             wasHighContrast = highContrast;
         });
 
+        StartMenubar();
         if (startInBackground) SetBackgroundMode(true);
         else OpenWindow(path);
+    }
+
+    // ---- Hisashi's menubar (hoswl) -------------------------------------------------------------------
+
+    private Binder.Core.Polish.HoswlClient? menubar;
+    private MainWindow? activeWindow;
+
+    /// <summary>One client for the whole app (Hisashi matches windows by process id; Binder is one process).</summary>
+    private void StartMenubar()
+    {
+        string version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
+        menubar = new Binder.Core.Polish.HoswlClient("com.fezcode.binder", "Binder", version);
+        // Clicks arrive on a pool thread; Hisashi has already brought the window forward.
+        menubar.Clicked += id => ui?.TryEnqueue(() => (activeWindow ?? windows.LastOrDefault())?.RunMenubarCommand(id));
+        if (!Settings.HisashiMenubar) menubar.SetEnabled(false);
+        menubar.Start();
+    }
+
+    /// <summary>The settings switch: off keeps the connection but shows nothing in Hisashi's bar.</summary>
+    internal void SetMenubarEnabled(bool on)
+    {
+        Settings.HisashiMenubar = on;
+        menubar?.SetEnabled(on);
+    }
+
+    /// <summary>A window became active: the bar shows its state.</summary>
+    internal void WindowActivated(MainWindow window)
+    {
+        activeWindow = window;
+        RefreshMenubar(window);
+    }
+
+    /// <summary>Sends the window's menus when it's the active one (identical menus aren't sent again).</summary>
+    internal void RefreshMenubar(MainWindow window)
+    {
+        if (menubar is null || (activeWindow is not null && activeWindow != window)) return;
+        try { menubar.SetMenus(window.BuildMenubar()); }
+        catch (ArgumentException e) { Log("Menubar", e); } // a menu Hisashi would reject: never send it
     }
 
     private readonly Windows.UI.ViewManagement.UISettings systemColors = new();
@@ -163,9 +202,12 @@ public partial class App : Application
         }
         var window = new MainWindow(path);
         windows.Add(window);
+        window.Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) WindowActivated(window); };
         window.Closed += (_, _) =>
         {
             windows.Remove(window);
+            if (activeWindow == window) activeWindow = windows.LastOrDefault();
+            if (activeWindow is not null) RefreshMenubar(activeWindow);
             if (windows.Count == 0 && !background) Quit();
         };
         window.Activate();
@@ -212,6 +254,7 @@ public partial class App : Application
         tray?.Dispose(); tray = null;
         winE?.Dispose(); winE = null;
         pipeServer?.Dispose();
+        menubar?.Dispose(); menubar = null; // says bye: Hisashi's bar drops Binder at once
         foreach (var w in windows.ToList()) w.Close();
         Exit();
     }

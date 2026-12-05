@@ -158,6 +158,7 @@ public sealed partial class MainWindow
         ButtonsLeftItem.IsChecked = settings.WindowButtons == WindowButtonsPosition.Left;
         ButtonsRightItem.IsChecked = settings.WindowButtons == WindowButtonsPosition.Right;
         SyncViewOptionMenus();
+        MenubarChanged();
     }
 
     internal void ApplySort(SortSpec spec)

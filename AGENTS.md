@@ -126,6 +126,16 @@ Every key also needs a `ThemePalette.HighContrastRoles` entry: under a Windows h
 brushes take system contrast colours. Don't subscribe to `AccessibilitySettings.HighContrastChanged`
 (unpackaged apps crash at start); `UISettings.ColorValuesChanged` fires for it.
 
+## Hisashi menubar (hoswl)
+
+Binder is a client of Hisashi's OS Window Layer (`../hisashi/docs/hoswl-protocol.md`): NDJSON over
+`\\.\pipe\hoswl`. `HoswlProtocol` builds the lines (and rejects what Hisashi would drop a client for:
+duplicate ids, over 512 items or 8 levels); `HoswlClient` connects in the background, retries every 2 s,
+re-sends hello + menus after a reconnect, and never blocks or throws. The app has one client (Hisashi
+matches windows by pid; Binder is one process); `MainWindow.BuildMenubar` describes the active window's
+state and `RunMenubarCommand` runs clicks. Call `MenubarChanged()` where menu state changes. Tests use a
+private pipe name with a stand-in server; never the real `hoswl`.
+
 ## Accessibility
 
 List rows announce `RowVm.ToString()` ("name, kind"). Icon-only buttons get their automation name from

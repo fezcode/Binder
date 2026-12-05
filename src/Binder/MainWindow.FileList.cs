@@ -591,6 +591,7 @@ public sealed partial class MainWindow
         int total = rows.Count(r => !r.IsNote);
         int selected = ActiveList.SelectedItems.OfType<RowVm>().Count(r => !r.IsNote);
         StatusLine.Text = StatusText.Build(selected, total, freeBytes, CultureInfo.CurrentCulture) + (searching ? " — searching…" : "");
+        MenubarChanged();
     }
 
     private void HeaderClick(object sender, RoutedEventArgs e) =>

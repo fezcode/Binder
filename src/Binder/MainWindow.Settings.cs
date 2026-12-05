@@ -80,6 +80,10 @@ public sealed partial class MainWindow
             SyncTransparencyControls();
             panel.Children.Add(new StackPanel { Spacing = 4, Children = { reduce, windowClear, sidebarClear } });
 
+            var menubar = new ToggleSwitch { Header = "Show Binder's menus in Hisashi's menubar", IsOn = settings.HisashiMenubar };
+            menubar.Toggled += (_, _) => { App.Current.SetMenubarEnabled(menubar.IsOn); SaveSettings(); };
+            panel.Children.Add(menubar);
+
             var hidden = new ToggleSwitch { Header = "Show hidden files", IsOn = settings.ShowHidden };
             hidden.Toggled += (_, _) => SetShowHidden(hidden.IsOn);
             panel.Children.Add(hidden);

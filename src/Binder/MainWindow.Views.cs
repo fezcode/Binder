@@ -57,11 +57,15 @@ public sealed partial class MainWindow
         GroupDate.IsChecked = currentGroup == GroupBy.DateModified;
         GroupSize.IsChecked = currentGroup == GroupBy.Size;
         GroupMenu.IsEnabled = currentView == ViewMode.List;
+        MenubarChanged();
     }
 
-    private void GroupByClick(object sender, RoutedEventArgs e)
+    private void GroupByClick(object sender, RoutedEventArgs e) =>
+        SetGroup(Enum.Parse<GroupBy>((string)((FrameworkElement)sender).Tag));
+
+    private void SetGroup(GroupBy by)
     {
-        currentGroup = Enum.Parse<GroupBy>((string)((FrameworkElement)sender).Tag);
+        currentGroup = by;
         tree.SetGroup(currentView == ViewMode.List ? currentGroup : GroupBy.None);
         SyncRows();
         SyncGroupMenu();
@@ -358,5 +362,6 @@ public sealed partial class MainWindow
         ViewIcons.IsChecked = currentView == ViewMode.Icons;
         ViewColumns.IsChecked = currentView == ViewMode.Columns;
         ViewGallery.IsChecked = currentView == ViewMode.Gallery;
+        MenubarChanged();
     }
 }

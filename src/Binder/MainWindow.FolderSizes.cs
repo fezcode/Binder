@@ -16,9 +16,12 @@ public sealed partial class MainWindow
     private CancellationTokenSource sizeWork = new();
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? sizeRecheck;
 
-    private void CalculateSizesClick(object sender, RoutedEventArgs e)
+    private void CalculateSizesClick(object sender, RoutedEventArgs e) => SetCalculateSizes(CalculateSizesItem.IsChecked);
+
+    private void SetCalculateSizes(bool on)
     {
-        settings.CalculateFolderSizes = CalculateSizesItem.IsChecked;
+        settings.CalculateFolderSizes = on;
+        CalculateSizesItem.IsChecked = on;
         SaveSettings();
         RestartFolderSizes();
         if (!settings.CalculateFolderSizes) foreach (var vm in rows) vm.FolderSize = null;

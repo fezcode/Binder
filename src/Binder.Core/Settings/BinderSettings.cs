@@ -35,6 +35,8 @@ public sealed class BinderSettings
     public bool ShowHidden { get; set; }
     /// <summary>Show file name extensions (".txt"); off hides them, as Explorer can.</summary>
     public bool ShowExtensions { get; set; } = true;
+    /// <summary>Put Binder's menus in Hisashi's menubar (hoswl) when Hisashi is running.</summary>
+    public bool HisashiMenubar { get; set; } = true;
     /// <summary>The preview pane on the right of the window.</summary>
     public bool ShowPreviewPane { get; set; }
     public double PreviewPaneWidth { get; set; } = 300;

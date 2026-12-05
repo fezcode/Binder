@@ -19,9 +19,12 @@ public sealed partial class MainWindow
     private void FoldersFirstClick(object sender, RoutedEventArgs e) =>
         ApplySort(currentSort with { FoldersFirst = SortFoldersFirst.IsChecked });
 
-    private void ShowExtensionsClick(object sender, RoutedEventArgs e)
+    private void ShowExtensionsClick(object sender, RoutedEventArgs e) => SetShowExtensions(ShowExtensionsItem.IsChecked);
+
+    private void SetShowExtensions(bool show)
     {
-        settings.ShowExtensions = ShowExtensionsItem.IsChecked;
+        settings.ShowExtensions = show;
+        ShowExtensionsItem.IsChecked = show;
         SaveSettings();
         RowVm.ShowExtensions = settings.ShowExtensions;
         SyncRows(forceReset: true); // every name changes

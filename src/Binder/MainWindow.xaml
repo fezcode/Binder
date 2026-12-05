@@ -109,6 +109,15 @@
                                     <MenuFlyoutSeparator />
                                     <RadioMenuFlyoutItem x:Name="SortAscending" Text="Ascending" GroupName="dir" Click="SortDirectionClick" />
                                     <RadioMenuFlyoutItem x:Name="SortDescending" Text="Descending" GroupName="dir" Click="SortDirectionClick" />
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutSubItem x:Name="GroupMenu" Text="Group By">
+                                        <RadioMenuFlyoutItem x:Name="GroupNone" Text="None" GroupName="grp" Tag="None" Click="GroupByClick" />
+                                        <RadioMenuFlyoutItem x:Name="GroupKind" Text="Kind" GroupName="grp" Tag="Kind" Click="GroupByClick" />
+                                        <RadioMenuFlyoutItem x:Name="GroupDate" Text="Date Modified" GroupName="grp" Tag="DateModified" Click="GroupByClick" />
+                                        <RadioMenuFlyoutItem x:Name="GroupSize" Text="Size" GroupName="grp" Tag="Size" Click="GroupByClick" />
+                                    </MenuFlyoutSubItem>
+                                    <ToggleMenuFlyoutItem x:Name="SortFoldersFirst" Text="Keep Folders on Top" Click="FoldersFirstClick" />
+                                    <ToggleMenuFlyoutItem x:Name="CalculateSizesItem" Text="Calculate All Sizes" Click="CalculateSizesClick" />
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
@@ -128,6 +137,9 @@
                                     <RadioMenuFlyoutItem x:Name="ViewIcons" Text="as Icons" GroupName="view" Click="ViewMenuClick" Tag="Icons" KeyboardAcceleratorTextOverride="Ctrl+2" />
                                     <RadioMenuFlyoutItem x:Name="ViewColumns" Text="as Columns" GroupName="view" Click="ViewMenuClick" Tag="Columns" KeyboardAcceleratorTextOverride="Ctrl+3" />
                                     <RadioMenuFlyoutItem x:Name="ViewGallery" Text="as Gallery" GroupName="view" Click="ViewMenuClick" Tag="Gallery" KeyboardAcceleratorTextOverride="Ctrl+4" />
+                                    <MenuFlyoutSeparator />
+                                    <ToggleMenuFlyoutItem x:Name="ShowPreviewItem" Text="Show Preview" Click="ShowPreviewPaneClick" KeyboardAcceleratorTextOverride="Ctrl+Shift+P" />
+                                    <ToggleMenuFlyoutItem x:Name="ShowExtensionsItem" Text="Show File Extensions" Click="ShowExtensionsClick" />
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
@@ -162,6 +174,9 @@
                                         <MenuFlyoutItem Text="Open in Terminal" Click="OpenTerminalClick">
                                             <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE756;" /></MenuFlyoutItem.Icon>
                                         </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem Text="Select by Pattern…" Click="SelectByPatternClick" />
+                                        <MenuFlyoutItem Text="Invert Selection" Click="InvertSelectionClick" KeyboardAcceleratorTextOverride="Ctrl+Shift+I" />
                                     </MenuFlyout>
                                 </Button.Flyout>
                             </Button>
@@ -205,8 +220,12 @@
 
             <!-- Name is fixed here; the optional columns' buttons, dividers and grips are added in code
                  (MainWindow.FileList.cs). Right-click the header to choose columns. -->
+            <!-- Header and list on the left, the preview pane on the right. -->
+            <Grid x:Name="ContentSplit" Grid.Row="2" Grid.RowSpan="2">
+                <Grid.RowDefinitions><RowDefinition Height="30" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <!-- The header scrolls sideways with the list (HeaderShift follows the list's horizontal offset). -->
-            <Border x:Name="ListHeaderClip" Grid.Row="2" Margin="8,0,20,0">
+            <Border x:Name="ListHeaderClip" Grid.Row="0" Margin="8,0,20,0">
             <Grid x:Name="ListHeaderHost" BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1" HorizontalAlignment="Left"
                   Width="{Binding RowWidth, Source={StaticResource Columns}}"
                   Background="Transparent" RightTapped="HeaderRightTapped">
@@ -232,7 +251,7 @@
             </Grid>
             </Border>
 
-            <Grid x:Name="ListHost" Grid.Row="3">
+            <Grid x:Name="ListHost" Grid.Row="1">
                 <ListView x:Name="FileList" SelectionMode="Extended" Padding="0,4,0,8" ShowsScrollingPlaceholders="False"
                           ScrollViewer.HorizontalScrollMode="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                           ContainerContentChanging="FileListContainerContentChanging" SelectionChanged="FileListSelectionChanged"
@@ -298,7 +317,7 @@
                                     <Image Source="{x:Bind Icon, Mode=OneWay}" Width="16" Height="16" Opacity="{x:Bind IconOpacity, Mode=OneWay}" Margin="0,0,2,0" />
                                     <TextBlock Text="{x:Bind DisplayName, Mode=OneWay}" FontStyle="{x:Bind NameStyle, Mode=OneWay}"
                                                Opacity="{x:Bind TextOpacity, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="NoWrap"
-                                               Visibility="{x:Bind NameVisibility, Mode=OneWay}" Tapped="NameTapped" />
+                                               Visibility="{x:Bind NameVisibility, Mode=OneWay}" Tapped="NameTapped" PointerPressed="NamePointerPressed" />
                                     <ItemsControl ItemsSource="{x:Bind TagBrushes, Mode=OneWay}" VerticalAlignment="Center" IsHitTestVisible="False">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="-3" /></ItemsPanelTemplate>
@@ -362,7 +381,7 @@
                                     <Image Source="{x:Bind LargeIcon, Mode=OneWay}" Width="60" Height="60" Stretch="Uniform" />
                                 </Border>
                                 <!-- Fixed two-line height: the grid sizes every tile from the first one, so a one-line first name would clip the rest. -->
-                                <TextBlock Text="{x:Bind Entry.Name}" ToolTipService.ToolTip="{x:Bind Entry.Name}" Height="34" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontSize="12" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
+                                <TextBlock Text="{x:Bind ShortName}" ToolTipService.ToolTip="{x:Bind Entry.Name}" Height="34" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontSize="12" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
                             </StackPanel>
                         </DataTemplate>
                     </GridView.ItemTemplate>
@@ -439,6 +458,16 @@
                     <TextBlock x:Name="BannerText" Foreground="{StaticResource PrimaryText}" TextWrapping="Wrap" MaxWidth="560" />
                 </Border>
             </Grid>
+            <!-- The preview pane (View › Show Preview, Ctrl+Shift+P): the selected item, its details and comment. -->
+            <Grid x:Name="PreviewPaneHost" Grid.Column="1" Grid.RowSpan="2" Visibility="Collapsed" Width="300" Margin="0,0,12,8">
+                <Border CornerRadius="12" Background="{StaticResource ColumnBackground}" Margin="6,0,0,0">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,16,16,16">
+                        <StackPanel x:Name="PreviewPanePanel" Spacing="10" />
+                    </ScrollViewer>
+                </Border>
+                <controls:Splitter x:Name="PreviewPaneSplitter" HorizontalAlignment="Left" Margin="-2,0,0,0" />
+            </Grid>
+        </Grid>
 
             <Grid x:Name="PathBarHost" Grid.Row="4" BorderBrush="{StaticResource Divider}" BorderThickness="0,1,0,0" Padding="16,0">
                 <StackPanel x:Name="Crumbs" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2" />

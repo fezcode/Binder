@@ -17,6 +17,7 @@ public sealed partial class MainWindow : Window
         ConfigureSidebar();
         ConfigureToolbar();
         ConfigureFileList();
+        ConfigurePreviewPane();
         ConfigurePathBar();
         ConfigureKeyboard();
         ConfigureOperations();

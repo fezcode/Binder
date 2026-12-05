@@ -85,7 +85,13 @@ public sealed partial class MainWindow
             panel.Children.Add(hidden);
 
             var view = new ComboBox { Header = "Default view", ItemsSource = Enum.GetNames<ViewMode>(), SelectedIndex = (int)settings.View, MinWidth = 200 };
-            view.SelectionChanged += (_, _) => ApplyView((ViewMode)view.SelectedIndex, save: true);
+            view.SelectionChanged += (_, _) =>
+            {
+                // The default for folders that don't have their own view yet.
+                settings.View = (ViewMode)view.SelectedIndex;
+                SaveSettings();
+                if (tree.Folder is { } shown && !settings.FolderViews.ContainsKey(shown.TrimEnd('\\'))) ApplyView(settings.View, save: false);
+            };
             panel.Children.Add(view);
 
             var takeover = new ToggleSwitch { Header = "Open folders with Binder (replace File Explorer)", IsOn = manager.IsEnabled };

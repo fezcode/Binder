@@ -39,6 +39,7 @@ public sealed partial class MainWindow
         columns = (ColumnLayout)Root.Resources["Columns"];
         for (int i = 0; i < settings.ColumnWidths.Length; i++) columns.Set(i, settings.ColumnWidths[i]);
         columns.SetShown(settings.ListColumns);
+        RowVm.ShowExtensions = settings.ShowExtensions;
         HookSplitter(SplitName, 0);
         BuildOptionalHeaders();
         // Wider-than-window columns scroll sideways; the header follows the list and is clipped to it.
@@ -50,10 +51,11 @@ public sealed partial class MainWindow
                 scroller.ViewChanging += (_, e) => HeaderShift.X = -e.NextView.HorizontalOffset;
         };
         ApplyAccent(settings.Accent);
-        tree.Sort(settings.Sort);
+        currentView = settings.View; currentSort = settings.Sort; currentGroup = settings.GroupBy; // defaults until a folder is shown
+        tree.Sort(currentSort);
         UpdateHeaderChevrons();
         FileList.ItemsSource = rows;
-        watcher.Changed += () => DispatcherQueue.TryEnqueue(() => _ = RefreshAsync());
+        watcher.Changed += () => DispatcherQueue.TryEnqueue(() => { ForgetFolderSizes(); _ = RefreshAsync(); });
         Closed += (_, _) => watcher.Dispose();
     }
 
@@ -195,9 +197,12 @@ public sealed partial class MainWindow
         }
 
         deepWalk?.Cancel();
+        TakeFolderView(folder);
         tree.SetRoot(folder, result.Entries);
         SyncRows(forceReset: true);
+        if (settings.ViewFor(folder).View is var wanted && wanted != currentView) ApplyView(wanted, save: false);
         if (rows.Count > 0) ActiveList.ScrollIntoView(rows[0]);
+        SchedulePreviewPane();
         freeBytes = kind is LocationKind.Folder or LocationKind.Zip ? await Task.Run(() => FreeSpace(folder)) : null;
         if (!loads.IsCurrent(token)) return;
         UpdateStatus();
@@ -316,7 +321,7 @@ public sealed partial class MainWindow
 
     partial void OnSortChanged()
     {
-        tree.Sort(settings.Sort);
+        tree.Sort(currentSort);
         SyncRows();
         UpdateHeaderChevrons();
     }
@@ -358,7 +363,13 @@ public sealed partial class MainWindow
     /// <summary>Alternating bands follow row position, which shifts when rows are inserted or removed.</summary>
     private void RepaintBands()
     {
-        for (int i = 0; i < rows.Count; i++) rows[i].IsBand = i % 2 == 1;
+        // Under group headers the bands start again in each group; headers themselves have none.
+        int n = 0;
+        foreach (var vm in rows)
+        {
+            if (vm.Row.Note == RowNote.Group) { vm.IsBand = false; n = 0; continue; }
+            vm.IsBand = n++ % 2 == 1;
+        }
     }
 
     private void RowPointerEntered(object sender, PointerRoutedEventArgs e)
@@ -379,10 +390,10 @@ public sealed partial class MainWindow
             return;
         }
         if (args.Item is not RowVm vm) return;
-        vm.IsBand = args.ItemIndex % 2 == 1;
         vm.FitName(NameTextWidth(vm), Measure);
         if (!vm.IconRequested && !vm.IsNote) LoadIcon(vm);
         LoadTags(vm);
+        RequestFolderSize(vm);
     }
 
     private void LoadIcon(RowVm vm)
@@ -557,6 +568,7 @@ public sealed partial class MainWindow
         UpdateStatus();
         UpdatePathBar();
         UpdateGalleryPreview();
+        SchedulePreviewPane();
     }
 
     private void UpdateStatus()
@@ -571,13 +583,13 @@ public sealed partial class MainWindow
 
     private void SortByHeader(SortColumn column)
     {
-        var s = settings.Sort;
+        var s = currentSort;
         ApplySort(s.Column == column ? s with { Ascending = !s.Ascending } : new SortSpec(column, true));
     }
 
     private void UpdateHeaderChevrons()
     {
-        var s = settings.Sort;
+        var s = currentSort;
         string glyph = s.Ascending ? "" : "";
         foreach (var (column, chevron) in sortChevrons) chevron.Glyph = s.Column == column ? glyph : "";
     }

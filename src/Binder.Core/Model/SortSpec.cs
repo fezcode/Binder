@@ -4,14 +4,15 @@ namespace Binder.Core.Model;
 
 public enum SortColumn { Name, Modified, Size, Kind, Created }
 
-public sealed record SortSpec(SortColumn Column, bool Ascending)
+/// <param name="FoldersFirst">Keep folders on top (Windows convention, the default) or sort them in with files.</param>
+public sealed record SortSpec(SortColumn Column, bool Ascending, bool FoldersFirst = true)
 {
     public static SortSpec Default { get; } = new(SortColumn.Name, true);
 
-    /// <summary>Folders on top (Windows convention), then the chosen column, ties broken by natural name order.</summary>
+    /// <summary>Folders on top unless turned off, then the chosen column, ties broken by natural name order.</summary>
     public int Compare(FileEntry a, FileEntry b)
     {
-        if (a.IsFolder != b.IsFolder) return a.IsFolder ? -1 : 1;
+        if (FoldersFirst && a.IsFolder != b.IsFolder) return a.IsFolder ? -1 : 1;
         int byName = NativeMethods.StrCmpLogicalW(a.Name, b.Name);
         int primary = Column switch
         {

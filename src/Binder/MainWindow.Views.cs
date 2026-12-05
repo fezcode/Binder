@@ -17,8 +17,52 @@ public sealed partial class MainWindow
 {
     private ListView? columnLast; // the current folder's column in Columns view
 
+    // This window's view of the folder on screen: each folder remembers its own (settings.FolderViews), and
+    // folders without one use the defaults (settings.View, Sort, GroupBy).
+    private ViewMode currentView;
+    private SortSpec currentSort = SortSpec.Default;
+    private GroupBy currentGroup;
+
+    /// <summary>Remembers the current folder's view, sort and grouping (not for search results: each query is new).</summary>
+    private void RememberCurrentView()
+    {
+        if (tree.Folder is { } folder && Location.KindOf(folder) != LocationKind.Search)
+            settings.RememberView(folder, new FolderView(currentView, currentSort, currentGroup));
+        SaveSettings();
+    }
+
+    /// <summary>Before a folder is shown: its remembered view, sort and grouping (or the defaults).</summary>
+    private void TakeFolderView(string folder)
+    {
+        var v = settings.ViewFor(folder);
+        currentSort = v.Sort;
+        currentGroup = v.Group;
+        tree.Sort(currentSort);
+        tree.SetGroup(v.View == ViewMode.List ? currentGroup : GroupBy.None);
+        SyncToolbarMenus();
+        SyncGroupMenu();
+    }
+
+    private void SyncGroupMenu()
+    {
+        GroupNone.IsChecked = currentGroup == GroupBy.None;
+        GroupKind.IsChecked = currentGroup == GroupBy.Kind;
+        GroupDate.IsChecked = currentGroup == GroupBy.DateModified;
+        GroupSize.IsChecked = currentGroup == GroupBy.Size;
+        GroupMenu.IsEnabled = currentView == ViewMode.List;
+    }
+
+    private void GroupByClick(object sender, RoutedEventArgs e)
+    {
+        currentGroup = Enum.Parse<GroupBy>((string)((FrameworkElement)sender).Tag);
+        tree.SetGroup(currentView == ViewMode.List ? currentGroup : GroupBy.None);
+        SyncRows();
+        SyncGroupMenu();
+        RememberCurrentView();
+    }
+
     /// <summary>The control showing the current folder's rows in the active view.</summary>
-    private ListViewBase ActiveList => settings.View switch
+    private ListViewBase ActiveList => currentView switch
     {
         ViewMode.Icons => IconGrid,
         ViewMode.Gallery => GalleryStrip,
@@ -26,7 +70,7 @@ public sealed partial class MainWindow
         _ => FileList,
     };
 
-    private void ConfigureViews() => ApplyView(settings.View, save: false);
+    private void ConfigureViews() => ApplyView(currentView, save: false);
 
     private void ViewMenuClick(object sender, RoutedEventArgs e) =>
         ApplyView(Enum.Parse<ViewMode>((string)((FrameworkElement)sender).Tag), save: true);
@@ -34,7 +78,7 @@ public sealed partial class MainWindow
     /// <summary>After a navigation: Columns view rebuilds its columns; Gallery shows the first item.</summary>
     private void OnViewNavigated()
     {
-        if (settings.View == ViewMode.Columns) { BuildColumns(); BindRows(); }
+        if (currentView == ViewMode.Columns) { BuildColumns(); BindRows(); }
         UpdateGalleryPreview();
     }
 
@@ -55,8 +99,9 @@ public sealed partial class MainWindow
         GalleryStrip.SelectedItems.Clear();
         columnLast?.SelectedItems.Clear();
         foreach (var vm in rows) vm.IsSelected = false;
-        settings.View = mode;
-        if (save) SaveSettings();
+        currentView = mode;
+        if (save) RememberCurrentView();
+        tree.SetGroup(mode == ViewMode.List ? currentGroup : GroupBy.None); // groups are a List view feature
         if (mode != ViewMode.List)
         {
             // Only List view expands folders in place: the others show the folder's own items.
@@ -71,6 +116,7 @@ public sealed partial class MainWindow
         if (mode == ViewMode.Columns) BuildColumns();
         BindRows();
         SyncViewMenu();
+        SyncGroupMenu();
         SelectPaths(keep);
         UpdateGalleryPreview();
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ActiveList.Focus(FocusState.Programmatic));
@@ -80,9 +126,9 @@ public sealed partial class MainWindow
     private void BindRows()
     {
         FileList.ItemsSource = rows;
-        IconGrid.ItemsSource = settings.View == ViewMode.Icons ? rows : null;
-        GalleryStrip.ItemsSource = settings.View == ViewMode.Gallery ? rows : null;
-        if (columnLast is not null) columnLast.ItemsSource = settings.View == ViewMode.Columns ? rows : null;
+        IconGrid.ItemsSource = currentView == ViewMode.Icons ? rows : null;
+        GalleryStrip.ItemsSource = currentView == ViewMode.Gallery ? rows : null;
+        if (columnLast is not null) columnLast.ItemsSource = currentView == ViewMode.Columns ? rows : null;
     }
 
     /// <summary>Thumbnails and large icons for tiles, loaded as tiles appear.</summary>
@@ -216,7 +262,7 @@ public sealed partial class MainWindow
         async Task Fill()
         {
             var result = await Places.ReadAsync(folder, settings.ShowHidden, default);
-            var items = result.Entries.OrderBy(e => e, Comparer<FileEntry>.Create(settings.Sort.Compare)).Select(e => new RowVm(new TreeRow(e, 0, false, RowNote.None))).ToList();
+            var items = result.Entries.OrderBy(e => e, Comparer<FileEntry>.Create(currentSort.Compare)).Select(e => new RowVm(new TreeRow(e, 0, false, RowNote.None))).ToList();
             column.ItemsSource = items;
             if (items.FirstOrDefault(v => string.Equals(v.Entry.Path.TrimEnd('\\'), highlighted.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) is { } on)
             {
@@ -248,7 +294,7 @@ public sealed partial class MainWindow
                     <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Image Source="{Binding Icon}" Width="16" Height="16" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding Entry.Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="13" />
+                <TextBlock Grid.Column="1" Text="{Binding ShortName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="13" />
                 <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="9" Opacity="{Binding ChevronOpacity}" FontFamily="Segoe Fluent Icons" />
             </Grid>
         </DataTemplate>
@@ -276,7 +322,7 @@ public sealed partial class MainWindow
 
     private void UpdateGalleryPreview()
     {
-        if (settings.View != ViewMode.Gallery) return;
+        if (currentView != ViewMode.Gallery) return;
         var vm = GalleryStrip.SelectedItem as RowVm ?? rows.FirstOrDefault(r => !r.IsNote);
         GalleryImage.Source = null;
         GalleryCaption.Text = vm is null ? "" : $"{vm.Entry.Name}  ·  {vm.KindText}  ·  {vm.SizeText}";
@@ -292,9 +338,9 @@ public sealed partial class MainWindow
 
     private void SyncViewMenu()
     {
-        ViewList.IsChecked = settings.View == ViewMode.List;
-        ViewIcons.IsChecked = settings.View == ViewMode.Icons;
-        ViewColumns.IsChecked = settings.View == ViewMode.Columns;
-        ViewGallery.IsChecked = settings.View == ViewMode.Gallery;
+        ViewList.IsChecked = currentView == ViewMode.List;
+        ViewIcons.IsChecked = currentView == ViewMode.Icons;
+        ViewColumns.IsChecked = currentView == ViewMode.Columns;
+        ViewGallery.IsChecked = currentView == ViewMode.Gallery;
     }
 }

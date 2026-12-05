@@ -81,10 +81,18 @@ public sealed partial class MainWindow
     }
 
     /// <summary>A second, unhurried click on an already-selected name starts rename (not a double-click).</summary>
+    private RowVm? pressedOnlySelected;
+
+    private void NamePointerPressed(object sender, PointerRoutedEventArgs e) =>
+        pressedOnlySelected = ((FrameworkElement)sender).DataContext is RowVm { IsSelected: true } vm && rows.Count(r => r.IsSelected) == 1 ? vm : null;
+
     private void NameTapped(object sender, TappedRoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is not RowVm vm || vm.IsNote || CurrentKind is not (LocationKind.Folder or LocationKind.Search or LocationKind.Recents or LocationKind.Tag)) return;
-        bool wasOnlySelection = vm.IsSelected && rows.Count(r => r.IsSelected) == 1;
+        // Judge by the selection when the button went down: by Tapped this click has already selected the row,
+        // so a first click on an unselected name would otherwise count as the second, slow click.
+        bool wasOnlySelection = ReferenceEquals(pressedOnlySelected, vm);
+        pressedOnlySelected = null;
         slowClick?.Stop();
         if (!wasOnlySelection) return;
         slowClickRow = vm;

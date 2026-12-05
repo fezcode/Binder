@@ -8,6 +8,14 @@ public enum WindowButtonsPosition { Left, Right }
 
 public enum ViewMode { List, Icons, Columns, Gallery }
 
+/// <param name="Used">When it was last set (for dropping the least recently used); not part of equality.</param>
+public sealed record FolderView(ViewMode View, SortSpec Sort, GroupBy Group)
+{
+    public long Used { get; init; }
+    public bool Equals(FolderView? other) => other is not null && View == other.View && Sort == other.Sort && Group == other.Group;
+    public override int GetHashCode() => HashCode.Combine(View, Sort, Group);
+}
+
 /// <summary>User preferences, stored as JSON in %LOCALAPPDATA%\Binder\settings.json.</summary>
 public sealed class BinderSettings
 {
@@ -25,6 +33,16 @@ public sealed class BinderSettings
     public WindowButtonsPosition WindowButtons { get; set; } = WindowButtonsPosition.Left;
     public string Accent { get; set; } = "#B8327A";
     public bool ShowHidden { get; set; }
+    /// <summary>Show file name extensions (".txt"); off hides them, as Explorer can.</summary>
+    public bool ShowExtensions { get; set; } = true;
+    /// <summary>The preview pane on the right of the window.</summary>
+    public bool ShowPreviewPane { get; set; }
+    public double PreviewPaneWidth { get; set; } = 300;
+    /// <summary>Icons view tile image size in DIPs.</summary>
+    public double IconSize { get; set; } = 64;
+    public const double MinIconSize = 32, MaxIconSize = 256;
+    /// <summary>"Calculate all sizes": folders show their total size.</summary>
+    public bool CalculateFolderSizes { get; set; }
     public ThemeChoice Theme { get; set; } = ThemeChoice.Dark;
     /// <summary>How much of the desktop shows through the window, 0 (solid tint) to 1 (clearest acrylic).</summary>
     public double WindowTransparency { get; set; } = 0.14;
@@ -34,6 +52,28 @@ public sealed class BinderSettings
     public bool ReduceTransparency { get; set; }
     public ViewMode View { get; set; } = ViewMode.List;
     public SortSpec Sort { get; set; } = SortSpec.Default;
+    public GroupBy GroupBy { get; set; } = GroupBy.None;
+
+    /// <summary>Folders whose view the user changed (Finder remembers each folder's view), by folder path.</summary>
+    public Dictionary<string, FolderView> FolderViews { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public const int MaxFolderViews = 500;
+
+    /// <summary>The folder's own view if it has one, otherwise the defaults (View, Sort, GroupBy).</summary>
+    public FolderView ViewFor(string folder) =>
+        FolderViews.TryGetValue(Key(folder), out var v) ? v : new FolderView(View, Sort, GroupBy);
+
+    /// <summary>Remembers a folder's view (most recent last; the least recently used is dropped past the cap).</summary>
+    public void RememberView(string folder, FolderView view)
+    {
+        string key = Key(folder);
+        FolderViews.Remove(key);
+        FolderViews[key] = view with { Used = DateTime.UtcNow.Ticks + FolderViews.Count }; // strictly increasing within a burst
+        if (FolderViews.Count > MaxFolderViews)
+            foreach (var old in FolderViews.OrderBy(p => p.Value.Used).Take(FolderViews.Count - MaxFolderViews).Select(p => p.Key).ToList())
+                FolderViews.Remove(old);
+    }
+
+    private static string Key(string folder) => folder.Length > 3 ? folder.TrimEnd('\\') : folder;
     /// <summary>List view widths in DIPs: Name, then each <see cref="ListColumn"/> in enum order.</summary>
     public double[] ColumnWidths { get; set; } = [330, 190, 190, 100, 160, 90];
     /// <summary>The List view's optional columns that are shown.</summary>
@@ -69,6 +109,9 @@ public sealed class BinderSettings
             s.ListColumns = [.. Model.ListColumns.Normalize(s.ListColumns)];
             s.WindowTransparency = Unit(s.WindowTransparency, 0.14);
             s.SidebarTransparency = Unit(s.SidebarTransparency, 0.28);
+            s.IconSize = double.IsFinite(s.IconSize) ? Math.Clamp(s.IconSize, MinIconSize, MaxIconSize) : 64;
+            // JSON gives an ordinal dictionary; paths compare case-insensitively.
+            s.FolderViews = new Dictionary<string, FolderView>(s.FolderViews ?? [], StringComparer.OrdinalIgnoreCase);
             s.Pinned ??= [];
             s.HiddenSidebarItems ??= [];
             s.Sort ??= SortSpec.Default;

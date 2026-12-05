@@ -69,6 +69,7 @@ public sealed partial class MainWindow
         if (single) Add(menu, "Rename", "", BeginRenameSelection, "F2");
         Add(menu, "Move to Recycle Bin", "", () => Fire(() => DeleteSelectionAsync(permanent: false)), "Delete");
         menu.Items.Add(new MenuFlyoutSeparator());
+        if (selected.Count > 1 && CurrentKind == LocationKind.Folder) Add(menu, $"New Folder with Selection ({selected.Count} Items)", "", () => Fire(() => NewFolderWithSelectionAsync()), "Ctrl+Alt+N");
         var tagsMenu = new MenuFlyoutSubItem { Text = "Tags", Icon = Glyph("\uE8EC") };
         FillTagMenu(tagsMenu.Items);
         menu.Items.Add(tagsMenu);

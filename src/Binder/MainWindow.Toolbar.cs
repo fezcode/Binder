@@ -146,7 +146,7 @@ public sealed partial class MainWindow
 
     private void SyncToolbarMenus()
     {
-        var s = settings.Sort;
+        var s = currentSort;
         SortName.IsChecked = s.Column == SortColumn.Name;
         SortModified.IsChecked = s.Column == SortColumn.Modified;
         SortCreated.IsChecked = s.Column == SortColumn.Created;
@@ -157,12 +157,13 @@ public sealed partial class MainWindow
         ShowHiddenItem.IsChecked = settings.ShowHidden;
         ButtonsLeftItem.IsChecked = settings.WindowButtons == WindowButtonsPosition.Left;
         ButtonsRightItem.IsChecked = settings.WindowButtons == WindowButtonsPosition.Right;
+        SyncViewOptionMenus();
     }
 
     internal void ApplySort(SortSpec spec)
     {
-        settings.Sort = spec;
-        SaveSettings();
+        currentSort = spec;
+        RememberCurrentView();
         SyncToolbarMenus();
         OnSortChanged();
     }
@@ -170,11 +171,11 @@ public sealed partial class MainWindow
     private void SortColumnClick(object sender, RoutedEventArgs e)
     {
         var column = Enum.Parse<SortColumn>((string)((FrameworkElement)sender).Tag);
-        ApplySort(settings.Sort with { Column = column });
+        ApplySort(currentSort with { Column = column });
     }
 
     private void SortDirectionClick(object sender, RoutedEventArgs e) =>
-        ApplySort(settings.Sort with { Ascending = ReferenceEquals(sender, SortAscending) });
+        ApplySort(currentSort with { Ascending = ReferenceEquals(sender, SortAscending) });
 
     internal void SetShowHidden(bool show)
     {

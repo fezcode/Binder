@@ -1,0 +1,47 @@
+using Binder.Core.Model;
+using Binder.Core.Settings;
+
+namespace Binder.Core.Tests;
+
+public class FolderViewTests
+{
+    [Fact]
+    public void UnknownFolder_UsesTheDefaults()
+    {
+        var s = new BinderSettings { View = ViewMode.Icons, Sort = new SortSpec(SortColumn.Size, false), GroupBy = GroupBy.Kind };
+        var v = s.ViewFor(@"C:\New");
+        Assert.Equal(new FolderView(ViewMode.Icons, new SortSpec(SortColumn.Size, false), GroupBy.Kind), v);
+    }
+
+    [Fact]
+    public void RememberedFolder_KeepsItsOwnView_CaseAndSlashInsensitive()
+    {
+        var s = new BinderSettings();
+        s.RememberView(@"C:\Photos\", new FolderView(ViewMode.Gallery, SortSpec.Default with { Column = SortColumn.Modified }, GroupBy.DateModified));
+        Assert.Equal(ViewMode.Gallery, s.ViewFor(@"c:\photos").View);
+        Assert.Equal(ViewMode.List, s.ViewFor(@"C:\Other").View);
+    }
+
+    [Fact]
+    public void Memory_IsCapped_DroppingTheLeastRecentlyUsed()
+    {
+        var s = new BinderSettings();
+        for (int i = 0; i < BinderSettings.MaxFolderViews + 10; i++)
+            s.RememberView($@"C:\F{i}", new FolderView(ViewMode.Icons, SortSpec.Default, GroupBy.None));
+        Assert.Equal(BinderSettings.MaxFolderViews, s.FolderViews.Count);
+        Assert.Equal(ViewMode.List, s.ViewFor(@"C:\F0").View);   // oldest forgotten
+        Assert.Equal(ViewMode.Icons, s.ViewFor($@"C:\F{BinderSettings.MaxFolderViews + 9}").View);
+    }
+
+    [Fact]
+    public void FolderViews_RoundTrip()
+    {
+        using var t = new TempTree();
+        string file = t.File("settings.json");
+        var s = new BinderSettings();
+        s.RememberView(@"D:\Music", new FolderView(ViewMode.Columns, new SortSpec(SortColumn.Kind, true, false), GroupBy.Size));
+        s.Save(file);
+        var r = BinderSettings.Load(file);
+        Assert.Equal(new FolderView(ViewMode.Columns, new SortSpec(SortColumn.Kind, true, false), GroupBy.Size), r.ViewFor(@"D:\Music"));
+    }
+}

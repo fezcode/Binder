@@ -46,6 +46,8 @@ public sealed partial class MainWindow
             case VirtualKey.Tab when ctrl: CycleTab(shift ? -1 : 1); break;
             case (VirtualKey)188 when ctrl: _ = ShowSettingsAsync(); break; // Ctrl+,
             case (VirtualKey)190 when ctrl && shift: SetShowHidden(!settings.ShowHidden); break; // Ctrl+Shift+.
+            case VirtualKey.P when ctrl && shift: SetPreviewPane(!settings.ShowPreviewPane); break;
+            case VirtualKey.I when ctrl && shift && !TextBoxFocused: InvertSelection(); break;
             default:
                 if (!TextBoxFocused && FileCommand(e.Key, ctrl, shift)) break;
                 return;
@@ -65,6 +67,7 @@ public sealed partial class MainWindow
             case VirtualKey.Z when ctrl && !shift: Fire(() => operations.UndoAsync()); return true;
             case VirtualKey.Y when ctrl && !shift: Fire(() => operations.RedoAsync()); return true;
             case VirtualKey.N when ctrl && shift: Fire(() => NewItemAsync(folderItem: true)); return true;
+            case VirtualKey.N when ctrl && IsDown(VirtualKey.Menu): Fire(() => NewFolderWithSelectionAsync()); return true; // Ctrl+Alt+N
             case VirtualKey.F2 when !ctrl: BeginRenameSelection(); return true;
             case VirtualKey.Delete when !ctrl: Fire(() => DeleteSelectionAsync(permanent: shift)); return true;
             default: return false;

@@ -95,8 +95,8 @@ public sealed partial class RowVm : INotifyPropertyChanged
     public double ChevronOpacity => row.Entry.IsFolder && !IsNote ? 1 : 0;
     public double ChevronAngle => row.IsExpanded ? 90 : 0;
     public double IconOpacity => IsNote ? 0 : 1;
-    public FontStyle NameStyle => IsNote ? FontStyle.Italic : FontStyle.Normal;
-    public double TextOpacity => IsNote ? 0.55 : 1;
+    public FontStyle NameStyle => IsNote && row.Note != RowNote.Group ? FontStyle.Italic : FontStyle.Normal;
+    public double TextOpacity => row.Note == RowNote.Group ? 0.7 : IsNote ? 0.55 : 1;
 
     public string BaseName => row.Note switch
     {
@@ -104,13 +104,31 @@ public sealed partial class RowVm : INotifyPropertyChanged
         RowNote.AccessDenied => "You don't have permission to see this folder.",
         RowNote.Empty => "Empty folder",
         RowNote.Error => "Couldn't read this folder.",
-        _ => row.Entry.Name,
+        RowNote.Group => row.Entry.Name,
+        _ => ShortName,
     };
+
+    /// <summary>App-wide "Show File Extensions" (set by the window before rows are rebuilt).</summary>
+    public static bool ShowExtensions { get; set; } = true;
+
+    /// <summary>The name as shown in every view: without the file extension when extensions are hidden.</summary>
+    public string ShortName => DisplayNames.Display(row.Entry.Name, row.Entry.IsFolder, ShowExtensions);
 
     public string DisplayName { get => displayName; private set => Set(ref displayName, value); }
     public string DateText => IsNote ? "" : DateFormatter.Modified(row.Entry.Modified, DateTime.Now, Culture);
     public string CreatedText => IsNote || row.Entry.Created is not { } c ? "" : DateFormatter.Modified(c, DateTime.Now, Culture);
-    public string SizeText => IsNote ? "" : SizeFormatter.Item(row.Entry.Size, row.Entry.IsFolder, Culture);
+    public string SizeText => IsNote ? ""
+        : row.Entry.IsFolder && folderSize is { } total ? SizeFormatter.Item(total, false, Culture)
+        : SizeFormatter.Item(row.Entry.Size, row.Entry.IsFolder, Culture);
+
+    private long? folderSize;
+    /// <summary>Calculate All Sizes: a folder's total, once worked out (null shows "--").</summary>
+    public long? FolderSize
+    {
+        get => folderSize;
+        set { if (folderSize != value) { folderSize = value; Raise(nameof(SizeText)); } }
+    }
+    public bool FolderSizeRequested { get; set; }
     /// <summary>The kind, or the entry's context when it has one ("Deleted from …", "In …" for search hits).</summary>
     public string KindText => IsNote ? "" : row.Entry.Detail ?? row.Entry.Kind;
 

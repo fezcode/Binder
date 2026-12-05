@@ -1,6 +1,6 @@
 namespace Binder.Core.Model;
 
-public enum RowNote { None, Loading, AccessDenied, Empty, Error }
+public enum RowNote { None, Loading, AccessDenied, Empty, Error, Group }
 
 /// <summary>
 /// One visible row. For a note row (Loading / AccessDenied / Empty) <see cref="Entry"/> is the folder the
@@ -8,7 +8,7 @@ public enum RowNote { None, Loading, AccessDenied, Empty, Error }
 /// </summary>
 public sealed record TreeRow(FileEntry Entry, int Depth, bool IsExpanded, RowNote Note)
 {
-    /// <summary>Stable identity for list diffing.</summary>
+    /// <summary>Stable identity for list diffing. A Group row's Entry is a stand-in whose Name is the group title.</summary>
     public string Key => Note == RowNote.None ? Entry.Path : Entry.Path + "|" + Note;
 }
 
@@ -25,6 +25,7 @@ public sealed class ExpandableTree
     private string? folder;
     private IReadOnlyList<FileEntry> root = [];
     private SortSpec sort = SortSpec.Default;
+    private GroupBy group = GroupBy.None;
 
     public IReadOnlyList<TreeRow> Rows { get; private set; } = [];
     public IReadOnlyCollection<string> ExpandedPaths => visibleExpanded;
@@ -72,6 +73,16 @@ public sealed class ExpandableTree
     public void Sort(SortSpec spec)
     {
         sort = spec;
+        Rebuild();
+    }
+
+    public GroupBy CurrentGroup => group;
+
+    /// <summary>Top-level items under group headers (Finder's "Use Groups"); expanded folders stay under their group.</summary>
+    public void SetGroup(GroupBy by)
+    {
+        if (group == by) return;
+        group = by;
         Rebuild();
     }
 
@@ -124,7 +135,14 @@ public sealed class ExpandableTree
         rebuildPending = false;
         var rows = new List<TreeRow>();
         visibleExpanded.Clear();
-        Walk(root, 0, rows);
+        if (group == GroupBy.None) Walk(root, 0, rows);
+        else
+            foreach (var g in Grouping.Group(root, group, DateTime.Now, sort.Compare))
+            {
+                var header = new FileEntry((folder ?? "") + "\0group:" + g.Title, g.Title, false, null, default, "", false);
+                rows.Add(new TreeRow(header, 0, false, RowNote.Group));
+                Walk(g.Entries, 0, rows);
+            }
         Rows = rows;
         RowsChanged?.Invoke();
     }

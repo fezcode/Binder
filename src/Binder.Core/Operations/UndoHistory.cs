@@ -8,6 +8,8 @@ public abstract record UndoEntry(string Description)
     public sealed record Renamed(string OldPath, string NewPath) : UndoEntry("Rename");
     public sealed record Created(string Path, bool Folder) : UndoEntry(Folder ? "New Folder" : "New File");
     public sealed record Recycled(IReadOnlyList<string> OriginalPaths, DateTime AtUtc) : UndoEntry("Move to Recycle Bin");
+    /// <summary>Several steps undone as one, last step first (redone first step first).</summary>
+    public sealed record Steps(string Label, IReadOnlyList<UndoEntry> Parts) : UndoEntry(Label);
 }
 
 /// <param name="NotUndone">Items left as they were because undoing them would have overwritten something.</param>
@@ -61,6 +63,7 @@ public sealed class UndoHistory
             UndoEntry.Copied c => c.Pairs.Where(p => Kept(undoing ? p.To : p.From)).ToList() is { Count: > 0 } k ? new UndoEntry.Copied(k) : null,
             UndoEntry.Moved m => m.Pairs.Where(p => Kept(undoing ? p.To : p.From)).ToList() is { Count: > 0 } k ? new UndoEntry.Moved(k) : null,
             UndoEntry.Recycled r => r.OriginalPaths.Where(Kept).ToList() is { Count: > 0 } k ? r with { OriginalPaths = k } : null,
+            // A grouped step only partly undone can't be redone safely as a whole.
             _ => null, // single-item entries (rename, new item): it either happened or it didn't
         };
         return reduced;
@@ -83,6 +86,18 @@ public sealed class UndoHistory
                 foreach (var p in rc.OriginalPaths)
                     if (await RecycleBin.RestoreAsync(p, rc.AtUtc) is null) left.Add(p);
                 return left;
+            case UndoEntry.Steps s:
+                // Last step first; stop at the first step that couldn't be fully undone, so an earlier step
+                // (e.g. removing a new folder) never runs while a later one left items behind in it.
+                foreach (var part in s.Parts.Reverse())
+                {
+                    if (part is UndoEntry.Created { Folder: true } folder && Directory.Exists(folder.Path)
+                        && Directory.EnumerateFileSystemEntries(folder.Path).Any())
+                        return [folder.Path]; // something is still inside: keep the folder
+                    var partLeft = await ReverseAsync(part);
+                    if (partLeft.Count > 0) return partLeft;
+                }
+                return [];
             default:
                 return [];
         }
@@ -113,6 +128,13 @@ public sealed class UndoHistory
                 return made.Failures.Select(f => f.Path).ToList();
             case UndoEntry.Recycled rc:
                 return await RecycleAsync(rc.OriginalPaths);
+            case UndoEntry.Steps s:
+                foreach (var part in s.Parts)
+                {
+                    var partLeft = await ReapplyAsync(part);
+                    if (partLeft.Count > 0) return partLeft;
+                }
+                return [];
             default:
                 return [];
         }

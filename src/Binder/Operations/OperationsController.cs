@@ -171,6 +171,23 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         return created;
     }
 
+    /// <summary>New Folder with Selection: a new folder beside the items, holding them. Returns the folder (to rename).</summary>
+    public async Task<string?> NewFolderWithItemsAsync(IReadOnlyList<string> items)
+    {
+        string parent = Path.GetDirectoryName(items[0].TrimEnd('\\'))!;
+        string? folder = null;
+        await RunAsync("Moving", async (progress, ct) =>
+        {
+            var made = await Folders.WithItemsAsync(parent, items, progress, ct);
+            if (made.Folder is null) { Report(made.Moved, "created"); return []; }
+            Report(made.Moved, "moved");
+            folder = made.Folder;
+            history.Record(made.Undo!);
+            return [folder];
+        });
+        return folder;
+    }
+
     public Task CompressAsync(IReadOnlyList<string> paths) =>
         RunAsync("Compressing", async (progress, ct) =>
         {

@@ -208,7 +208,11 @@ public sealed partial class MainWindow
 
     private void OpenTerminalClick(object sender, RoutedEventArgs e)
     {
-        if (history.Current is not { } folder) return;
+        if (history.Current is { } folder) OpenTerminalAt(folder);
+    }
+
+    private static void OpenTerminalAt(string folder)
+    {
         try
         {
             Process.Start(new ProcessStartInfo("wt.exe", ["-d", folder]) { UseShellExecute = true })?.Dispose();

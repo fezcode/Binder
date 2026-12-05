@@ -88,13 +88,49 @@ public sealed partial class MainWindow
                 button.Click += (_, _) => NavigateTo(crumb.Path);
                 AttachDropTarget(button, () => crumb.Path);
             }
+            string path = crumb.Path;
+            bool crumbIsFile = isFile;
+            button.RightTapped += (_, e) => { e.Handled = true; CrumbMenu(path, crumbIsFile).ShowAt(button, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.TopEdgeAlignedLeft }); /* the bar is at the bottom: open upwards */ };
             Crumbs.Children.Add(button);
             crumbParts.Add(button);
 
-            string path = crumb.Path;
             _ = SetCrumbIcon(image, path, !isFile);
         }
         FitCrumbs();
+    }
+
+    /// <summary>
+    /// Right-click on a part of the path: open it (here, in a tab or a window), copy its path, open a terminal there,
+    /// pin it, its properties, and the full Windows menu. Virtual places (This PC, Recents…) get the open commands.
+    /// </summary>
+    private MenuFlyout CrumbMenu(string path, bool isFile)
+    {
+        var menu = NewMenu();
+        bool real = Location.KindOf(path) == LocationKind.Folder && !isFile;
+        if (isFile)
+        {
+            Add(menu, "Open", "", () => { if (Binder.Core.Shell.Launcher.Open(path) is { } error) ShowBanner(error); });
+            Add(menu, "Show in Folder", "", () => NavigateTo(Path.GetDirectoryName(path)!));
+        }
+        else
+        {
+            Add(menu, "Open", "", () => NavigateTo(path));
+            Add(menu, "Open in New Tab", "", () => OpenTab(path));
+            Add(menu, "Open in New Window", "", () => App.Current.OpenWindow(path));
+        }
+        if (Location.IsVirtual(path)) return menu;
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add(menu, "Copy Path", "", () => CopyText(path));
+        if (real)
+        {
+            Add(menu, "Open in Terminal", "", () => OpenTerminalAt(path));
+            Add(menu, "Pin to Sidebar", "", () => PinFolder(path));
+            Add(menu, "Add to Favorites", "", () => AddFavorite(path));
+        }
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add(menu, "Properties", "", () => ShowProperties(path));
+        Add(menu, "More options", "", () => ShowNativeMenu([path]));
+        return menu;
     }
 
     private async Task SetCrumbIcon(Image image, string path, bool isFolder)

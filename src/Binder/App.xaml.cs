@@ -63,6 +63,19 @@ public partial class App : Application
             Exit();
             return;
         }
+        // Used by the installer (fresh installs) and uninstaller: put the "binder" command on the user's PATH or take
+        // it off, and quit. Settings > Terminal has the same switch.
+        if (cli.Contains("--add-to-path", StringComparer.OrdinalIgnoreCase) || cli.Contains("--remove-from-path", StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var cliPath = new Binder.Core.Shell.CommandLinePath(Binder.Core.Shell.CommandLinePath.DefaultBinFolder);
+                if (cli.Contains("--add-to-path", StringComparer.OrdinalIgnoreCase)) cliPath.Add(); else cliPath.Remove();
+            }
+            catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException) { Log("path", e); }
+            Exit();
+            return;
+        }
         string? path = cli.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
         // The running instance has a different working directory: send a full path.
         if (path is not null && !path.StartsWith("::", StringComparison.Ordinal) && !path.Contains(':') && !path.StartsWith(@"\\", StringComparison.Ordinal))

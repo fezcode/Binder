@@ -137,7 +137,7 @@ back and forward, and a pane for each area.
 | Views | List columns, icon size, folder sizes |
 | Files & Folders | Filename extensions, hidden files |
 | Network | Network in the sidebar, Map and Disconnect Network Drive |
-| Terminal | Windows Terminal, PowerShell 7, Windows PowerShell, Command Prompt or a custom command |
+| Terminal | Windows Terminal, PowerShell 7, Windows PowerShell, Command Prompt or a custom command; the `binder` command on PATH (`binder .` opens the current folder) |
 | Menubar | Binder's menus in the Hisashi menubar, when it's running |
 | Keyboard | Every shortcut |
 | Replace Explorer | Open folders, drives and Win+E with Binder, and put Explorer back |

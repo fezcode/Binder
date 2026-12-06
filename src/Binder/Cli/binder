@@ -1,0 +1,3 @@
+#!/bin/sh
+# Starts Binder from Git Bash or MSYS: "binder", "binder .", "binder /d/Work". Returns at once.
+"$(dirname "$0")/../Binder.exe" "$@" &

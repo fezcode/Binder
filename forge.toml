@@ -96,6 +96,28 @@ timeout  = 30
 on_error = "ignore"
 modes    = ["uninstall"]
 
+# A fresh install puts the "binder" command (just ${INSTALLDIR}/bin) on the user's PATH; upgrades keep whatever the
+# user chose in Settings > Terminal. Uninstalling always takes it off.
+[[run]]
+when     = "after_install"
+exe      = "${INSTALLDIR}/Binder.exe"
+args     = ["--add-to-path"]
+wait     = true
+hidden   = true
+timeout  = 30
+on_error = "ignore"
+modes    = ["install"]
+
+[[run]]
+when     = "before_uninstall"
+exe      = "${INSTALLDIR}/Binder.exe"
+args     = ["--remove-from-path"]
+wait     = true
+hidden   = true
+timeout  = 30
+on_error = "ignore"
+modes    = ["uninstall"]
+
 [[shortcuts]]
 target   = "${INSTALLDIR}/Binder.exe"
 location = "${DESKTOP}/Binder.lnk"

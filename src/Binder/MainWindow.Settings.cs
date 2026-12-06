@@ -51,7 +51,7 @@ public sealed partial class MainWindow
         ],
         [
             new("network", "Network", "\uE774", "#40D0C0", "#14967F", "network connections map drive disconnect share server", w => w.NetworkPane()),
-            new("terminal", "Terminal", "\uE756", "#4A4A4F", "#1C1C1E", "terminal open in terminal powershell cmd command prompt custom wt", w => w.TerminalPane()),
+            new("terminal", "Terminal", "\uE756", "#4A4A4F", "#1C1C1E", "terminal open in terminal powershell cmd command prompt custom wt path cli command line binder command", w => w.TerminalPane()),
             new("menubar", "Menubar", "\uE700", "#FF7A6B", "#E0443A", "menubar hisashi menus hoswl", w => w.MenubarPane()),
             new("keyboard", "Keyboard", "\uE765", "#B0B0B6", "#77777D", "keyboard shortcuts keys", w => w.KeyboardPane()),
         ],
@@ -802,6 +802,30 @@ public sealed partial class MainWindow
             customRow));
         page.Children.Add(check);
         CheckTerminal();
+
+        var cliPath = new Binder.Core.Shell.CommandLinePath(Binder.Core.Shell.CommandLinePath.DefaultBinFolder);
+        bool installed = File.Exists(Path.Combine(cliPath.BinFolder, "binder.cmd"));
+        bool cliOn = false;
+        try { cliOn = cliPath.IsOn; } catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
+        ToggleSwitch? cliSwitch = null;
+        cliSwitch = Switch(cliOn, on =>
+        {
+            try
+            {
+                if (on) cliPath.Add(); else cliPath.Remove();
+                ShowBanner(on ? "Open a new terminal and type binder (or binder . for the current folder)." : "binder is no longer on your PATH.");
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+            {
+                ShowBanner("Couldn't change your PATH: " + ex.Message);
+            }
+        });
+        cliSwitch.IsEnabled = installed;
+        page.Children.Add(Group("Command line",
+            Row("Add binder to PATH", "Type binder in any terminal to open a window, binder . for the current folder, or binder followed by a path.", cliSwitch)));
+        page.Children.Add(Note(installed
+            ? $"Only your own PATH changes (no administrator rights): it gets {ShortPath(cliPath.BinFolder)}, which holds just the binder command. Terminals that are already open need restarting."
+            : "This copy of Binder has no binder command beside it. Install Binder with its installer to use it."));
         return page;
     }
 

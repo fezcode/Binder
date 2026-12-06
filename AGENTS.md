@@ -126,6 +126,15 @@ Every key also needs a `ThemePalette.HighContrastRoles` entry: under a Windows h
 brushes take system contrast colours. Don't subscribe to `AccessibilitySettings.HighContrastChanged`
 (unpackaged apps crash at start); `UISettings.ColorValuesChanged` fires for it.
 
+## The binder command
+
+`bin\` beside Binder.exe holds only `binder.cmd` (cmd, PowerShell) and `binder` (Git Bash), which start
+Binder.exe with their arguments and return at once. `CommandLinePath` adds or removes that folder in the
+user's own PATH (HKCU\Environment, keeping the value's REG_EXPAND_SZ kind) and broadcasts WM_SETTINGCHANGE.
+Settings > Terminal has the switch; `--add-to-path` runs after a fresh install only (upgrades keep the user's
+choice) and `--remove-from-path` before uninstall. Never put the install folder itself on PATH: its runtime
+DLLs would be found by other programs. Tests use `HKCU\Software\BinderTests\…`, never the real PATH.
+
 ## Open in Terminal
 
 `Terminal.TryCommand` builds every terminal start: no shell execute, the folder as working directory and

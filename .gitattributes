@@ -1,0 +1,2 @@
+src/Binder/Cli/binder text eol=lf
+src/Binder/Cli/binder.cmd text eol=crlf

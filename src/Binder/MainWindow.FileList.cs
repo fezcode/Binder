@@ -55,7 +55,7 @@ public sealed partial class MainWindow
         tree.Sort(currentSort);
         UpdateHeaderChevrons();
         FileList.ItemsSource = rows;
-        watcher.Changed += () => DispatcherQueue.TryEnqueue(() => { ForgetFolderSizes(); _ = RefreshAsync(); });
+        watcher.Changed += () => DispatcherQueue.TryEnqueue(() => { ForgetFolderSizes(); RefreshForChange(); });
         Closed += (_, _) => watcher.Dispose();
     }
 
@@ -86,7 +86,56 @@ public sealed partial class MainWindow
             settings.ColumnWidths = columns.ToArray();
             SaveSettings();
         };
+        splitter.DoubleClicked += () => FitColumn(column);
     }
+
+    /// <summary>
+    /// Double-click on a divider: the column becomes as wide as its widest cell (every row, not only those on
+    /// screen) or its title, as in Finder and Explorer.
+    /// </summary>
+    private void FitColumn(int column)
+    {
+        const double cellPadding = 24, headerExtra = 34; // the cells' 12 px each side; the title's margin and sort arrow
+        double widest;
+        if (column == 0)
+        {
+            // Indent, chevron, icon and the spacing between them, then the name (in full, not middle-truncated).
+            widest = Measure("Name") + headerExtra;
+            foreach (var vm in rows)
+                widest = Math.Max(widest, vm.Indent.Left + 4 + 20 + 4 + 18 + 4 + Measure(vm.IsNote ? vm.DisplayName : vm.ShortName) + (vm.TagBrushes.Count > 0 ? 10 + 6 * vm.TagBrushes.Count : 0) + 16);
+        }
+        else
+        {
+            var c = (ListColumn)(column - 1);
+            widest = Measure(ListColumns.Title(c)) + headerExtra;
+            if (c == ListColumn.Tags) widest = Math.Max(widest, 90);
+            else
+                foreach (var vm in rows)
+                    if (CellText(vm, c) is { Length: > 0 } text) widest = Math.Max(widest, Measure(text) + cellPadding + (c == ListColumn.Size ? 4 : 0));
+        }
+        columns.Set(column, Math.Ceiling(widest));
+        if (column == 0) RefitNames();
+        settings.ColumnWidths = columns.ToArray();
+        SaveSettings();
+    }
+
+    private static string? CellText(RowVm vm, ListColumn c) => c switch
+    {
+        ListColumn.Modified => vm.DateText,
+        ListColumn.Created => vm.CreatedText,
+        ListColumn.Size => vm.SizeText,
+        ListColumn.Kind => vm.KindText,
+        ListColumn.Dimensions => vm.DimensionsText,
+        ListColumn.Duration => vm.DurationText,
+        ListColumn.Authors => vm.AuthorsText,
+        ListColumn.Accessed => vm.AccessedText,
+        ListColumn.Extension => vm.ExtensionText,
+        ListColumn.Where => vm.WhereText,
+        ListColumn.Attributes => vm.AttributesText,
+        ListColumn.Comments => vm.CommentText,
+        ListColumn.Owner => vm.OwnerText,
+        _ => null,
+    };
 
     private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
     {
@@ -183,6 +232,9 @@ public sealed partial class MainWindow
     partial void OnNavigated(string folder) => _ = LoadFolderAsync(folder);
 
 
+    /// <summary>The folder shown before the current navigation (see <see cref="NavigateTo"/>).</summary>
+    private string? cameFrom;
+
     private async Task LoadFolderAsync(string folder)
     {
         var token = loads.Begin();
@@ -208,12 +260,22 @@ public sealed partial class MainWindow
 
         deepWalk?.Cancel();
         RestartFolderSizes(); // totals for the folder we left aren't needed any more
-        TakeFolderView(folder);
-        tree.SetRoot(folder, result.Entries);
+        using (tree.Batch()) // the folder's view and its entries in one sort and rebuild, not one per change
+        {
+            TakeFolderView(folder);
+            tree.SetRoot(folder, result.Entries);
+        }
         loadingFolder = null; // shown now: changes apply to it as usual
         SyncRows(forceReset: true);
         if (ArrivalView(folder) is var wanted && wanted != currentView) ApplyView(wanted, save: false);
-        if (rows.Count > 0) ActiveList.ScrollIntoView(rows[0]);
+        string? backTo = Locations.ChildToward(folder, cameFrom);
+        cameFrom = null;
+        if (backTo is not null && rows.FirstOrDefault(r => !r.IsNote && string.Equals(r.Entry.Path, backTo, StringComparison.OrdinalIgnoreCase)) is { } child)
+        {
+            ActiveList.SelectedItem = child;
+            ActiveList.ScrollIntoView(child, ScrollIntoViewAlignment.Default);
+        }
+        else if (rows.Count > 0) ActiveList.ScrollIntoView(rows[0]);
         SchedulePreviewPane();
         freeBytes = kind is LocationKind.Folder or LocationKind.Zip ? await Task.Run(() => FreeSpace(folder)) : null;
         if (!loads.IsCurrent(token)) return;
@@ -297,7 +359,63 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Re-reads the folder and every expanded sub-folder after a change on disk (or F5).</summary>
-    private async Task RefreshAsync()
+    private Task? refreshing;
+    private bool refreshAgain;
+    private DateTime lastRefreshAt;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? changeRefresh;
+
+    /// <summary>
+    /// A change on disk: refresh, but at most about once a second. A folder being written to (a download, a build, a
+    /// log) used to refresh several times a second, each a full re-read, sort and diff of every row.
+    /// </summary>
+    private void RefreshForChange()
+    {
+        var wait = TimeSpan.FromSeconds(1) - (DateTime.UtcNow - lastRefreshAt);
+        if (wait <= TimeSpan.Zero) { _ = RefreshAsync(); return; }
+        if (changeRefresh is null)
+        {
+            changeRefresh = DispatcherQueue.CreateTimer();
+            changeRefresh.IsRepeating = false;
+            changeRefresh.Tick += (_, _) => _ = RefreshAsync();
+        }
+        if (changeRefresh.IsRunning) return;
+        changeRefresh.Interval = wait;
+        changeRefresh.Start();
+    }
+
+    /// <summary>Re-reads the shown folder and its expanded sub-folders. One at a time: a request while one runs makes
+    /// it run once more when done (and waits for that), instead of several reads racing each other.</summary>
+    private Task RefreshAsync()
+    {
+        if (refreshing is { } cycle)
+        {
+            refreshAgain = true; // the running cycle reads once more before it completes
+            return cycle;
+        }
+        var started = RefreshCycleAsync();
+        // A cycle that finished at once (nothing to read) has already cleared the field: don't park it there.
+        if (!started.IsCompleted) refreshing = started;
+        return started;
+    }
+
+    private async Task RefreshCycleAsync()
+    {
+        try
+        {
+            do
+            {
+                refreshAgain = false;
+                await RefreshOnceAsync();
+            } while (refreshAgain);
+        }
+        finally
+        {
+            refreshing = null;
+            lastRefreshAt = DateTime.UtcNow;
+        }
+    }
+
+    private async Task RefreshOnceAsync()
     {
         if (tree.Folder is not { } folder || Location.KindOf(folder) == LocationKind.Search) return;
         var expanded = tree.ExpandedPaths.ToList();
@@ -425,13 +543,13 @@ public sealed partial class MainWindow
                 vm.Icon = IconImages.ToImageSource(icon);
                 if (Location.KindOf(entry.Path) != LocationKind.Folder) return;
                 // A badge from OneDrive, Git or another app replaces the shared icon for this one item.
-                if (await IconProvider.GetWithOverlayAsync(entry.Path, entry.IsFolder) is { } badged) vm.Icon = IconImages.ToImageSource(badged);
-                if (!entry.IsFolder && !vm.CloudRequested) // attributes only: nothing is downloaded
+                if (!entry.IsFolder && !vm.CloudRequested) // from the attributes read with the folder: no disk call per row
                 {
                     vm.CloudRequested = true;
-                    string path = entry.Path;
-                    vm.Cloud = await Task.Run(() => Binder.Core.Polish.CloudFiles.StateOf(path));
+                    vm.Cloud = Binder.Core.Polish.CloudFiles.State(entry.Attributes, Binder.Core.Polish.CloudFiles.InSyncRoot(entry.Path));
                 }
+                if (vm.Discarded) return;
+                if (await IconProvider.GetWithOverlayAsync(entry.Path, entry.IsFolder, () => !vm.Discarded) is { } badged && !vm.Discarded) vm.Icon = IconImages.ToImageSource(badged);
             }
             catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException or ArgumentException) { }
         }
@@ -592,8 +710,14 @@ public sealed partial class MainWindow
         // While a selection box is out, every row it touches changes the selection: the status bar, path bar,
         // previews and menubar catch up a few times a second, and once more when the box is let go.
         if (marqueeActive) { ScheduleSelectionSettled(); return; }
-        SelectionSettled();
+        // Once per burst: Select All, Invert Selection and Select by Pattern add items one at a time, and each raised
+        // a full status/path bar/preview update. Queued behind the input, so a single click still updates at once.
+        if (settlePending) return;
+        settlePending = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { settlePending = false; SelectionSettled(); });
     }
+
+    private bool settlePending;
 
     private void SelectionSettled()
     {
@@ -619,8 +743,10 @@ public sealed partial class MainWindow
 
     private void UpdateStatus()
     {
-        int total = rows.Count(r => !r.IsNote);
-        int selected = ActiveList.SelectedItems.OfType<RowVm>().Count(r => !r.IsNote);
+        // From the rows' own IsSelected (kept by FileListSelectionChanged), not one WinRT call per selected item.
+        int total = 0, selected = 0;
+        foreach (var r in rows)
+            if (!r.IsNote) { total++; if (r.IsSelected) selected++; }
         StatusLine.Text = StatusText.Build(selected, total, freeBytes, CultureInfo.CurrentCulture) + (searching ? " — searching…" : "");
         MenubarChanged();
     }

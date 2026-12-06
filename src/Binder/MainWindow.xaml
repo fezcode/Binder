@@ -92,6 +92,22 @@
                 </Grid>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+                    <!-- File operations: appears with the first operation; a ring while one runs; the list on click. -->
+                    <Border x:Name="OperationsPill" Visibility="Collapsed" Background="{StaticResource PillBackground}" CornerRadius="{StaticResource PillRadius}"
+                            BorderBrush="{StaticResource PillBorder}" BorderThickness="1" Height="40">
+                        <Button x:Name="OperationsButton" Style="{StaticResource GhostButton}" Width="44" ToolTipService.ToolTip="Operations">
+                            <Grid Width="24" Height="24">
+                                <ProgressRing x:Name="OperationsRing" Width="24" Height="24" IsIndeterminate="False" Minimum="0" Maximum="1"
+                                              Foreground="{StaticResource AccentBrush}" Visibility="Collapsed" />
+                                <FontIcon Glyph="&#xE8AB;" FontSize="13" FontFamily="{StaticResource IconFont}" />
+                            </Grid>
+                            <Button.Flyout>
+                                <Flyout x:Name="OperationsFlyout" Placement="BottomEdgeAlignedRight" Opening="OperationsFlyoutOpening">
+                                    <StackPanel x:Name="OperationsList" Width="340" Spacing="10" />
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Border>
                     <!-- Sort / list options -->
                     <Border x:Name="SortPill" Background="{StaticResource PillBackground}" CornerRadius="{StaticResource PillRadius}"
                             BorderBrush="{StaticResource PillBorder}" BorderThickness="1" Height="40">
@@ -478,23 +494,6 @@
 
                 <TextBlock x:Name="ListMessage" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
                            Foreground="{StaticResource SecondaryText}" FontSize="14" />
-
-                <!-- File operation progress: appears when an operation runs longer than 400 ms. -->
-                <Border x:Name="ProgressPanel" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,14"
-                        Background="{StaticResource PopupBackground}" BorderBrush="{StaticResource PopupBorder}" BorderThickness="1" CornerRadius="14" Padding="16,10" MinWidth="380">
-                    <Grid ColumnSpacing="14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="8" VerticalAlignment="Center">
-                            <TextBlock x:Name="ProgressText" Foreground="{StaticResource PrimaryText}" FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="460" />
-                            <ProgressBar x:Name="ProgressBarControl" Minimum="0" Maximum="1" Foreground="{StaticResource AccentBrush}" CornerRadius="3" />
-                        </StackPanel>
-                        <Button x:Name="ProgressCancel" Grid.Column="1" Content="Cancel" Style="{StaticResource GhostButton}" Height="30" Padding="14,0"
-                                Background="{StaticResource SecondaryButton}" CornerRadius="15" VerticalAlignment="Center" Click="ProgressCancelClick" />
-                    </Grid>
-                </Border>
 
                 <Border x:Name="Banner" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,12"
                         Background="{StaticResource BannerBackground}" BorderBrush="{StaticResource BannerBorder}" BorderThickness="1" CornerRadius="10" Padding="14,8">

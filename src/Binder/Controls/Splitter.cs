@@ -16,6 +16,10 @@ public sealed partial class Splitter : Grid
     public event Action<double>? Dragged;
     public event Action? DragCompleted;
     public event Action? DragStarted;
+    /// <summary>A double-click on the grip (a column divider fits its column to the content).</summary>
+    public event Action? DoubleClicked;
+    private DateTime lastPress;
+    private double lastPressX;
 
     public Splitter()
     {
@@ -31,6 +35,15 @@ public sealed partial class Splitter : Grid
     private void OnPressed(object sender, PointerRoutedEventArgs e)
     {
         startX = e.GetCurrentPoint(null).Position.X;
+        var now = DateTime.UtcNow;
+        if ((now - lastPress).TotalMilliseconds <= GetDoubleClickTime() && Math.Abs(startX - lastPressX) < 6)
+        {
+            lastPress = default;
+            DoubleClicked?.Invoke();
+            e.Handled = true;
+            return;
+        }
+        (lastPress, lastPressX) = (now, startX);
         dragging = CapturePointer(e.Pointer);
         if (dragging) DragStarted?.Invoke();
         e.Handled = true;
@@ -49,6 +62,8 @@ public sealed partial class Splitter : Grid
         Finish();
         e.Handled = true;
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern uint GetDoubleClickTime();
 
     private void Finish()
     {

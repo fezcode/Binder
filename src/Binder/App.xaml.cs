@@ -177,6 +177,13 @@ public partial class App : Application
     private readonly Windows.UI.ViewManagement.UISettings systemColors = new();
 
     /// <summary>Re-applies theme and transparency settings to Binder's brushes and every open window.</summary>
+    /// <summary>A file operation in <paramref name="from"/> changed these folders; every other window showing one refreshes.</summary>
+    internal void FoldersChanged(IReadOnlyCollection<string> folders, MainWindow from)
+    {
+        foreach (var w in windows.ToList())
+            if (w != from) w.RefreshIfShowing(folders);
+    }
+
     internal void ApplyTheme()
     {
         MainWindow.ApplyPalette(Settings);

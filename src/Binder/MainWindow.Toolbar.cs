@@ -40,6 +40,9 @@ public sealed partial class MainWindow
     /// </summary>
     internal void NavigateTo(string folder, bool addToHistory = true)
     {
+        // Arriving in a folder that contains the one we're leaving (Back, Up, a parent crumb) selects the child we
+        // came out of, as Finder does.
+        if (tree.Folder is { } leaving && !string.Equals(leaving, folder, StringComparison.OrdinalIgnoreCase)) cameFrom = leaving;
         if (addToHistory) history.Navigate(folder);
         UpdateChrome(folder);
         OnNavigated(folder);

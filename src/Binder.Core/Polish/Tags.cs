@@ -10,11 +10,21 @@ public static class Tags
 {
     private const string Stream = ":Binder.Tags";
 
+    /// <summary>Longest tags stream read: all seven colours fit in 50 bytes; a bigger stream is someone else's data.</summary>
+    private const int MaxBytes = 256;
+
     public static IReadOnlyList<TagColor> Read(string path)
     {
         try
         {
-            string data = File.ReadAllText(path.TrimEnd('\\') + Stream);
+            // Opened natively: nearly every file has no tags stream, and File.ReadAllText reported each of those
+            // as an exception, once per row shown.
+            using var handle = CreateFileW(path.TrimEnd('\\') + Stream, 0x80000000 /* GENERIC_READ */, 0x7 /* share all */, 0,
+                3 /* OPEN_EXISTING */, 0x02000000 /* FILE_FLAG_BACKUP_SEMANTICS */, 0);
+            if (handle.IsInvalid) return [];
+            var buffer = new byte[MaxBytes];
+            int n = RandomAccess.Read(handle, buffer, 0);
+            string data = System.Text.Encoding.UTF8.GetString(buffer, 0, n).TrimStart('﻿');
             return data.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select(s => Enum.TryParse<TagColor>(s, out var c) ? c : (TagColor?)null)
                 .OfType<TagColor>().Distinct().ToList();
@@ -56,4 +66,8 @@ public static class Tags
         if (!tags.Remove(tag)) tags.Add(tag);
         return Write(path, tags);
     }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, nint security, uint disposition, uint flags, nint template);
+
 }

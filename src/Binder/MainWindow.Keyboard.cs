@@ -17,9 +17,6 @@ public sealed partial class MainWindow
     {
         Root.AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(RootPreviewKeyDown), handledEventsToo: true);
         Root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(RootPointerPressed), handledEventsToo: true);
-        // On the whole window, not just the file list: typing a name works after clicking the sidebar, the path bar
-        // or a toolbar button too (it used to do nothing unless the list had focus).
-        Root.CharacterReceived += TypeAheadCharacterReceived;
     }
 
     private static bool IsDown(VirtualKey key) =>
@@ -55,6 +52,10 @@ public sealed partial class MainWindow
             case VirtualKey.I when ctrl && !shift && !TextBoxFocused: GetInfoSelection(); break;
             default:
                 if (!TextBoxFocused && FileCommand(e.Key, ctrl, shift)) break;
+                // On the whole window, not just the file list: typing a name works after clicking the sidebar, the
+                // path bar or a toolbar button too. Read from the key press: WinUI doesn't raise CharacterReceived
+                // while the list's scroll area has focus, which made typing work only sometimes.
+                if (!ctrl && !alt && Binder.Core.Shell.KeyText.Of((uint)e.Key) is { } typed && TypeAhead(typed)) break;
                 return;
         }
         e.Handled = true;
@@ -140,19 +141,19 @@ public sealed partial class MainWindow
 
     /// <summary>Type a name's first letters to jump to it (prefix resets after a second's pause). Text boxes, Settings
     /// and Quick Look keep their keys.</summary>
-    private void TypeAheadCharacterReceived(UIElement sender, CharacterReceivedRoutedEventArgs e)
+    /// <returns>True when the character was used (the key press is then handled).</returns>
+    private bool TypeAhead(char character)
     {
-        if (e.Handled || char.IsControl(e.Character) || TextBoxFocused || PrefsOpen || PreviewOpen || renaming is not null) return;
-        if (IsDown(VirtualKey.Control) || IsDown(VirtualKey.Menu)) return; // shortcuts, not names
+        if (TextBoxFocused || renaming is not null) return false;
         var now = DateTime.UtcNow;
         bool fresh = (now - typeAheadAt).TotalSeconds > 1;
-        if (e.Character == ' ' && fresh) return; // Space on its own is Quick Look
-        typeAhead = fresh ? e.Character.ToString() : typeAhead + e.Character;
+        if (character == ' ' && fresh) return false; // Space on its own is Quick Look
+        typeAhead = fresh ? character.ToString() : typeAhead + character;
         typeAheadAt = now;
 
         var names = rows.Select(r => r.IsNote ? null : r.Entry.Name).ToList();
         int found = Binder.Core.Model.TypeAhead.Find(names, ActiveList.SelectedIndex, typeAhead);
         if (found >= 0) Select(rows[found]);
-        e.Handled = true;
+        return true;
     }
 }

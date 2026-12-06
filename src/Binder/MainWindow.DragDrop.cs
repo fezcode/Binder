@@ -39,8 +39,11 @@ public sealed partial class MainWindow
                     try { items.Add(Directory.Exists(p) ? await StorageFolder.GetFolderFromPathAsync(p) : await StorageFile.GetFileFromPathAsync(p)); }
                     catch (Exception ex) when (ex is FileNotFoundException or UnauthorizedAccessException or ArgumentException) { }
                 }
-                request.SetData(items);
+                // Windows refuses an empty list (nothing dragged was a real file: Recycle Bin, ZIP or virtual rows),
+                // and an exception here, inside an async callback, would take the whole app down.
+                if (items.Count > 0) request.SetData(items);
             }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidCastException or ArgumentException) { App.Log("drag", ex); }
             finally { deferral.Complete(); }
         });
     }

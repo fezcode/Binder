@@ -82,9 +82,11 @@ public sealed class IconProvider
     /// Explorer draws it; null when the item has no badge (then the shared icon is right). Never cached: badges
     /// change as items sync or change.
     /// </summary>
-    public static Task<IconImage?> GetWithOverlayAsync(string path, bool isFolder) => Workers.RunAsync(() =>
+    /// <param name="wanted">Checked when a worker reaches the job: rows scrolled away since are skipped, so a fast
+    /// scroll doesn't queue thousands of shell calls ahead of the icons now on screen.</param>
+    public static Task<IconImage?> GetWithOverlayAsync(string path, bool isFolder, Func<bool>? wanted = null) => Workers.RunAsync(() =>
     {
-        if (!Path.Exists(path)) return null;
+        if (wanted?.Invoke() == false || !Path.Exists(path)) return null;
         var info = new SHFILEINFOW();
         // The overlay index comes back in the top byte of iIcon (SHGFI_OVERLAYINDEX needs SHGFI_ICON too).
         if (SHGetFileInfoW(path, 0, ref info, (uint)Marshal.SizeOf<SHFILEINFOW>(), SHGFI_ICON | SHGFI_SMALLICON | SHGFI_OVERLAYINDEX) == 0) return null;

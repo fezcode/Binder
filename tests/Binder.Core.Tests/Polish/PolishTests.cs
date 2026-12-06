@@ -58,6 +58,23 @@ public class TagsTests
 
     [Fact]
     public void Tags_Unsupported_ReturnsFalse() => Assert.False(Tags.Write(@"Q:\no\such\drive.txt", [TagColor.Red]));
+
+    [Fact]
+    public void Read_LooksOnlyAtTheStartOfTheStream_SoAHugeOneCantFillMemory()
+    {
+        using var t = new TempTree();
+        string f = t.File("big.txt", 1);
+        File.WriteAllText(f + ":Binder.Tags", "Red," + new string('x', 1_000_000) + ",Blue"); // as a file from a share could carry
+        Assert.Equal([TagColor.Red], Tags.Read(f));
+    }
+
+    [Fact]
+    public void Read_AFileWithoutTags_IsEmpty_AndAMissingFileToo()
+    {
+        using var t = new TempTree();
+        Assert.Empty(Tags.Read(t.File("plain.txt", 1)));
+        Assert.Empty(Tags.Read(Path.Combine(t.Root, "gone.txt")));
+    }
 }
 
 public class PreviewTests

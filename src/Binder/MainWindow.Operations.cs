@@ -45,12 +45,6 @@ public sealed partial class MainWindow : IOperationsHost
     DispatcherQueue IOperationsHost.Dispatcher => DispatcherQueue;
     void IOperationsHost.ShowBanner(string text) => ShowBanner(text);
 
-    void IOperationsHost.ShowProgress(string? text, double fraction)
-    {
-        ProgressPanel.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
-        ProgressText.Text = text ?? "";
-        ProgressBarControl.Value = Math.Clamp(fraction, 0, 1);
-    }
 
     async Task IOperationsHost.RefreshAndSelectAsync(IReadOnlyList<string> paths)
     {
@@ -58,7 +52,17 @@ public sealed partial class MainWindow : IOperationsHost
         SelectPaths(paths);
     }
 
-    private void ProgressCancelClick(object sender, RoutedEventArgs e) => operations.CancelRunning();
+    void IOperationsHost.FoldersChanged(IReadOnlyCollection<string> folders) => App.Current.FoldersChanged(folders, this);
+
+    /// <summary>Another window's operation changed these folders: refresh at once if this window shows one of them
+    /// (instead of waiting for the folder watcher, which only polls network and USB drives).</summary>
+    internal void RefreshIfShowing(IReadOnlyCollection<string> folders)
+    {
+        bool Shows(string f) => string.Equals(tree.Folder?.TrimEnd('\\'), f, StringComparison.OrdinalIgnoreCase)
+                                || tree.ExpandedPaths.Any(e => string.Equals(e.TrimEnd('\\'), f, StringComparison.OrdinalIgnoreCase));
+        if (folders.Any(Shows)) _ = RefreshAsync();
+    }
+
 
     /// <summary>Selects the rows for these paths (only those visible in the current list).</summary>
     private void SelectPaths(IReadOnlyList<string> paths)

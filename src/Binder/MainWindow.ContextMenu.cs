@@ -54,7 +54,11 @@ public sealed partial class MainWindow
         }
 
         Add(menu, "Open", "", OpenSelection);
-        if (single && selected[0].Entry.IsFolder) Add(menu, "Open in New Tab", "\uE8A7", () => OpenTab(selected[0].Entry.Path));
+        if (single && selected[0].Entry.IsFolder)
+        {
+            Add(menu, "Open in New Tab", "\uE8A7", () => OpenTab(selected[0].Entry.Path));
+            Add(menu, "Open in New Window", "\uE737", () => App.Current.OpenWindow(selected[0].Entry.Path));
+        }
         if (single && !selected[0].Entry.IsFolder)
         {
             var openWith = new MenuFlyoutSubItem { Text = "Open With", Icon = Glyph("") };
@@ -116,6 +120,7 @@ public sealed partial class MainWindow
         if (FileClipboard.HasFiles()) Add(menu, "Paste", "", () => Fire(() => PasteAsync(intoSelectedFolder: false)), "Ctrl+V");
         if (operations.CanUndo) Add(menu, operations.UndoLabel!, "", () => Fire(() => operations.UndoAsync()), "Ctrl+Z");
         menu.Items.Add(new MenuFlyoutSeparator());
+        if (tree.Folder is { } here) Add(menu, "Open in New Window", "\uE737", () => App.Current.OpenWindow(here));
         Add(menu, "Copy Path", "", () => CopyText(tree.Folder));
         Add(menu, "Open in Terminal", "", () => OpenTerminalClick(this, new RoutedEventArgs()));
         if (tree.Folder is { } shown) Add(menu, "Pin to Sidebar", "", () => PinFolder(shown));

@@ -140,4 +140,33 @@ public class ExpandableTreeTests
         t.Expand(Path.Combine(Root, "a"));
         Assert.Equal(1, raised);
     }
+
+    [Fact]
+    public void Sort_WithTheSameSpec_DoesNotRebuild()
+    {
+        var t = new ExpandableTree();
+        t.SetRoot(Root, [F("b.txt"), F("a.txt")]);
+        int raised = 0;
+        t.RowsChanged += () => raised++;
+        t.Sort(SortSpec.Default);
+        t.Sort(new SortSpec(SortColumn.Name, true));
+        Assert.Equal(0, raised);
+        t.Sort(new SortSpec(SortColumn.Name, false));
+        Assert.Equal(1, raised);
+        Assert.Equal(["b.txt", "a.txt"], Names(t));
+    }
+
+    [Fact]
+    public void SortedOrder_IsKept_AcrossExpand_AndRedoneForNewEntriesOrSpec()
+    {
+        var t = new ExpandableTree();
+        t.SetRoot(Root, [F("file10.txt"), D("dir"), F("file2.txt")]);
+        t.Expand(Path.Combine(Root, "dir"));
+        t.SetChildren(Path.Combine(Root, "dir"), Ok(F(@"dir\z.txt"), F(@"dir\a.txt")));
+        Assert.Equal(["dir", "a.txt", "z.txt", "file2.txt", "file10.txt"], Names(t));
+        t.SetRoot(Root, [F("file10.txt"), D("dir"), F("file2.txt"), F("file1.txt")]); // refreshed: a new list
+        Assert.Equal(["dir", "a.txt", "z.txt", "file1.txt", "file2.txt", "file10.txt"], Names(t));
+        t.Sort(new SortSpec(SortColumn.Size, false));
+        Assert.Equal(["dir", "a.txt", "z.txt", "file1.txt", "file2.txt", "file10.txt"], Names(t)); // equal sizes: names break ties
+    }
 }

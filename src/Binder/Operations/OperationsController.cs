@@ -1,4 +1,5 @@
 using Binder.Core.Operations;
+using Binder.Core.Places;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
@@ -14,6 +15,12 @@ internal interface IOperationsHost
     void ShowProgress(string? text, double fraction);
     /// <summary>Refresh the list and select these paths (the results of an operation).</summary>
     Task RefreshAndSelectAsync(IReadOnlyList<string> paths);
+    /// <summary>An operation started (shown in the toolbar's Operations list).</summary>
+    void OperationBegan(string verb);
+    /// <summary>The running operation ended; <paramref name="problem"/> is the first failure, if any.</summary>
+    void OperationEnded(bool cancelled, string? problem);
+    /// <summary>An operation changed these folders: other windows showing them refresh too.</summary>
+    void FoldersChanged(IReadOnlyCollection<string> folders);
 }
 
 /// <summary>
@@ -38,7 +45,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     internal bool Prompting { get; private set; }
 
     public Task CopyOrMoveAsync(TransferKind kind, IReadOnlyList<string> sources, string destination) =>
-        RunAsync(kind == TransferKind.Copy ? "Copying" : "Moving", async (progress, ct) =>
+        RunAsync(kind == TransferKind.Copy ? "Copying" : "Moving", touched: [destination, .. Parents(sources)], work: async (progress, ct) =>
         {
             var plan = await Task.Run(() => ConflictPlanner.PlanAsync(kind, sources, destination, this, ct), ct);
             if (plan.Refusal is not null) { host.ShowBanner(plan.Refusal); return []; }
@@ -71,7 +78,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
             destroy.AddRange(noBin);
         if (recycle.Count == 0 && destroy.Count == 0) return;
 
-        await RunAsync(permanent || recycle.Count == 0 ? "Deleting" : "Moving to Recycle Bin", async (progress, ct) =>
+        await RunAsync(permanent || recycle.Count == 0 ? "Deleting" : "Moving to Recycle Bin", touched: [Location.RecycleBin, .. Parents(paths)], work: async (progress, ct) =>
         {
             var at = DateTime.UtcNow.AddSeconds(-1);
             if (recycle.Count > 0)
@@ -319,9 +326,16 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
 
     // ---- plumbing ----------------------------------------------------------------------------------
 
-    private async Task RunAsync(string verb, Func<IProgress<OpProgress>, CancellationToken, Task<IReadOnlyList<string>>> work)
+    private static IEnumerable<string> Parents(IEnumerable<string> paths) =>
+        paths.Select(p => Path.GetDirectoryName(p.TrimEnd('\\'))).OfType<string>();
+
+    private async Task RunAsync(string verb, Func<IProgress<OpProgress>, CancellationToken, Task<IReadOnlyList<string>>> work, IEnumerable<string>? touched = null)
     {
         await oneAtATime.WaitAsync();
+        touchedNow = touched?.ToList() ?? [];
+        lastProblem = null;
+        bool cancelled = false;
+        host.OperationBegan(verb);
         using var cts = running = new CancellationTokenSource();
         var shown = new DispatcherQueueTimerHolder(host, verb, () => Prompting);
         var progress = new Progress<OpProgress>(p => shown.Update(p)); // reports arrive on the UI thread
@@ -329,21 +343,39 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         {
             var results = await work(progress, cts.Token);
             await host.RefreshAndSelectAsync(results);
+            host.FoldersChanged(Changed(results));
         }
-        catch (OperationCanceledException) { await host.RefreshAndSelectAsync([]); }
+        catch (OperationCanceledException)
+        {
+            cancelled = true;
+            await host.RefreshAndSelectAsync([]);
+            host.FoldersChanged(Changed([])); // a cancelled copy can still have done part of the work
+        }
         finally
         {
+            host.OperationEnded(cancelled, lastProblem);
             shown.Stop();
             running = null;
             oneAtATime.Release();
         }
     }
 
+    private HashSet<string> Changed(IReadOnlyList<string> results)
+    {
+        var folders = new HashSet<string>(Parents(results), StringComparer.OrdinalIgnoreCase);
+        foreach (var f in touchedNow) folders.Add(f.TrimEnd('\\'));
+        return folders;
+    }
+
+    private IEnumerable<string> touchedNow = [];
+    private string? lastProblem;
+
     private void Report(OpResult result, string pastVerb)
     {
         if (result.Failures.Count == 0) return;
         var first = result.Failures[0];
         string name = Path.GetFileName(first.Path) is { Length: > 0 } n ? n : first.Path;
+        lastProblem = result.Failures.Count == 1 ? $"“{name}”: {first.Message}" : $"{result.Failures.Count} items failed. First: “{name}”: {first.Message}";
         host.ShowBanner(result.Failures.Count == 1
             ? $"“{name}” couldn't be {pastVerb}: {first.Message}"
             : $"{result.Failures.Count} items couldn't be {pastVerb}. First: “{name}”: {first.Message}");

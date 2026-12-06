@@ -17,6 +17,8 @@ public sealed partial class MainWindow
     private void ConfigurePathBar() => PathBarHost.SizeChanged += (_, _) => FitCrumbs();
 
     /// <summary>drive › folder › … › selected item, each segment clickable.</summary>
+    private string? crumbSignature;
+
     private void UpdatePathBar()
     {
         if (tree.Folder is not { } folder) return;
@@ -35,6 +37,13 @@ public sealed partial class MainWindow
             string parent = target is null ? folder : Path.GetDirectoryName(target) ?? folder;
             crumbs = Breadcrumb.Build(parent, target, DriveTitleFor);
         }
+
+        // Selection changes call this constantly; most leave the crumbs as they were (moving between folders' rows in
+        // search results, or a refresh). Rebuilding a dozen buttons and their icons each time was wasted work.
+        bool lastIsFile = target is not null && !(ActiveList.SelectedItem is RowVm { Entry.IsFolder: true });
+        string signature = string.Join("\n", crumbs.Select(c => c.Path + "|" + c.Name)) + (lastIsFile ? "|file" : "");
+        if (signature == crumbSignature) return;
+        crumbSignature = signature;
 
         Crumbs.Children.Clear();
         crumbLabels.Clear();

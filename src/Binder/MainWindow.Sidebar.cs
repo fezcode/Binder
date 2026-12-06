@@ -62,6 +62,9 @@ public sealed partial class MainWindow
     {
         e.Handled = true;
         var menu = NewMenu();
+        Add(menu, "Open in New Tab", "", () => OpenTab(item.Path));
+        Add(menu, "Open in New Window", "", () => App.Current.OpenWindow(item.Path));
+        menu.Items.Add(new MenuFlyoutSeparator());
         if (section == "Saved Searches")
         {
             var list = settings.SavedSearches.ToList();
@@ -140,9 +143,11 @@ public sealed partial class MainWindow
         driveTimer.Interval = TimeSpan.FromSeconds(3);
         driveTimer.Tick += (_, _) => _ = RefreshSidebarAsync();
         driveTimer.Start();
+        // A closed window must stop polling: the timer would keep it alive and touch the closed window.
+        Closed += (_, _) => { windowClosed = true; driveTimer.Stop(); };
     }
 
-    private bool sidebarRefreshing;
+    private bool sidebarRefreshing, windowClosed;
     /// <summary>"Local Disk (C:)" style titles by drive root, refreshed with the sidebar (never queried on the UI thread).</summary>
     private readonly Dictionary<string, string> driveTitles = new(StringComparer.OrdinalIgnoreCase);
 
@@ -165,7 +170,7 @@ public sealed partial class MainWindow
                 string sig = string.Join("|", drives.Select(d => d.Name + (d.IsReady ? "+" : "-")));
                 return (sig, SidebarModel.Build(drives, favorites, pinned, hidden, saved));
             });
-            if (signature == drivesSignature) return;
+            if (windowClosed || signature == drivesSignature) return;
             drivesSignature = signature;
             BuildSidebar(sections);
         }

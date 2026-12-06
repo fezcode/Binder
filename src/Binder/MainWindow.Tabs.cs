@@ -33,7 +33,7 @@ public sealed partial class MainWindow
 
     private void CloseTab(int index)
     {
-        if (tabs.Count <= 1) return;
+        if (tabs.Count <= 1 || index < 0 || index >= tabs.Count) return;
         tabs.RemoveAt(index);
         int next = index < activeTab || activeTab >= tabs.Count ? Math.Max(0, activeTab - 1) : activeTab;
         if (index == activeTab) SwitchTab(Math.Min(index, tabs.Count - 1));
@@ -43,6 +43,7 @@ public sealed partial class MainWindow
     private void SwitchTab(int index, string? navigateTo = null)
     {
         EnsureFirstTab();
+        if (index < 0 || index >= tabs.Count) return; // a stale click on a tab that was just closed
         activeTab = index;
         history = tabs[index].History;
         if (navigateTo is not null) NavigateTo(navigateTo);
@@ -95,7 +96,8 @@ public sealed partial class MainWindow
                 BorderThickness = new Thickness(1),
                 Child = content,
             };
-            tab.Tapped += (_, e) => { if (e.OriginalSource is not FrameworkElement { Parent: Button } && index != activeTab) SwitchTab(index); };
+            // The close button's click also bubbles up here as a tap, after CloseTab has already removed this tab.
+            tab.Tapped += (_, e) => { if (!IsInside(e.OriginalSource as DependencyObject, close) && index != activeTab) SwitchTab(index); };
             tab.PointerPressed += (_, e) =>
             {
                 if (e.GetCurrentPoint(tab).Properties.IsMiddleButtonPressed) { CloseTab(index); e.Handled = true; }
@@ -104,6 +106,13 @@ public sealed partial class MainWindow
             Grid.SetColumn(tab, i);
             TabStrip.Children.Add(tab);
         }
+    }
+
+    private static bool IsInside(DependencyObject? element, DependencyObject container)
+    {
+        for (var e = element; e is not null; e = VisualTreeHelper.GetParent(e))
+            if (e == container) return true;
+        return false;
     }
 
     /// <summary>Middle-click on a folder row opens it in a new tab.</summary>

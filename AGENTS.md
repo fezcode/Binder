@@ -95,7 +95,10 @@ Every launch first offers its folder to a running Binder over the per-user pipe
 (`Background/`; the hook swallows E and taps VK 0xE8 so Start doesn't open). The app uses
 `DispatcherShutdownMode.OnExplicitShutdown` and quits on the last window only when not in
 background mode. "Open folders with Binder" (`DefaultFileManager`) writes only HKCU and
-records what it replaced; `Binder.exe --restore-explorer` undoes it. Tests use
+records what it replaced; `Binder.exe --restore-explorer` undoes it. While it is on, *any* primary Binder
+turns on the tray icon and Win+E hook (an installer or Quit ends the sign-in one; a Binder opened by hand
+afterwards must take over), never a `BINDER_INSTANCE` test instance; the installer restarts `--background`
+after an upgrade, which exits at once when the mode is off. Tests use
 `HKCU\Software\BinderTests\…` and never enable the real mode.
 
 The running instance confirms each hand-off once its UI thread acted on it; a per-session mutex picks
@@ -152,7 +155,10 @@ duplicate ids, over 512 items or 8 levels); `HoswlClient` connects in the backgr
 re-sends hello + menus after a reconnect, and never blocks or throws. The app has one client (Hisashi
 matches windows by pid; Binder is one process); `MainWindow.BuildMenubar` describes the active window's
 state and `RunMenubarCommand` runs clicks. Call `MenubarChanged()` where menu state changes. Tests use a
-private pipe name with a stand-in server; never the real `hoswl`.
+private pipe name with a stand-in server; never the real `hoswl`. The client connects with `CurrentUserOnly`
+and identification-only impersonation, runs a click only for an enabled item it sent last (never while the
+menubar is off), drops lines over 64 KB, and queues writes for a writer task: never write to the pipe while
+holding a lock the reading loop or the UI thread needs.
 
 ## Accessibility
 

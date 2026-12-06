@@ -39,6 +39,7 @@ public sealed class ExpandableTree
         {
             expanded.Clear();
             children.Clear();
+            sortedCache.Clear(); // another folder: the old listings can go
         }
         else
         {
@@ -72,8 +73,25 @@ public sealed class ExpandableTree
 
     public void Sort(SortSpec spec)
     {
+        if (spec == sort) return; // opening a folder re-applies its view: no second sort of the same list
         sort = spec;
+        sortedCache.Clear();
         Rebuild();
+    }
+
+    // Each listing (the root's entries, or one folder's children) sorted once per sort spec. A list is replaced, never
+    // changed in place, so its identity says whether it needs sorting again: expanding one folder doesn't re-sort the
+    // thousands of rows around it.
+    private readonly Dictionary<IReadOnlyList<FileEntry>, List<FileEntry>> sortedCache = new(ReferenceEqualityComparer.Instance);
+
+    private List<FileEntry> Sorted(IReadOnlyList<FileEntry> entries)
+    {
+        if (sortedCache.TryGetValue(entries, out var sorted)) return sorted;
+        sorted = entries.ToList();
+        sorted.Sort(sort.Compare);
+        if (sortedCache.Count > 64) sortedCache.Clear(); // refreshes replace lists: drop the stale ones now and then
+        sortedCache[entries] = sorted;
+        return sorted;
     }
 
     public GroupBy CurrentGroup => group;
@@ -149,9 +167,7 @@ public sealed class ExpandableTree
 
     private void Walk(IReadOnlyList<FileEntry> entries, int depth, List<TreeRow> rows)
     {
-        var sorted = entries.ToList();
-        sorted.Sort(sort.Compare);
-        foreach (var e in sorted)
+        foreach (var e in Sorted(entries))
         {
             bool open = e.IsFolder && expanded.Contains(e.Path);
             rows.Add(new TreeRow(e, depth, open, RowNote.None));

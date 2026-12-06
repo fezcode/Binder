@@ -105,6 +105,15 @@ public sealed class BinderSettings
     /// <summary>Width of each folder column in Columns view, in DIPs.</summary>
     public double ColumnViewWidth { get; set; } = 240;
     public string? LastFolder { get; set; }
+    /// <summary>A new window reopens <see cref="LastFolder"/> instead of the home folder. Off by default.</summary>
+    public bool ReopenLastFolder { get; set; }
+
+    /// <summary>
+    /// Where a window with no folder of its own opens: the last folder when <see cref="ReopenLastFolder"/> is on and
+    /// it is still <paramref name="usable"/>, else <paramref name="home"/>.
+    /// </summary>
+    public string StartFolder(string home, Func<string, bool> usable) =>
+        ReopenLastFolder && LastFolder is { } last && usable(last) ? last : home;
     /// <summary>Sidebar favorites in order; null = the defaults (Applications, Desktop, Documents, Downloads).</summary>
     public List<string>? Favorites { get; set; }
     /// <summary>Folders pinned to the sidebar's Pinned section, in order.</summary>

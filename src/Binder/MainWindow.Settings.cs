@@ -43,7 +43,7 @@ public sealed partial class MainWindow
     private static readonly PrefPane[][] PaneRows =
     [
         [
-            new("general", "General", "\uE713", "#9A9AA0", "#636368", "general default view selection box drag preview pane", w => w.GeneralPane()),
+            new("general", "General", "\uE713", "#9A9AA0", "#636368", "general default view selection box drag preview pane reopen last folder start home new window restore", w => w.GeneralPane()),
             new("appearance", "Appearance", "\uE790", "#C86DFF", "#8E3BD9", "appearance theme dark light system accent colour color transparency acrylic window buttons", w => w.AppearancePane()),
             new("sidebar", "Sidebar", "\uE90C", "#5AC8FA", "#1E8FD6", "sidebar edit favorites pinned locations drives tags recents shared hide show", w => w.SidebarPane()),
             new("views", "Views", "\uF0E2", "#64D2FF", "#0A84FF", "views list columns icons size folder sizes calculate", w => w.ViewsPane()),
@@ -444,6 +444,8 @@ public sealed partial class MainWindow
     {
         var page = Pane("general", "How folders open and how selecting works.");
         page.Children.Add(Group("Opening folders",
+            Row("Reopen the last folder", "A new Binder window opens where you left off. When this is off, it opens your home folder.",
+                Switch(settings.ReopenLastFolder, on => { settings.ReopenLastFolder = on; SaveSettings(); })),
             Row("Default view", "For folders you haven't given a view of their own (Ctrl+1 to Ctrl+4 switch).",
                 Choice(Enum.GetNames<ViewMode>(), (int)settings.View, i =>
                 {

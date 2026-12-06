@@ -36,7 +36,7 @@ public sealed partial class MainWindow : Window
         };
     }
 
-    /// <summary>A path given on the command line, else the last folder, else the user's home folder.</summary>
+    /// <summary>A path given on the command line, else the last folder (when Settings > General says so), else home.</summary>
     private string StartFolder()
     {
         if (startArgument is { } arg)
@@ -47,8 +47,7 @@ public sealed partial class MainWindow : Window
             if (File.Exists(trimmed)) return Path.GetDirectoryName(Path.GetFullPath(trimmed))!;
             if (Binder.Core.Model.Locations.TryNormalize(trimmed) is { } dir) return dir;
         }
-        if (settings.LastFolder is { } last && (Directory.Exists(last) || Binder.Core.Places.Location.IsVirtual(last))) return last;
-        return Binder.Core.Shell.KnownFolders.Home;
+        return settings.StartFolder(Binder.Core.Shell.KnownFolders.Home, last => Directory.Exists(last) || Binder.Core.Places.Location.IsVirtual(last));
     }
 
     private void SaveSettings()

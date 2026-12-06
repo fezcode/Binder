@@ -40,6 +40,32 @@ public class ReviewFixTests
     }
 
     [Fact]
+    public async Task ContextMenuExtract_Zip_KeepsMarkOfTheWeb_OnEveryFile()
+    {
+        using var t = new TempTree();
+        string zip = DownloadedZip(t);
+        string folder = await Archives.ExtractAsync(zip, default);
+        var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).ToList();
+        Assert.Equal(2, files.Count);
+        foreach (var file in files) Assert.Equal(Zone, File.ReadAllText(file + ":Zone.Identifier"));
+    }
+
+    [Fact]
+    public async Task ContextMenuExtract_Tar_KeepsMarkOfTheWeb_OnEveryFile()
+    {
+        using var t = new TempTree();
+        string src = t.Dir("tsrc");
+        File.WriteAllText(Path.Combine(src, "run.cmd"), "echo hi");
+        string tar = Path.Combine(t.Root, "pack.tar");
+        System.Formats.Tar.TarFile.CreateFromDirectory(src, tar, includeBaseDirectory: false);
+        File.WriteAllText(tar + ":Zone.Identifier", Zone);
+        string folder = await Archives.ExtractAsync(tar, default);
+        var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).ToList();
+        Assert.Single(files);
+        Assert.Equal(Zone, File.ReadAllText(files[0] + ":Zone.Identifier"));
+    }
+
+    [Fact]
     public async Task Extract_FromLocalZip_AddsNoMark()
     {
         using var t = new TempTree();

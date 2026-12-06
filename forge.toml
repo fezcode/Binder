@@ -96,6 +96,17 @@ timeout  = 30
 on_error = "ignore"
 modes    = ["uninstall"]
 
+# Installing closes a running Binder, including the background one that serves Win+E while "Open folders with
+# Binder" is on. Start it again; when that setting is off, --background exits at once.
+[[run]]
+when     = "after_install"
+exe      = "${INSTALLDIR}/Binder.exe"
+args     = ["--background"]
+wait     = false
+hidden   = true
+on_error = "ignore"
+modes    = ["install", "upgrade", "reinstall"]
+
 # A fresh install puts the "binder" command (just ${INSTALLDIR}/bin) on the user's PATH; upgrades keep whatever the
 # user chose in Settings > Terminal. Uninstalling always takes it off.
 [[run]]

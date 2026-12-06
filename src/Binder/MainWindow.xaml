@@ -326,12 +326,6 @@
                                     <ColumnDefinition Width="{Binding AttributesWidth, Source={StaticResource Columns}}" />
                                     <ColumnDefinition Width="{Binding CommentsWidth, Source={StaticResource Columns}}" />
                                     <ColumnDefinition Width="{Binding OwnerWidth, Source={StaticResource Columns}}" />
-                    <ColumnDefinition Width="{Binding AccessedWidth, Source={StaticResource Columns}}" />
-                    <ColumnDefinition Width="{Binding ExtensionWidth, Source={StaticResource Columns}}" />
-                    <ColumnDefinition Width="{Binding WhereWidth, Source={StaticResource Columns}}" />
-                    <ColumnDefinition Width="{Binding AttributesWidth, Source={StaticResource Columns}}" />
-                    <ColumnDefinition Width="{Binding CommentsWidth, Source={StaticResource Columns}}" />
-                    <ColumnDefinition Width="{Binding OwnerWidth, Source={StaticResource Columns}}" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="{x:Bind Indent, Mode=OneWay}" Padding="4,0,0,0" Spacing="4">

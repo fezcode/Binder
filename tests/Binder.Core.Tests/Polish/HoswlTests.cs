@@ -111,6 +111,62 @@ public class HoswlClientTests
     }
 
     [Fact]
+    public async Task Clicks_OnlyRun_ForEnabledItemsBinderSent_AndNotWhileTheMenubarIsOff()
+    {
+        string name = "hoswl-test-" + Guid.NewGuid().ToString("N");
+        var clicks = new List<string>();
+        var clicked = new SemaphoreSlim(0);
+        using var client = new HoswlClient("com.fezcode.binder", "Binder", "0.1.0", name, retry: TimeSpan.FromMilliseconds(100));
+        client.Clicked += id => { lock (clicks) clicks.Add(id); clicked.Release(); };
+        client.SetMenus([new HoswlMenu("file", "File", [
+            new HoswlItem("file.newtab", "New Tab"),
+            new HoswlItem("file.trash", "Move to Bin", Enabled: false),
+            new HoswlItem("file.sub", "More", Items: [new HoswlItem("file.sub.a", "A")]),
+        ])]);
+        client.Start();
+
+        using var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        await server.WaitForConnectionAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        var reader = new StreamReader(server, Encoding.UTF8);
+        var writer = new StreamWriter(server, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
+        await ReadLineAsync(reader); await ReadLineAsync(reader); // hello, menu
+        _ = Task.Run(async () => { try { while (await reader.ReadLineAsync() is not null) { } } catch (IOException) { } catch (ObjectDisposedException) { } }); // keep reading, as Hisashi does
+
+        foreach (var id in new[] { "edit.undo", "file.trash", "file.sub", "file.sub.a", "file.newtab" })
+            await writer.WriteLineAsync($"{{\"t\":\"click\",\"id\":\"{id}\"}}");
+        Assert.True(await clicked.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(await clicked.WaitAsync(TimeSpan.FromSeconds(10)));
+
+        client.SetItem("file.trash", enabled: true, check: null, label: null); // enabled later: now allowed
+        await writer.WriteLineAsync("{\"t\":\"click\",\"id\":\"file.trash\"}");
+        Assert.True(await clicked.WaitAsync(TimeSpan.FromSeconds(10)));
+
+        client.SetEnabled(false);
+        await writer.WriteLineAsync("{\"t\":\"click\",\"id\":\"file.newtab\"}");
+        await Task.Delay(300);
+        lock (clicks) Assert.Equal(["file.sub.a", "file.newtab", "file.trash"], clicks);
+    }
+
+    [Fact]
+    public async Task AnEndlessLine_DropsTheConnection_InsteadOfFillingMemory()
+    {
+        string name = "hoswl-test-" + Guid.NewGuid().ToString("N");
+        using var client = new HoswlClient("com.fezcode.binder", "Binder", "0.1.0", name, retry: TimeSpan.FromSeconds(30));
+        client.Start();
+        using var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        await server.WaitForConnectionAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        // The server never reads what Binder sends: queuing menus must still never block the caller (the UI thread).
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 3000; i++) client.SetMenus([new HoswlMenu("file", "File", [new HoswlItem("i" + i, "Item")])]);
+        Assert.True(timer.ElapsedMilliseconds < 3000, $"SetMenus blocked for {timer.ElapsedMilliseconds} ms");
+        var chunk = new byte[64 * 1024]; Array.Fill(chunk, (byte)'a');
+        await Assert.ThrowsAnyAsync<IOException>(async () =>
+        {
+            for (int i = 0; i < 64; i++) await server.WriteAsync(chunk).AsTask().WaitAsync(TimeSpan.FromSeconds(10)); // 4 MB, no newline
+        });
+    }
+
+    [Fact]
     public async Task NoHisashi_NeverThrowsOrBlocks()
     {
         using var client = new HoswlClient("com.fezcode.binder", "Binder", "0.1.0", "hoswl-test-nobody-" + Guid.NewGuid().ToString("N"), retry: TimeSpan.FromMilliseconds(50));

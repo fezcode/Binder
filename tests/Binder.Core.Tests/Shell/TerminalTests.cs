@@ -89,6 +89,28 @@ public class TerminalTests
     public void Custom_PathInsideShellCode_IsRefused_InFavourOfBINDER_PATH(string custom) =>
         Assert.Contains("BINDER_PATH", Refused(custom));
 
+    [Theory]
+    [InlineData(@"powershell.exe -NoExit Set-Location {path}")]           // Windows PowerShell runs loose arguments as -Command
+    [InlineData(@"powershell -NoProfile -ExecutionPolicy Bypass cd {path}")]
+    public void Custom_WindowsPowerShell_LooseArguments_AreCode(string custom) =>
+        Assert.Contains("BINDER_PATH", Refused(custom));
+
+    [Fact]
+    public void Custom_WindowsPowerShell_ValuesAndFileArguments_AreNotCode()
+    {
+        Ok(TerminalChoice.Custom, @"powershell.exe -NoExit -ExecutionPolicy Bypass -WorkingDirectory {path}", @"D:\Work");
+        Ok(TerminalChoice.Custom, @"powershell.exe -File C:\Tools\open.ps1 {path}", @"D:\Work"); // arguments to a script file
+    }
+
+    [Fact]
+    public void Custom_WindowsTerminal_EscapesSemicolons_InThePath()
+    {
+        string wt = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "wt.exe");
+        if (!File.Exists(wt)) return; // Windows Terminal isn't installed here
+        var psi = Ok(TerminalChoice.Custom, $"\"{wt}\" -d {{path}}", @"D:\a;calc");
+        Assert.Equal(["-d", @"D:\a\;calc"], psi.ArgumentList); // wt reads a bare ";" as "new tab"
+    }
+
     [Fact]
     public void Custom_ShellWithoutPathInCode_IsFine()
     {

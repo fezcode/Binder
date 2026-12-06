@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading.Channels;
 
 namespace Binder.Core.Polish;
 
@@ -104,9 +105,22 @@ public sealed class HoswlClient : IDisposable
     private readonly TimeSpan retry;
     private readonly object gate = new();
     private readonly CancellationTokenSource stop = new();
-    private StreamWriter? writer;
+    // Lines waiting to be written by the connection's writer task. Callers (the UI thread) only queue: a write never
+    // blocks them, even when the other end is slow or never reads. Full means a stuck peer; old lines are dropped and
+    // everything that matters (hello, menus, enabled) is sent again on the next connection.
+    private Channel<string>? outbox;
+    private Task? writer; // the current connection's writer task
     private string? menuLine;
     private bool enabled = true;
+    // Ids of the enabled, clickable items Binder sent last. A click for anything else is ignored: whatever is on the
+    // other end of the pipe can only press what the bar actually shows.
+    private readonly HashSet<string> clickable = new(StringComparer.Ordinal);
+    // Guards clickable and clickEnabled only. Never the write gate: a write can block while the other end is slow
+    // to read, and the reading loop must still be able to check a click.
+    private readonly object clickGate = new();
+    private bool clickEnabled = true;
+    /// <summary>Longest line accepted from the server; Hisashi's are tiny, so anything longer is a broken peer.</summary>
+    public const int MaxLine = 64 * 1024;
     private Task? loop;
 
     public HoswlClient(string app, string name, string version, string pipeName = "hoswl", TimeSpan? retry = null)
@@ -117,7 +131,7 @@ public sealed class HoswlClient : IDisposable
 
     public event Action<string>? Clicked;
 
-    public bool Connected { get { lock (gate) return writer is not null; } }
+    public bool Connected { get { lock (gate) return outbox is not null; } }
 
     public void Start() => loop ??= Task.Run(RunAsync);
 
@@ -130,26 +144,50 @@ public sealed class HoswlClient : IDisposable
             if (line == menuLine) return;
             menuLine = line;
         }
+        lock (clickGate)
+        {
+            clickable.Clear();
+            foreach (var menu in menus) AddClickable(menu.Items);
+        }
         Send(line);
     }
 
-    public void SetItem(string id, bool? enabled, bool? check, string? label) => Send(HoswlProtocol.Set(id, enabled, check, label));
+    public void SetItem(string id, bool? enabled, bool? check, string? label)
+    {
+        if (enabled is { } on)
+            lock (clickGate)
+            {
+                if (on) clickable.Add(id); else clickable.Remove(id);
+            }
+        Send(HoswlProtocol.Set(id, enabled, check, label));
+    }
+
+    private void AddClickable(IReadOnlyList<HoswlItem> items)
+    {
+        foreach (var item in items)
+        {
+            if (item.IsSeparator) continue;
+            if (item.Items is { } sub) AddClickable(sub); // a submenu header only opens its submenu
+            else if (item.Enabled) clickable.Add(item.Id);
+        }
+    }
+
+    private bool Accepts(string id)
+    {
+        lock (clickGate) return clickEnabled && clickable.Contains(id);
+    }
 
     /// <summary>The user's on/off switch: off keeps the connection but shows nothing in the bar.</summary>
     public void SetEnabled(bool on)
     {
         lock (gate) enabled = on;
+        lock (clickGate) clickEnabled = on;
         Send(HoswlProtocol.Enable(on));
     }
 
     private void Send(string line)
     {
-        lock (gate)
-        {
-            if (writer is null) return; // sent with the rest after the next connect
-            try { writer.Write(line + "\n"); }
-            catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { writer = null; }
-        }
+        lock (gate) outbox?.Writer.TryWrite(line); // not connected: sent with the rest after the next connect
     }
 
     private async Task RunAsync()
@@ -159,30 +197,70 @@ public sealed class HoswlClient : IDisposable
         {
             try
             {
-                using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+                // CurrentUserOnly: the server must run as this user (the pipe namespace is shared by everyone on the
+                // PC, so another account could create "hoswl" first). Identification: a server can learn who
+                // connected but never act as this user.
+                using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut,
+                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, System.Security.Principal.TokenImpersonationLevel.Identification);
                 await pipe.ConnectAsync(500, ct);
-                var w = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true };
+                var box = Channel.CreateBounded<string>(new BoundedChannelOptions(1024) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
                 lock (gate)
                 {
-                    w.Write(HoswlProtocol.Hello(app, name, version, Environment.ProcessId) + "\n");
-                    if (menuLine is not null) w.Write(menuLine + "\n");
-                    if (!enabled) w.Write(HoswlProtocol.Enable(false) + "\n");
-                    writer = w;
+                    box.Writer.TryWrite(HoswlProtocol.Hello(app, name, version, Environment.ProcessId));
+                    if (menuLine is not null) box.Writer.TryWrite(menuLine);
+                    if (!enabled) box.Writer.TryWrite(HoswlProtocol.Enable(false));
+                    outbox = box;
                 }
+                var w = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true };
+                var writing = Task.Run(async () =>
+                {
+                    try { await foreach (var l in box.Reader.ReadAllAsync(ct)) await w.WriteAsync((l + "\n").AsMemory(), ct); }
+                    catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException or InvalidOperationException) { }
+                });
+                lock (gate) writer = writing;
                 using var reader = new StreamReader(pipe, Encoding.UTF8);
-                while (!ct.IsCancellationRequested && await reader.ReadLineAsync(ct) is { } line)
-                    if (HoswlProtocol.ParseClick(line) is { } id) Clicked?.Invoke(id);
+                while (!ct.IsCancellationRequested && await ReadLineAsync(reader, ct) is { } line)
+                    if (HoswlProtocol.ParseClick(line) is { } id && Accepts(id)) Clicked?.Invoke(id);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
             catch (Exception e) when (e is IOException or TimeoutException or UnauthorizedAccessException or OperationCanceledException or ObjectDisposedException) { }
-            finally { lock (gate) writer = null; }
+            finally
+            {
+                lock (gate)
+                {
+                    outbox?.Writer.TryComplete();
+                    outbox = null;
+                }
+            }
             try { await Task.Delay(retry, ct); } catch (OperationCanceledException) { break; }
+        }
+    }
+
+    /// <summary>One line, or null at the end; a line longer than <see cref="MaxLine"/> drops the connection.</summary>
+    private static async Task<string?> ReadLineAsync(StreamReader reader, CancellationToken ct)
+    {
+        var line = new StringBuilder();
+        var one = new char[1];
+        while (true)
+        {
+            if (await reader.ReadAsync(one.AsMemory(), ct) == 0) return line.Length > 0 ? line.ToString() : null;
+            if (one[0] == '\n') return line.ToString().TrimEnd('\r');
+            if (line.Length >= MaxLine) throw new IOException("hoswl: line too long");
+            line.Append(one[0]);
         }
     }
 
     public void Dispose()
     {
-        Send(HoswlProtocol.Bye());
+        // Say bye (Hisashi drops Binder's menus at once) and give the writer a moment to send it.
+        Task? sending;
+        lock (gate)
+        {
+            outbox?.Writer.TryWrite(HoswlProtocol.Bye());
+            outbox?.Writer.TryComplete();
+            sending = writer;
+        }
+        try { sending?.Wait(TimeSpan.FromMilliseconds(300)); } catch (AggregateException) { }
         stop.Cancel();
         try { loop?.Wait(TimeSpan.FromSeconds(1)); } catch (AggregateException) { }
         stop.Dispose();

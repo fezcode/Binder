@@ -76,6 +76,7 @@ public static class Archives
                     await RunTarAsync(["-x", "-f", archive, "-C", folder], ct);
                     break;
             }
+            await Task.Run(() => MarkOfTheWeb.CopyToFolder(archive, folder), ct);
             return folder;
         }
         catch (Exception e) when (e is InvalidDataException or NotSupportedException)

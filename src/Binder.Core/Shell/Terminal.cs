@@ -88,8 +88,10 @@ public static class Terminal
         }
         if (Resolve(program) is not { } exe) { error = $"Couldn't find \"{program}\". Give its full path, or a program on PATH."; return false; }
         psi.FileName = exe;
+        // Windows Terminal reads a bare ";" in its arguments as "new tab", so a folder named "a;calc" would run calc.
+        string value = Path.GetFileNameWithoutExtension(exe).Equals("wt", StringComparison.OrdinalIgnoreCase) ? folder.Replace(";", "\\;") : folder;
         foreach (string token in tokens.Skip(1))
-            psi.ArgumentList.Add(token.Replace("{path}", folder, StringComparison.OrdinalIgnoreCase));
+            psi.ArgumentList.Add(token.Replace("{path}", value, StringComparison.OrdinalIgnoreCase));
         error = null;
         return true;
     }
@@ -102,10 +104,26 @@ public static class Terminal
     private static string? PathInShellCode(IReadOnlyList<string> tokens)
     {
         string? shell = null;
-        bool code = false;
+        bool code = false, takesValue = false;
         for (int i = 0; i < tokens.Count; i++)
         {
             string t = tokens[i];
+            // Windows PowerShell runs its first loose argument (and everything after it) as -Command; -File's
+            // arguments go to the script instead. A parameter's value isn't loose.
+            if (shell == "powershell" && !code)
+            {
+                string p = t.ToLowerInvariant();
+                if (takesValue) { takesValue = false; continue; }
+                if (p.StartsWith('-') || p.StartsWith('/'))
+                {
+                    string bare = p.TrimStart('-', '/');
+                    if (bare.Length > 0 && "file".StartsWith(bare, StringComparison.Ordinal)) return null;
+                    takesValue = PowerShellValueParameters.Any(v => v.StartsWith(bare, StringComparison.Ordinal) && bare.Length >= 2)
+                                 || bare is "ep" or "ex" or "wd";
+                    if (!IsPrefix(p, "-command", 2) && !IsPrefix(p, "/command", 2) && !IsPrefix(p, "-encodedcommand", 2) && p is not ("-ec" or "/ec")) continue;
+                }
+                else code = true;
+            }
             string name = Path.GetFileNameWithoutExtension(t.TrimEnd('\\', '/')).ToLowerInvariant();
             if (!code && name is "cmd" or "powershell" or "pwsh" or "bash" or "sh" or "zsh" or "fish" or "dash" or "wsl")
             {
@@ -129,6 +147,11 @@ public static class Terminal
         }
         return null;
     }
+
+    // Windows PowerShell parameters followed by a value (powershell.exe -?).
+    private static readonly string[] PowerShellValueParameters =
+        ["executionpolicy", "workingdirectory", "windowstyle", "version", "psconsolefile", "outputformat", "inputformat",
+         "configurationname", "custompipename", "settingsfile"];
 
     private static bool IsPrefix(string arg, string full, int min) => arg.Length >= min && full.StartsWith(arg, StringComparison.Ordinal);
 

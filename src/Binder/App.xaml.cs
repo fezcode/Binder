@@ -21,6 +21,9 @@ public partial class App : Application
 
     /// <summary>One pipe per user session, so another user's Binder is never reached.</summary>
     /// BINDER_INSTANCE (optional) gives a test run its own instance, apart from the user's.
+    /// <summary>False for test instances: they must never hook Win+E or act as the user's file manager.</summary>
+    private static bool TakeoverApplies => string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BINDER_INSTANCE"));
+
     internal static string PipeName { get; } = $"Binder.Instance.{Environment.UserName}.{System.Diagnostics.Process.GetCurrentProcess().SessionId}{Environment.GetEnvironmentVariable("BINDER_INSTANCE")}";
 
     /// <summary>Unexpected exceptions are written here so a crash can be diagnosed.</summary>
@@ -123,8 +126,14 @@ public partial class App : Application
         });
 
         StartMenubar();
-        if (startInBackground) SetBackgroundMode(true);
-        else OpenWindow(path);
+        // While "Open folders with Binder" is on, the primary Binder always runs the tray icon and the Win+E hook,
+        // however it was started: an installer or "Quit" ends the --background one from sign-in, and a Binder opened
+        // by hand afterwards must take over, or Win+E goes back to File Explorer until the next sign-in. Test
+        // instances (BINDER_INSTANCE) never hook the user's Win+E.
+        bool takeover = isPrimary && TakeoverApplies && new DefaultFileManager().IsEnabled;
+        if (startInBackground && !takeover) { Exit(); return; } // the installer's restart when there is nothing to run
+        if (takeover) SetBackgroundMode(true);
+        if (!startInBackground) OpenWindow(path);
     }
 
     // ---- Hisashi's menubar (hoswl) -------------------------------------------------------------------

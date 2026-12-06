@@ -136,8 +136,10 @@ public sealed partial class MainWindow
         LeftButtonsSlot.Visibility = right ? Visibility.Collapsed : Visibility.Visible;
         // Windows style sits flush in the corner (out of the toolbar's padding), as in any Windows app.
         RightButtonsSlot.Padding = windows ? new Thickness(0) : new Thickness(6, 0, 4, 0);
-        RightButtonsSlot.Margin = windows ? new Thickness(8, -10, -12, 0) : new Thickness(0);
-        RightButtonsSlot.VerticalAlignment = windows ? VerticalAlignment.Top : VerticalAlignment.Center;
+        // Out of the toolbar's 10 px top/bottom and 12 px right padding: the buttons fill the strip's full height in
+        // the corner, so their glyphs sit level with the pills, as in Windows apps with a tall title bar.
+        RightButtonsSlot.Margin = windows ? new Thickness(8, -10, -12, -10) : new Thickness(0);
+        RightButtonsSlot.VerticalAlignment = windows ? VerticalAlignment.Stretch : VerticalAlignment.Center;
         WinButtons.IsMaximized = Frame.State == OverlappedPresenterState.Maximized;
         // Mirrored on the right (green, yellow, red) so close sits at the window's outer edge.
         Buttons.Mirrored = right;

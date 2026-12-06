@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Media;
 namespace Binder.Controls;
 
 /// <summary>
-/// Windows 11 style caption buttons — minimize, maximize/restore, close — for the top-right corner: 46×32 each,
+/// Windows 11 style caption buttons — minimize, maximize/restore, close — for the top-right corner: 46 px wide and as tall as the toolbar strip (glyphs level with its pills),
 /// a soft hover, and close turning red. Resting on maximize raises <see cref="SnapLayoutsRequested"/>, as Windows does.
 /// </summary>
 public sealed partial class CaptionButtons : StackPanel
@@ -23,7 +23,7 @@ public sealed partial class CaptionButtons : StackPanel
     public CaptionButtons()
     {
         Orientation = Orientation.Horizontal;
-        VerticalAlignment = VerticalAlignment.Top;
+        VerticalAlignment = VerticalAlignment.Stretch;
         minimize = Make("", "Minimize", out _);
         maximize = Make("", "Maximize", out maximizeGlyph);
         close = Make("", "Close", out _, closeButton: true);
@@ -43,24 +43,23 @@ public sealed partial class CaptionButtons : StackPanel
         icon = new FontIcon { Glyph = glyph, FontSize = 10, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets") };
         var button = new Button
         {
-            Width = 46, Height = 32, Padding = new Thickness(0), CornerRadius = new CornerRadius(0), BorderThickness = new Thickness(0),
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Content = icon,
+            Width = 46, MinHeight = 32, VerticalAlignment = VerticalAlignment.Stretch, Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(0), BorderThickness = new Thickness(0), Background = Transparent,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
         ToolTipService.SetToolTip(button, name);
-        if (closeButton)
-        {
-            // Windows' red close button: its own hover and pressed colours, white glyph.
-            var red = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xC4, 0x2B, 0x1C));
-            var pressed = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xB2, 0x27, 0x1A));
-            var white = new SolidColorBrush(Microsoft.UI.Colors.White);
-            button.Resources["ButtonBackgroundPointerOver"] = red;
-            button.Resources["ButtonBackgroundPressed"] = pressed;
-            button.Resources["ButtonForegroundPointerOver"] = white;
-            button.Resources["ButtonForegroundPressed"] = white;
-        }
+        // Windows' colours: a soft wash for minimize/maximize; red with a white glyph for close.
+        var res = Application.Current.Resources;
+        Brush hover = closeButton ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xC4, 0x2B, 0x1C)) : (Brush)res["PillHover"];
+        Brush pressed = closeButton ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xB2, 0x27, 0x1A)) : (Brush)res["SidebarSelected"];
+        var glyph0 = (Brush)res["PrimaryText"];
+        var white = new SolidColorBrush(Microsoft.UI.Colors.White);
+        var fi = icon;
+        SteadyHover.Apply(button, new Border { Child = icon }, hover, pressed, closeButton ? on => fi.Foreground = on ? white : glyph0 : null);
         return button;
     }
+
+    private static readonly SolidColorBrush Transparent = new(Microsoft.UI.Colors.Transparent);
 
     /// <summary>Restore glyph while the window is maximized.</summary>
     public bool IsMaximized

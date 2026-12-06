@@ -224,8 +224,10 @@ public sealed partial class MainWindow
         var b = new Button
         {
             Width = 32, Height = 30, Padding = new Thickness(0), Background = Res("TransparentBrush"), BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(7), Content = new FontIcon { Glyph = glyph, FontSize = 14 },
+            CornerRadius = new CornerRadius(7),
         };
+        Controls.SteadyHover.Apply(b, new Border { CornerRadius = new CornerRadius(7), Child = new FontIcon { Glyph = glyph, FontSize = 14 } },
+            Res("PillHover"), Res("SidebarSelected"));
         AutomationProperties.SetName(b, name);
         ToolTipService.SetToolTip(b, name);
         return b;
@@ -321,22 +323,13 @@ public sealed partial class MainWindow
             Text = p.Title, FontSize = 12.5, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 2,
             Foreground = Res("SecondaryText"), HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 96,
         });
-        // The button's own pointer-over animation flashed (lit up, then faded back out) on these transparent tiles, so
-        // its visual states are neutralised and the tile shows a steady highlight of its own while the pointer is on it.
-        var highlight = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(4, 8, 4, 4), Background = Res("TransparentBrush"), Child = stack };
         var tile = new Button
         {
-            Content = highlight, Width = 104, Height = 104, Padding = new Thickness(0),
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
+            Width = 104, Height = 104, Padding = new Thickness(0),
             Background = Res("TransparentBrush"), BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(12),
         };
-        foreach (var key in new[] { "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed" })
-            tile.Resources[key] = Res("TransparentBrush");
-        tile.PointerEntered += (_, _) => highlight.Background = Res("PillHover");
-        tile.PointerExited += (_, _) => highlight.Background = Res("TransparentBrush");
-        tile.PointerCaptureLost += (_, _) => highlight.Background = Res("TransparentBrush");
-        tile.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => highlight.Background = Res("SidebarSelected")), true);
-        tile.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => highlight.Background = Res("PillHover")), true);
+        Controls.SteadyHover.Apply(tile, new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(4, 8, 4, 4), Child = stack },
+            Res("PillHover"), Res("SidebarSelected"));
         AutomationProperties.SetName(tile, p.Title);
         tile.Click += (_, _) => PrefsGo(p.Id);
         prefsTiles.Add((p, tile));

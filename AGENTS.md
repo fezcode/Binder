@@ -90,7 +90,15 @@ opens the same Windows 11 snap layouts flyout (`Binder.Core.Shell.SnapLayouts`; 
 ## Single instance and background mode
 
 Every launch first offers its folder to a running Binder over the per-user pipe
-(`App.PipeName`, `Binder.Core.Polish.InstancePipe`); if one answers, the new process exits.
+(`Program.PipeName`, `Binder.Core.Polish.InstancePipe`); if one answers, the new process exits. `Program.Main`
+(the XAML-generated Main is disabled) does this *before WinUI starts* when the instance mutex exists, so a
+hand-off costs a fraction of a second. A request is sent once (`InstancePipe.Send` tells `NoInstance`, which may
+retry, from `Unconfirmed`, which must not), and the caller waits up to 20 s for a cold instance's window: the
+old 1.5 s limit plus a resend opened the folder two or three times. In background mode the app builds one hidden
+spare `MainWindow` 4 s after start (`App.ScheduleSpareWindow`) and uses it for the first window
+(`PrepareToShow`): cold first window ~0.15 s instead of seconds, for ~145 MB while idle.
+`BINDER_TEST_SPARE=1|0` lets a `BINDER_INSTANCE` test run `--background` windowless with/without the spare
+(no tray icon, no hook).
 `--background` runs with no window, a tray icon and a Win+E low-level keyboard hook
 (`Background/`; the hook swallows E and taps VK 0xE8 so Start doesn't open). The app uses
 `DispatcherShutdownMode.OnExplicitShutdown` and quits on the last window only when not in

@@ -19,12 +19,10 @@ public partial class App : Application
     internal static Binder.Core.Settings.BinderSettings Settings { get; } =
         Binder.Core.Settings.BinderSettings.Load(Binder.Core.Settings.BinderSettings.DefaultFile);
 
-    /// <summary>One pipe per user session, so another user's Binder is never reached.</summary>
-    /// BINDER_INSTANCE (optional) gives a test run its own instance, apart from the user's.
     /// <summary>False for test instances: they must never hook Win+E or act as the user's file manager.</summary>
     private static bool TakeoverApplies => string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BINDER_INSTANCE"));
 
-    internal static string PipeName { get; } = $"Binder.Instance.{Environment.UserName}.{System.Diagnostics.Process.GetCurrentProcess().SessionId}{Environment.GetEnvironmentVariable("BINDER_INSTANCE")}";
+    internal static string PipeName => Program.PipeName;
 
     /// <summary>Unexpected exceptions are written here so a crash can be diagnosed.</summary>
     internal static string CrashLog { get; } = Path.Combine(
@@ -54,7 +52,7 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         // Unpackaged apps get the raw command line through Environment, not args.Arguments.
-        string[] cli = Environment.GetCommandLineArgs().Skip(1).ToArray();
+        string[] cli = Program.CommandLine;
         bool startInBackground = cli.Contains("--background", StringComparer.OrdinalIgnoreCase);
         if (cli.Contains("--restore-explorer", StringComparer.OrdinalIgnoreCase))
         {
@@ -79,25 +77,15 @@ public partial class App : Application
             Exit();
             return;
         }
-        string? path = cli.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
-        // The running instance has a different working directory: send a full path.
-        if (path is not null && !path.StartsWith("::", StringComparison.Ordinal) && !path.Contains(':') && !path.StartsWith(@"\\", StringComparison.Ordinal))
-        {
-            try { path = Path.GetFullPath(path); } catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { }
-        }
-        string message = startInBackground ? "--background" : path ?? "";
+        string message = Program.HandOffMessage(cli);
+        string? path = startInBackground || message.Length == 0 ? null : message;
 
         // The first Binder of this session owns the mutex and serves the pipe. Later launches hand over to it; if it
         // is still starting they retry briefly, and if it never confirms (hung) they start on their own.
         primary = new Mutex(initiallyOwned: true, $"Local\\{PipeName}", out bool isPrimary);
-        if (!isPrimary)
-        {
-            var until = DateTime.UtcNow + TimeSpan.FromSeconds(3);
-            do
-            {
-                if (InstancePipe.TrySend(PipeName, message, TimeSpan.FromMilliseconds(1500))) { Exit(); return; }
-            } while (DateTime.UtcNow < until);
-        }
+        // Program.Main usually handed over already (before WinUI started); this covers a Binder that took the mutex in
+        // the moment between. Never a second offer from the same process.
+        if (!isPrimary && !Program.HandOffTried && Program.TryHandOff(message)) { Exit(); return; }
 
         ui = DispatcherQueue.GetForCurrentThread();
         if (isPrimary)
@@ -131,6 +119,14 @@ public partial class App : Application
         // by hand afterwards must take over, or Win+E goes back to File Explorer until the next sign-in. Test
         // instances (BINDER_INSTANCE) never hook the user's Win+E.
         bool takeover = isPrimary && TakeoverApplies && new DefaultFileManager().IsEnabled;
+        // Test instances can't be the user's file manager, but BINDER_TEST_SPARE lets one run windowless (no tray
+        // icon, no Win+E hook) with its spare window ("1") or without ("0"), to measure the first window's speed.
+        if (startInBackground && isPrimary && !TakeoverApplies && Environment.GetEnvironmentVariable("BINDER_TEST_SPARE") is "1" or "0")
+        {
+            background = true;
+            if (Environment.GetEnvironmentVariable("BINDER_TEST_SPARE") == "1") ScheduleSpareWindow();
+            return;
+        }
         if (startInBackground && !takeover) { Exit(); return; } // the installer's restart when there is nothing to run
         if (takeover) SetBackgroundMode(true);
         if (!startInBackground) OpenWindow(path);
@@ -188,9 +184,12 @@ public partial class App : Application
     {
         MainWindow.ApplyPalette(Settings);
         foreach (var w in windows) w.ApplyWindowTheme();
+        spare?.ApplyWindowTheme();
     }
 
     private Mutex? primary;
+
+    private static TimeSpan HandOffWait => Program.HandOffWait;
 
     /// <summary>A later launch's request (pool thread): confirmed only once the UI thread has acted on it.</summary>
     private bool OnHandOff(string received)
@@ -207,7 +206,7 @@ public partial class App : Application
             }
             catch (Exception e) { Log("HandOff", e); done.TrySetResult(false); }
         });
-        return queued && done.Task.Wait(TimeSpan.FromSeconds(3)) && done.Task.Result;
+        return queued && done.Task.Wait(HandOffWait) && done.Task.Result;
     }
 
     private static void WaitForOtherInstances(TimeSpan timeout)
@@ -229,7 +228,14 @@ public partial class App : Application
             if (windows.Count == 0 && !background) Quit();
             return;
         }
-        var window = new MainWindow(path);
+        MainWindow window;
+        if (spare is { } ready)
+        {
+            spare = null;
+            window = ready;
+            window.PrepareToShow(path);
+        }
+        else window = new MainWindow(path);
         windows.Add(window);
         window.Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) WindowActivated(window); };
         window.Closed += (_, _) =>
@@ -241,6 +247,28 @@ public partial class App : Application
         };
         window.Activate();
         BringToFront(window);
+    }
+
+    private MainWindow? spare;
+
+    /// <summary>
+    /// In background mode with no window open, builds one hidden window a few seconds after start-up (off the
+    /// critical moment of signing in), so loading WinUI, XAML and the first folder from a cold disk happens before
+    /// anyone asks. Used once; later windows start warm anyway.
+    /// </summary>
+    private void ScheduleSpareWindow()
+    {
+        if (spare is not null || windows.Count > 0 || ui is null) return;
+        var timer = ui.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(4);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            if (!background || spare is not null || windows.Count > 0 || quitting) return;
+            try { spare = new MainWindow(null); } // never activated: no taskbar button, nothing on screen
+            catch (Exception e) { Log("spare window", e); spare = null; }
+        };
+        timer.Start();
     }
 
     private static void BringToFront(Window window)
@@ -258,6 +286,7 @@ public partial class App : Application
             ui ??= DispatcherQueue.GetForCurrentThread();
             tray ??= new TrayIcon(() => OpenWindow(null), ShowSettings, Quit);
             winE ??= new WinEHook(() => ui.TryEnqueue(() => OpenWindow(null)));
+            ScheduleSpareWindow();
         }
         else
         {
@@ -285,6 +314,8 @@ public partial class App : Application
         pipeServer?.Dispose();
         menubar?.Dispose(); menubar = null; // says bye: Hisashi's bar drops Binder at once
         foreach (var w in windows.ToList()) w.Close();
+        spare?.Close();
+        spare = null;
         Exit();
     }
 

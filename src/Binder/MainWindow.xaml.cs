@@ -7,7 +7,7 @@ public sealed partial class MainWindow : Window
 {
     // Shared by every window, so one window saving never erases another's changes (favorites, view…).
     private readonly BinderSettings settings = App.Settings;
-    private readonly string? startArgument;
+    private string? startArgument;
 
     public MainWindow(string? startArgument)
     {
@@ -34,6 +34,22 @@ public sealed partial class MainWindow : Window
             RememberBounds();
             SaveSettings();
         };
+    }
+
+    /// <summary>
+    /// The background Binder builds one window ahead of time, hidden, so the first window after sign-in (or after an
+    /// update) appears at once instead of after a cold start. Point it at its folder and current size just before
+    /// showing it.
+    /// </summary>
+    internal void PrepareToShow(string? path)
+    {
+        startArgument = path;
+        RestoreBounds();
+        string target = StartFolder();
+        if (string.Equals(target, tree.Folder, StringComparison.OrdinalIgnoreCase)) { _ = RefreshAsync(); return; } // it may have waited hours
+        history = new Binder.Core.Model.NavigationHistory(); // Back must not lead to the folder it was built with
+        if (tabs.Count > 0) tabs[0] = new TabState(history);
+        NavigateTo(target);
     }
 
     /// <summary>A path given on the command line, else the last folder (when Settings > General says so), else home.</summary>

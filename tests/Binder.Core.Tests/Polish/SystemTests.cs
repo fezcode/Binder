@@ -105,6 +105,30 @@ public class InstancePipeTests
     }
 
     [Fact]
+    public async Task Send_ASlowButAliveInstance_IsHandedOff_AndGetsThePathOnce()
+    {
+        // A cold Binder takes seconds to open its first window; the new launch must wait, not give up and resend.
+        string name = "BinderTest." + Guid.NewGuid().ToString("N");
+        int calls = 0;
+        using var server = new InstancePipe(name).Serve(_ => { Interlocked.Increment(ref calls); Thread.Sleep(2000); return true; });
+        await Task.Delay(100);
+        Assert.Equal(HandOff.Done, InstancePipe.Send(name, "x", TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15)));
+        await Task.Delay(300);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task Send_TellsAnUnconfirmedHandOff_FromNoInstanceAtAll()
+    {
+        string name = "BinderTest." + Guid.NewGuid().ToString("N");
+        Assert.Equal(HandOff.NoInstance, InstancePipe.Send(name, "x", TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(5)));
+        using var server = new InstancePipe(name).Serve(_ => { Thread.Sleep(5000); return true; });
+        await Task.Delay(100);
+        // It received the path: the caller must not send it again (that opened a second window).
+        Assert.Equal(HandOff.Unconfirmed, InstancePipe.Send(name, "x", TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(800)));
+    }
+
+    [Fact]
     public void Pipe_NoServer_ReturnsFalseQuickly()
     {
         var sw = Stopwatch.StartNew();

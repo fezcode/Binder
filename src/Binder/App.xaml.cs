@@ -42,8 +42,7 @@ public partial class App : Application
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(CrashLog)!);
-            File.AppendAllText(CrashLog, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {source}: {e}{Environment.NewLine}{Environment.NewLine}");
+            Binder.Core.Settings.CrashLog.Append(CrashLog, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {source}: {e}{Environment.NewLine}{Environment.NewLine}");
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

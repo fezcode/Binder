@@ -209,4 +209,7 @@ quits a running Binder over the pipe and undoes "Open folders with Binder".
 - Never clean all of `dist`; `build.ps1` only replaces `dist/<rid>`.
 - Preferences (settings.json, tags.json, rename journals, crash.log) live in `%APPDATA%\fezcode\Binder`, like every
   fezcode app (`BinderSettings.AppFolder`).
+- Binder keeps no activity log. `LastFolder` is written only while "Reopen the last folder" is on (`NoteFolder`;
+  turning it off erases it). `crash.log` holds unexpected errors only and is capped (`CrashLog`: at 256 KB it becomes
+  `crash.old.log`, so at most two are kept).
 - Keep the Forge ID `com.fezcode.binder` stable.

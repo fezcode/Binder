@@ -282,7 +282,7 @@ public sealed partial class MainWindow
         UpdateStatus();
         UpdatePathBar();
         WatchVisibleFolders();
-        if (kind != LocationKind.Search) settings.LastFolder = folder;
+        if (kind != LocationKind.Search) settings.NoteFolder(folder);
         if (kind == LocationKind.Search) _ = RunSearchAsync(folder, token);
         OnViewNavigated();
         // After layout, so the list's rows exist and focus does not land on the first sidebar button.

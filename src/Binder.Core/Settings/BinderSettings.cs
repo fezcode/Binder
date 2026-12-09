@@ -114,6 +114,19 @@ public sealed class BinderSettings
     /// </summary>
     public string StartFolder(string home, Func<string, bool> usable) =>
         ReopenLastFolder && LastFolder is { } last && usable(last) ? last : home;
+
+    /// <summary>Records the folder a window now shows, only while <see cref="ReopenLastFolder"/> is on: off, nothing is kept.</summary>
+    public void NoteFolder(string folder)
+    {
+        if (ReopenLastFolder) LastFolder = folder;
+    }
+
+    /// <summary>Turns reopening on (remembering <paramref name="current"/>) or off (forgetting the saved folder).</summary>
+    public void SetReopenLastFolder(bool on, string? current)
+    {
+        ReopenLastFolder = on;
+        LastFolder = on ? current : null;
+    }
     /// <summary>Sidebar favorites in order; null = the defaults (Applications, Desktop, Documents, Downloads).</summary>
     public List<string>? Favorites { get; set; }
     /// <summary>Folders pinned to the sidebar's Pinned section, in order.</summary>

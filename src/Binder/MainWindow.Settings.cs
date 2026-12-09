@@ -445,7 +445,7 @@ public sealed partial class MainWindow
         var page = Pane("general", "How folders open and how selecting works.");
         page.Children.Add(Group("Opening folders",
             Row("Reopen the last folder", "A new Binder window opens where you left off. When this is off, it opens your home folder.",
-                Switch(settings.ReopenLastFolder, on => { settings.ReopenLastFolder = on; SaveSettings(); })),
+                Switch(settings.ReopenLastFolder, on => { settings.SetReopenLastFolder(on, CurrentKind == LocationKind.Search ? null : tree.Folder); SaveSettings(); })),
             Row("Default view", "For folders you haven't given a view of their own (Ctrl+1 to Ctrl+4 switch).",
                 Choice(Enum.GetNames<ViewMode>(), (int)settings.View, i =>
                 {

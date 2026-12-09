@@ -35,4 +35,37 @@ public class StartFolderTests
         Assert.Equal(@"D:\Work", s.LastFolder);
         Assert.False(s.ReopenLastFolder);
     }
+    [Fact]
+    public void WhileTheSwitchIsOff_OpeningAFolderLeavesNoTrace()
+    {
+        var s = new BinderSettings();
+        s.NoteFolder(Last);
+        Assert.Null(s.LastFolder);
+    }
+
+    [Fact]
+    public void WhileTheSwitchIsOn_OpeningAFolderIsRemembered()
+    {
+        var s = new BinderSettings { ReopenLastFolder = true };
+        s.NoteFolder(Last);
+        Assert.Equal(Last, s.LastFolder);
+    }
+
+    [Fact]
+    public void TurningTheSwitchOff_ForgetsTheSavedFolder()
+    {
+        var s = new BinderSettings { ReopenLastFolder = true, LastFolder = Last };
+        s.SetReopenLastFolder(false, Last);
+        Assert.False(s.ReopenLastFolder);
+        Assert.Null(s.LastFolder);
+    }
+
+    [Fact]
+    public void TurningTheSwitchOn_RemembersTheFolderShownNow()
+    {
+        var s = new BinderSettings();
+        s.SetReopenLastFolder(true, Last);
+        Assert.True(s.ReopenLastFolder);
+        Assert.Equal(Last, s.LastFolder);
+    }
 }

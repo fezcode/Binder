@@ -52,20 +52,13 @@ public sealed partial class MainWindow
         var replacePanel = new StackPanel { Spacing = 8, Children = { find, replace, matchCase } };
         var addPanel = new StackPanel { Spacing = 8, Children = { addText, where } };
         var formatPanel = new StackPanel { Spacing = 8, Children = { baseName, start, position } };
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Root.XamlRoot,
-            Title = $"Rename {paths.Count} Items",
-            Content = new ScrollViewer
+        var dialog = Binder.Operations.Dialogs.Create(Root.XamlRoot, $"Rename {paths.Count} Items", "Undo puts every name back.",
+            new ScrollViewer
             {
-                MaxHeight = 520,
-                Content = new StackPanel { Spacing = 12, MinWidth = 380, Children = { kind, replacePanel, addPanel, formatPanel, preview } },
+                MaxHeight = 460,
+                Content = new StackPanel { Spacing = 12, Children = { kind, replacePanel, addPanel, formatPanel, preview } },
             },
-            PrimaryButtonText = "Rename",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-            RequestedTheme = Root.ActualTheme,
-        };
+            glyph: "\uE8AC", accept: "Rename", focus: find, width: 420);
 
         IReadOnlyList<RenamePlanItem> plan = [];
         void Update()
@@ -91,7 +84,7 @@ public sealed partial class MainWindow
             });
             foreach (var p in plan.Where(p => p.NewName != p.OldName).Take(6))
                 preview.Children.Add(new TextBlock { Text = $"{p.OldName}  →  {p.NewName}", FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
-            dialog.IsPrimaryButtonEnabled = changes > 0;
+            dialog.CanAccept = changes > 0;
         }
         foreach (var box in new[] { find, replace, addText, baseName }) box.TextChanged += (_, _) => Update();
         foreach (var combo in new[] { kind, where, position }) combo.SelectionChanged += (_, _) => Update();
@@ -99,7 +92,7 @@ public sealed partial class MainWindow
         start.ValueChanged += (_, _) => Update();
         Update();
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (!await dialog.ShowAsync()) return;
         await operations.BatchRenameAsync(plan);
     }
 }

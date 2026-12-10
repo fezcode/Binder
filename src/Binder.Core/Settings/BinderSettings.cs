@@ -104,6 +104,8 @@ public sealed class BinderSettings
     public const double MinColumnViewWidth = 140, MaxColumnViewWidth = 600;
     /// <summary>Width of each folder column in Columns view, in DIPs.</summary>
     public double ColumnViewWidth { get; set; } = 240;
+    /// <summary>What typing letters in a folder does.</summary>
+    public Model.TypeAheadMode TypeAhead { get; set; } = Model.TypeAheadMode.Name;
     public string? LastFolder { get; set; }
     /// <summary>A new window reopens <see cref="LastFolder"/> instead of the home folder. Off by default.</summary>
     public bool ReopenLastFolder { get; set; }

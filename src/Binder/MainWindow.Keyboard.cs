@@ -26,6 +26,8 @@ public sealed partial class MainWindow
 
     private void RootPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        // A modal over the window owns the keyboard: no Quick Look, no shortcuts, no type-ahead behind it.
+        if (Binder.Operations.Dialogs.IsOpen(Root.XamlRoot)) return;
         bool alt = IsDown(VirtualKey.Menu), ctrl = IsDown(VirtualKey.Control), shift = IsDown(VirtualKey.Shift);
         if (PrefsOpen) { if (PrefsKey(e.Key, ctrl, alt)) e.Handled = true; return; } // Settings is a sheet over everything
         if (PreviewOpen) { if (PreviewKey(e.Key, ctrl)) e.Handled = true; return; } // Quick Look keeps the keys (copying selected text)
@@ -148,7 +150,7 @@ public sealed partial class MainWindow
         var now = DateTime.UtcNow;
         bool fresh = (now - typeAheadAt).TotalSeconds > 1;
         if (character == ' ' && fresh) return false; // Space on its own is Quick Look
-        typeAhead = fresh ? character.ToString() : typeAhead + character;
+        typeAhead = Binder.Core.Model.TypeAhead.Prefix(typeAhead, fresh, character, settings.TypeAhead);
         typeAheadAt = now;
 
         var names = rows.Select(r => r.IsNote ? null : r.Entry.Name).ToList();

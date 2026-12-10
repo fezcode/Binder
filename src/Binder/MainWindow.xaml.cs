@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
         ConfigureViews();
         menubarReady = true;
         NavigateTo(StartFolder());
+        ShowTestDialog();
         // Window.Close() (our red button) does not raise AppWindow.Closing, so save on both paths.
         AppWindow.Closing += (_, _) => RememberBounds();
         Closed += (_, _) =>
@@ -50,6 +51,34 @@ public sealed partial class MainWindow : Window
         history = new Binder.Core.Model.NavigationHistory(); // Back must not lead to the folder it was built with
         if (tabs.Count > 0) tabs[0] = new TabState(history);
         NavigateTo(target);
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? testDialogTimer;
+
+    /// <summary>Test instances only: BINDER_TEST_DIALOG=delete|clash|about|pattern shows that modal at start, so its
+    /// look can be checked without sending keys to the desktop.</summary>
+    private void ShowTestDialog()
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BINDER_INSTANCE"))) return;
+        if (Environment.GetEnvironmentVariable("BINDER_TEST_DIALOG") is not { Length: > 0 } which) return;
+        var timer = testDialogTimer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(2);
+        timer.IsRepeating = false;
+        timer.Tick += async (_, _) =>
+        {
+            try
+            {
+                switch (which)
+                {
+                    case "delete": await Binder.Operations.Dialogs.ConfirmPermanentDeleteAsync(Root.XamlRoot, 4, "a"); break;
+                    case "clash": await Binder.Operations.Dialogs.AskClashAsync(Root.XamlRoot, new Binder.Core.Operations.Clash(@"C:\Windows\notepad.exe", @"C:\Windows\System32\notepad.exe", false)); break;
+                    case "about": await ShowAboutAsync(); break;
+                    case "pattern": await SelectByPatternAsync(); break;
+                }
+            }
+            catch (Exception e) { App.Log("test dialog", e); }
+        };
+        timer.Start();
     }
 
     /// <summary>A path given on the command line, else the last folder (when Settings > General says so), else home.</summary>

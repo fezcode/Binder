@@ -35,6 +35,7 @@ public sealed partial class MainWindow
     private void TogglePreview()
     {
         if (PreviewOpen) { ClosePreview(); return; }
+        if (Binder.Operations.Dialogs.IsOpen(Root.XamlRoot)) return;
         if (ActiveList.SelectedItem is not RowVm { IsNote: false } vm) return;
         PreviewOverlay.Visibility = Visibility.Visible;
         if (!passthrough.Contains(PreviewCard)) passthrough.Add(PreviewCard); // the toolbar strip under it must not drag the window

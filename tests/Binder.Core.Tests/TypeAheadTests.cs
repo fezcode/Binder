@@ -25,6 +25,28 @@ public class TypeAheadTests
         Assert.Equal(3, TypeAhead.Find(Names, 3, "inv"));
 
     [Fact]
+    public void Find_TheSameLetterTypedQuickly_CyclesWhenNoNameStartsWithTheRepeat()
+    {
+        string?[] names = ["Apps", "Wallpapers", "Windows", "Workhammer", "www"];
+        Assert.Equal(1, TypeAhead.Find(names, 0, "w"));
+        Assert.Equal(4, TypeAhead.Find(names, 1, "ww"));   // a name really starting "ww" still wins
+        string?[] plain = ["Apps", "Wallpapers", "Windows", "Workhammer"];
+        Assert.Equal(2, TypeAhead.Find(plain, 1, "ww"));   // w, w: the next W
+        Assert.Equal(3, TypeAhead.Find(plain, 2, "www"));  // w, w, w: the one after
+        Assert.Equal(1, TypeAhead.Find(plain, 3, "wwww")); // and round again
+        Assert.Equal(-1, TypeAhead.Find(plain, 1, "wx"));  // different letters are a real prefix
+    }
+
+    [Fact]
+    public void Prefix_TypeTheName_BuildsUpUntilAPause_FirstLetter_IsAlwaysOneLetter()
+    {
+        Assert.Equal("wo", TypeAhead.Prefix("w", fresh: false, 'o', TypeAheadMode.Name));
+        Assert.Equal("o", TypeAhead.Prefix("w", fresh: true, 'o', TypeAheadMode.Name));
+        Assert.Equal("o", TypeAhead.Prefix("w", fresh: false, 'o', TypeAheadMode.FirstLetter));
+        Assert.Equal(TypeAheadMode.Name, new Binder.Core.Settings.BinderSettings().TypeAhead);
+    }
+
+    [Fact]
     public void Find_NoMatch_IsMinusOne() => Assert.Equal(-1, TypeAhead.Find(Names, 0, "zz"));
 
     [Fact]

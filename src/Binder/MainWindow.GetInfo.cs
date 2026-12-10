@@ -146,23 +146,15 @@ public sealed partial class MainWindow
                 panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 24, Children = { locked, hidden } });
             }
 
-            var dialog = new ContentDialog
-            {
-                XamlRoot = Root.XamlRoot,
-                Title = "Info",
-                Content = new ScrollViewer { Content = panel, MaxHeight = 560 },
-                PrimaryButtonText = real ? "Save" : null,
-                CloseButtonText = real ? "Cancel" : "Done",
-                DefaultButton = ContentDialogButton.Primary,
-                RequestedTheme = Root.ActualTheme,
-            };
+            var dialog = Binder.Operations.Dialogs.Create(Root.XamlRoot, "Info", null, new ScrollViewer { Content = panel, MaxHeight = 520 },
+                glyph: "\uE946", accept: real ? "Save" : null, cancel: real ? "Cancel" : "Done", width: 440);
             _ = LoadImage();
             async Task LoadImage()
             {
                 var img = await Thumbnails.GetAsync(path, 192) ?? await icons.GetAsync(path, vm.Entry.IsFolder, 48);
                 image.Source = IconImages.ToImageSource(img);
             }
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary || !real) return;
+            if (!await dialog.ShowAsync() || !real) return;
 
             if (comment is not null && comment.Text != (info.Comment ?? "") && !await Task.Run(() => ShellProperties.WriteComment(path, comment.Text)))
                 ShowBanner("This kind of file can't hold a comment.");

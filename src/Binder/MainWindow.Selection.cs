@@ -12,27 +12,11 @@ public sealed partial class MainWindow
     /// <summary>Selects items whose names match wildcards ("*.jpg; *.png"), adding to the selection.</summary>
     private async Task SelectByPatternAsync()
     {
-        var box = new TextBox { PlaceholderText = "*.jpg; report*", Text = lastPattern, MinWidth = 320 };
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Root.XamlRoot,
-            Title = "Select by Pattern",
-            Content = new StackPanel
-            {
-                Spacing = 8,
-                Children =
-                {
-                    box,
-                    new TextBlock { Text = "* matches any characters, ? one character. Separate patterns with ; or ,", FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SecondaryText"] },
-                },
-            },
-            PrimaryButtonText = "Select",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-            RequestedTheme = Root.ActualTheme,
-        };
-        box.Loaded += (_, _) => { box.Focus(FocusState.Programmatic); box.SelectAll(); };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        var box = new TextBox { PlaceholderText = "*.jpg; report*", Text = lastPattern };
+        var dialog = Binder.Operations.Dialogs.Create(Root.XamlRoot, "Select by Pattern",
+            "* matches any characters, ? one character. Separate patterns with ; or ,", box,
+            glyph: "\uE8B3", accept: "Select", focus: box);
+        if (!await dialog.ShowAsync()) return;
         lastPattern = box.Text;
         var list = ActiveList;
         int matched = 0;

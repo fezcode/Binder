@@ -456,6 +456,8 @@ public sealed partial class MainWindow
             Row("Show the preview pane", "A large preview and details of the selected item on the right (Ctrl+Shift+P).",
                 Switch(settings.ShowPreviewPane, SetPreviewPane))));
         page.Children.Add(Group("Selecting",
+            Row("Typing letters", "Type the name: letters typed quickly spell the start of a name (\"wo\" finds Workhammer), and the same letter again goes to the next match. First letter only: every key jumps to the next item starting with it.",
+                Choice(["Type the name", "First letter only"], (int)settings.TypeAhead, i => { settings.TypeAhead = (Binder.Core.Model.TypeAheadMode)i; SaveSettings(); })),
             Row("Box select on items", "Start a selection box on top of items too, not only in empty space. Items can't be dragged while this is on (the button at the bottom right does the same).",
                 Switch(settings.BoxSelectOnItems, on => { settings.BoxSelectOnItems = on; SaveSettings(); ApplyBoxSelectOnItems(on); }))));
         return page;

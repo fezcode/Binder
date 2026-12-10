@@ -148,6 +148,7 @@ public sealed partial class MainWindow
     /// <summary>Runs a menubar click (on the UI thread, for the active window).</summary>
     internal void RunMenubarCommand(string id)
     {
+        if (Binder.Operations.Dialogs.IsOpen(Root.XamlRoot)) return; // a modal is waiting for an answer
         switch (id)
         {
             case "file.newwindow": App.Current.OpenWindow(tree.Folder); break;
@@ -228,13 +229,7 @@ public sealed partial class MainWindow
     private async Task ShowAboutAsync()
     {
         string version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "";
-        await new ContentDialog
-        {
-            XamlRoot = Root.XamlRoot,
-            Title = "Binder",
-            Content = PaneDetail($"Version {version}\nA native Windows file manager with a Finder-style window."),
-            CloseButtonText = "OK",
-            RequestedTheme = Root.ActualTheme,
-        }.ShowAsync();
+        await Binder.Operations.Dialogs.Create(Root.XamlRoot, "Binder", $"Version {version}\nA native Windows file manager with a Finder-style window.",
+            glyph: "\uE8B7", accept: null, cancel: "OK", width: 360).ShowAsync();
     }
 }

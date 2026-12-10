@@ -168,6 +168,17 @@ and identification-only impersonation, runs a click only for an enabled item it 
 menubar is off), drops lines over 64 KB, and queues writes for a writer task: never write to the pipe while
 holding a lock the reading loop or the UI thread needs.
 
+## Modals
+
+Every dialog is built by `Operations/Dialogs.cs` (`Dialogs.Create`: icon badge, title, message, pill buttons; a
+danger modal starts on Cancel) and shown through `Dialogs.ShowAsync`, which is what makes `Dialogs.IsOpen` true:
+the window's key handler, Quick Look and menubar commands do nothing while it is. Never call
+`ContentDialog.ShowAsync` directly. A second modal on one window waits for the first. For a look without sending
+keys, a `BINDER_INSTANCE` test run takes `BINDER_TEST_DIALOG=delete|clash|pattern|about`.
+
+Typing letters (`TypeAhead`, Settings > General): a repeated letter with no such name cycles to the next match;
+`TypeAheadMode.FirstLetter` makes every key a first-letter jump.
+
 ## Accessibility
 
 List rows announce `RowVm.ToString()` ("name, kind"). Icon-only buttons get their automation name from

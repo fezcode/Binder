@@ -59,6 +59,12 @@ public sealed partial class CaptionButtons : StackPanel
         return button;
     }
 
+    /// <summary>For a modal: only the close button.</summary>
+    public bool CloseOnly
+    {
+        set => minimize.Visibility = maximize.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private static readonly SolidColorBrush Transparent = new(Microsoft.UI.Colors.Transparent);
 
     /// <summary>Restore glyph while the window is maximized.</summary>

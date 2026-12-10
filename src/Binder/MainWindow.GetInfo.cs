@@ -147,7 +147,7 @@ public sealed partial class MainWindow
             }
 
             var dialog = Binder.Operations.Dialogs.Create(Root.XamlRoot, "Info", null, new ScrollViewer { Content = panel, MaxHeight = 520 },
-                glyph: "\uE946", accept: real ? "Save" : null, cancel: real ? "Cancel" : "Done", width: 440);
+                glyph: "\uE946", accept: real ? "Save" : null, cancel: real ? "Cancel" : "Done");
             _ = LoadImage();
             async Task LoadImage()
             {

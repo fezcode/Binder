@@ -58,7 +58,7 @@ public sealed partial class MainWindow
                 MaxHeight = 460,
                 Content = new StackPanel { Spacing = 12, Children = { kind, replacePanel, addPanel, formatPanel, preview } },
             },
-            glyph: "\uE8AC", accept: "Rename", focus: find, width: 420);
+            glyph: "\uE8AC", accept: "Rename", focus: find);
 
         IReadOnlyList<RenamePlanItem> plan = [];
         void Update()

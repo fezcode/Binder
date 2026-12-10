@@ -230,6 +230,6 @@ public sealed partial class MainWindow
     {
         string version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "";
         await Binder.Operations.Dialogs.Create(Root.XamlRoot, "Binder", $"Version {version}\nA native Windows file manager with a Finder-style window.",
-            glyph: "\uE8B7", accept: null, cancel: "OK", width: 360).ShowAsync();
+            glyph: "\uE8B7", accept: null, cancel: "OK").ShowAsync();
     }
 }

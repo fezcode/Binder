@@ -1,84 +1,272 @@
+using System.Runtime.InteropServices;
 using Binder.Core.Operations;
+using Binder.Core.Settings;
+using Microsoft.UI.Input;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Windows.Graphics;
+using WinRT.Interop;
 
 namespace Binder.Operations;
 
-/// <summary>One Binder modal: built by <see cref="Dialogs.Create"/>, shown with <see cref="ShowAsync"/>.</summary>
+/// <summary>
+/// One Binder modal: a small window of its own, owned by the Binder window it belongs to (always above it, and that
+/// window takes no input until this one is answered). It can be dragged anywhere by its top strip or its title, and
+/// carries the window buttons the user chose (only close does anything). Built by <see cref="Dialogs.Create"/>.
+/// </summary>
 internal sealed class Modal
 {
-    public required ContentDialog Dialog { get; init; }
+    private readonly TaskCompletionSource done = new();
+    private readonly Window window = new();
+    private readonly Window? owner;
+    private readonly XamlRoot ownerRoot;
+    private readonly Grid root;
+    private readonly FrameworkElement strip, header, buttons;
+    private readonly StackPanel content, column;
+    private readonly double width;
+    private InputNonClientPointerSource? nonClient;
+    private bool shown, closed;
+
     /// <summary>The main action's button; null for a modal that can only be closed.</summary>
     public Button? Accept { get; init; }
-    internal bool Accepted;
+    /// <summary>What takes the keyboard when the modal opens.</summary>
+    public Control? First { get; set; }
+    public bool Accepted { get; private set; }
     public bool CanAccept { set { if (Accept is not null) Accept.IsEnabled = value; } }
-    /// <returns>True when the main action was chosen; false for Cancel, Esc or a click-away.</returns>
-    public async Task<bool> ShowAsync() { await Dialogs.ShowAsync(Dialog); return Accepted; }
+    internal XamlRoot OwnerRoot => ownerRoot;
+
+    internal Modal(XamlRoot ownerRoot, FrameworkElement header, UIElement? body, UIElement footer, double width)
+    {
+        this.ownerRoot = ownerRoot;
+        this.header = header;
+        this.width = width;
+        owner = App.Current.WindowFor(ownerRoot);
+        var settings = App.Settings;
+        var res = Application.Current.Resources;
+
+        // The top strip: the user's window buttons at their side; the rest of it drags the window.
+        bool windowsStyle = settings.WindowButtons == WindowButtonsPosition.Windows;
+        bool right = windowsStyle || settings.WindowButtons == WindowButtonsPosition.Right;
+        if (windowsStyle)
+        {
+            var caption = new Controls.CaptionButtons { CloseOnly = true, HorizontalAlignment = HorizontalAlignment.Right };
+            caption.CloseRequested += (_, _) => Close(false);
+            buttons = caption;
+        }
+        else
+        {
+            var lights = new Controls.WindowButtons
+            {
+                CloseOnly = true, Mirrored = right, VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+                Margin = new Thickness(14, 0, 14, 0),
+            };
+            lights.CloseRequested += (_, _) => Close(false);
+            buttons = lights;
+        }
+        strip = new Grid { Height = 34, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Children = { buttons } };
+
+        content = new StackPanel { Spacing = 18, Padding = new Thickness(22, 6, 22, 22), Children = { header } };
+        if (body is not null) content.Children.Add(body);
+        content.Children.Add(footer);
+        column = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Children = { strip, content } };
+        root = new Grid
+        {
+            Background = (Brush)res["PopupBackground"],
+            RequestedTheme = (ownerRoot.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Dark,
+            Children = { column },
+        };
+        root.KeyDown += (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; Close(false); }
+            // Enter in a text box is the main action (a focused button answers Enter itself).
+            else if (e.Key == Windows.System.VirtualKey.Enter && Accept is { IsEnabled: true }
+                     && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root.XamlRoot) is TextBox { AcceptsReturn: false })
+            { e.Handled = true; Close(true); }
+        };
+        column.SizeChanged += (_, _) => { if (shown) Fit(); UpdateRegions(); };
+        root.SizeChanged += (_, _) => { if (shown) Fit(); };
+        root.Loaded += (_, _) =>
+        {
+            Fit();
+            UpdateRegions();
+            if (First is { } first)
+            {
+                first.Focus(FocusState.Programmatic);
+                if (first is TextBox box) box.SelectAll();
+            }
+        };
+        window.Content = root;
+        window.Closed += (_, _) => Finished();
+    }
+
+    private double Scale => ownerRoot.RasterizationScale;
+
+    /// <summary>
+    /// The window is exactly as big as its content, whatever that turns out to be (a preview list growing, say).
+    /// The frame Windows adds around the content differs by window style, so it is measured, not assumed: the
+    /// outer size changes by what the content area is off by.
+    /// </summary>
+    private void Fit()
+    {
+        if (closed || root.ActualWidth <= 0 || column.ActualHeight <= 0) return;
+        int dx = (int)Math.Round((width - root.ActualWidth) * Scale), dy = (int)Math.Round((column.ActualHeight - root.ActualHeight) * Scale);
+        if (Math.Abs(dx) <= 1 && Math.Abs(dy) <= 1) return;
+        var outer = window.AppWindow.Size;
+        window.AppWindow.Resize(new SizeInt32(outer.Width + dx, outer.Height + dy));
+    }
+
+    private void UpdateRegions()
+    {
+        if (nonClient is null || root.XamlRoot is null || closed) return;
+        try
+        {
+            nonClient.SetRegionRects(NonClientRegionKind.Caption, [ToPixels(strip), ToPixels(header)]);
+            nonClient.SetRegionRects(NonClientRegionKind.Passthrough, [ToPixels(buttons)]);
+        }
+        catch (ObjectDisposedException) { nonClient = null; } // closing
+    }
+
+    private RectInt32 ToPixels(FrameworkElement e)
+    {
+        double scale = root.XamlRoot?.RasterizationScale ?? 1;
+        var b = e.TransformToVisual(root).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+        return new RectInt32((int)Math.Round(b.X * scale), (int)Math.Round(b.Y * scale), (int)Math.Round(b.Width * scale), (int)Math.Round(b.Height * scale));
+    }
+
+    /// <returns>True when the main action was chosen; false for Cancel, Esc or the close button.</returns>
+    public async Task<bool> ShowAsync()
+    {
+        await Dialogs.Enter(this);
+        try
+        {
+            nint hwnd = WindowNative.GetWindowHandle(window);
+            nint ownerHwnd = owner is null ? 0 : WindowNative.GetWindowHandle(owner);
+            var presenter = OverlappedPresenter.Create();
+            presenter.IsResizable = presenter.IsMaximizable = presenter.IsMinimizable = false;
+            window.AppWindow.SetPresenter(presenter);
+            window.ExtendsContentIntoTitleBar = true;
+            window.AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Collapsed;
+            window.AppWindow.IsShownInSwitchers = false;
+            window.Title = "Binder";
+            int round = 2; // DWMWCP_ROUND
+            DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));
+            nonClient = InputNonClientPointerSource.GetForWindowId(window.AppWindow.Id);
+
+            // A first size from measuring; Fit corrects it once the content is laid out.
+            root.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
+            double height = Math.Max(120, root.DesiredSize.Height);
+            var size = new SizeInt32((int)Math.Ceiling(width * Scale), (int)Math.Ceiling(height * Scale));
+            window.AppWindow.ResizeClient(size);
+            if (owner is not null)
+            {
+                // Owned: stays above its Binder window and goes with it; that window takes no input meanwhile.
+                SetWindowLongPtr(hwnd, -8 /* GWLP_HWNDPARENT */, ownerHwnd);
+                var at = owner.AppWindow.Position;
+                var outer = owner.AppWindow.Size;
+                window.AppWindow.Move(new PointInt32(at.X + (outer.Width - size.Width) / 2, at.Y + Math.Max(40, (outer.Height - size.Height) / 2 - 40)));
+                EnableWindow(ownerHwnd, false);
+            }
+            shown = true;
+            window.Activate();
+            await done.Task;
+        }
+        finally { Dialogs.Leave(this); }
+        return Accepted;
+    }
+
+    /// <summary>Answers the modal and closes it.</summary>
+    public void Close(bool accepted)
+    {
+        if (closed) return;
+        Accepted = accepted;
+        Finished(); // the owner must take input again before this window goes, or Windows activates another app
+        window.Close();
+    }
+
+    private void Finished()
+    {
+        if (closed) return;
+        closed = true;
+        nonClient = null;
+        if (owner is not null)
+        {
+            nint ownerHwnd = WindowNative.GetWindowHandle(owner);
+            EnableWindow(ownerHwnd, true);
+            SetForegroundWindow(ownerHwnd);
+        }
+        done.TrySetResult();
+    }
+
+    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(nint window, uint attribute, ref int value, int size);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern nint SetWindowLongPtr(nint hwnd, int index, nint value);
+    [DllImport("user32.dll")] private static extern bool EnableWindow(nint hwnd, bool enable);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint hwnd);
 }
 
 /// <summary>
-/// Binder's modals: one look for all of them (icon badge, title, message, pill buttons; in the window's theme), and
-/// one place that knows a modal is open, so the window behind it ignores its keys (<see cref="IsOpen"/>).
+/// Binder's modals: one look for all of them (window buttons, icon badge, title, message, pill buttons; in the
+/// window's theme), and one place that knows a modal is open over a window (<see cref="IsOpen"/>).
 /// </summary>
 internal static class Dialogs
 {
-    private static readonly List<ContentDialog> Open = [];
+    private static readonly List<Modal> Open = [];
 
     /// <summary>True while a modal is shown over this window: the window's own shortcuts must not run.</summary>
-    public static bool IsOpen(XamlRoot? root) => root is not null && Open.Any(d => d.XamlRoot == root);
+    public static bool IsOpen(XamlRoot? root) => root is not null && Open.Any(m => m.OwnerRoot == root);
 
-    /// <summary>Shows a dialog as this window's modal. A window shows one at a time: a second one waits its turn
-    /// (WinUI throws otherwise).</summary>
-    public static async Task ShowAsync(ContentDialog dialog)
+    /// <summary>A window shows one modal at a time: a second one waits its turn.</summary>
+    internal static async Task Enter(Modal modal)
     {
-        while (IsOpen(dialog.XamlRoot)) await Task.Delay(100);
-        Open.Add(dialog);
-        try { await dialog.ShowAsync(); }
-        finally { Open.Remove(dialog); }
+        while (IsOpen(modal.OwnerRoot)) await Task.Delay(100);
+        Open.Add(modal);
     }
+
+    internal static void Leave(Modal modal) => Open.Remove(modal);
 
     private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
     private static FontFamily Font(string key) => (FontFamily)Application.Current.Resources[key];
 
-    private static ContentDialog Base(XamlRoot root)
+    /// <summary>A pill button that keeps its own colour under the pointer (a shade lighter; darker when pressed):
+    /// WinUI's stock hover would swap the red or accent fill for grey and hide the label.</summary>
+    private static Button ActionButton(string text, bool primary, bool danger = false)
     {
-        var dialog = new ContentDialog
+        var fill = (SolidColorBrush)(danger ? Res("DangerBrush") : primary ? Res("AccentBrush") : Res("SecondaryButton"));
+        var label = danger || primary ? Res("SelectedText") : Res("PrimaryText");
+        var button = new Button
         {
-            XamlRoot = root,
-            CornerRadius = new CornerRadius(14),
-            Background = Res("PopupBackground"),
-            BorderBrush = Res("PopupBorder"),
-            RequestedTheme = (root.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Dark,
+            Content = text,
+            MinWidth = 104,
+            Height = 32,
+            CornerRadius = new CornerRadius(16),
+            Padding = new Thickness(18, 0, 18, 0),
+            BorderThickness = new Thickness(0),
+            FontFamily = Font("UiFontSemiBold"),
+            FontSize = 13,
+            Background = fill,
+            Foreground = label,
+            // Keyboard focus: a thin accent ring just outside the pill, not the stock thick white one.
+            FocusVisualPrimaryBrush = danger || !primary ? Res("AccentBrush") : Res("PrimaryText"),
+            FocusVisualPrimaryThickness = new Thickness(2),
+            FocusVisualSecondaryThickness = new Thickness(0),
+            FocusVisualMargin = new Thickness(-3),
         };
-        // Binder draws its own buttons: the stock button strip would leave an empty band under them.
-        dialog.Opened += (_, _) => { if (Find(dialog, "CommandSpace") is { } strip) strip.Visibility = Visibility.Collapsed; };
-        return dialog;
+        button.Resources["ButtonBackgroundPointerOver"] = Shade(fill.Color, 0.12);
+        button.Resources["ButtonBackgroundPressed"] = Shade(fill.Color, -0.12);
+        button.Resources["ButtonForegroundPointerOver"] = label;
+        button.Resources["ButtonForegroundPressed"] = label;
+        button.Resources["ButtonBorderBrushPointerOver"] = button.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        return button;
     }
 
-    private static FrameworkElement? Find(DependencyObject parent, string name)
+    /// <summary>The colour moved towards white (positive) or black (negative) by <paramref name="amount"/>.</summary>
+    private static SolidColorBrush Shade(Windows.UI.Color c, double amount)
     {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is FrameworkElement f && f.Name == name) return f;
-            if (Find(child, name) is { } found) return found;
-        }
-        return null;
+        byte Mix(byte v) => (byte)Math.Clamp(amount >= 0 ? v + (255 - v) * amount : v * (1 + amount), 0, 255);
+        return new SolidColorBrush(Windows.UI.Color.FromArgb(c.A, Mix(c.R), Mix(c.G), Mix(c.B)));
     }
-
-    private static Button ActionButton(string text, bool primary, bool danger = false) => new()
-    {
-        Content = text,
-        MinWidth = 104,
-        Height = 32,
-        CornerRadius = new CornerRadius(16),
-        Padding = new Thickness(18, 0, 18, 0),
-        FontFamily = Font("UiFontSemiBold"),
-        FontSize = 13,
-        Background = danger ? Res("DangerBrush") : primary ? Res("AccentBrush") : Res("SecondaryButton"),
-        Foreground = danger || primary ? Res("SelectedText") : Res("PrimaryText"),
-    };
 
     /// <summary>The round icon beside a modal's title: red for something that can't be undone.</summary>
     private static Border Badge(string glyph, bool danger) => new()
@@ -88,22 +276,18 @@ internal static class Dialogs
         Child = new FontIcon { Glyph = glyph, FontSize = 17, Foreground = danger ? Res("SelectedText") : Res("AccentBrush") },
     };
 
-    private static Grid Layout(string title, string? message, UIElement? body, string glyph, bool danger, UIElement buttons, double width)
+    private static Grid Header(string title, string? message, string glyph, bool danger)
     {
         var text = new StackPanel { Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(new TextBlock { Text = title, FontSize = 16, FontFamily = Font("UiFontSemiBold"), TextWrapping = TextWrapping.Wrap, Foreground = Res("PrimaryText") });
         if (!string.IsNullOrEmpty(message))
             text.Children.Add(new TextBlock { Text = message, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = Res("SecondaryText") });
-        var grid = new Grid { Width = width, ColumnSpacing = 14, RowSpacing = 18 };
+        var grid = new Grid { ColumnSpacing = 14, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (int i = 0; i < 3; i++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var badge = Badge(glyph, danger);
         Grid.SetColumn(text, 1);
-        grid.Children.Add(badge);
+        grid.Children.Add(Badge(glyph, danger));
         grid.Children.Add(text);
-        if (body is FrameworkElement b) { Grid.SetRow(b, 1); Grid.SetColumnSpan(b, 2); grid.Children.Add(b); }
-        if (buttons is FrameworkElement row) { Grid.SetRow(row, 2); Grid.SetColumnSpan(row, 2); grid.Children.Add(row); }
         return grid;
     }
 
@@ -112,44 +296,28 @@ internal static class Dialogs
     /// one). Enter runs the main action from a text box; a <paramref name="danger"/> modal starts on Cancel, so Enter
     /// can't destroy anything by accident. <paramref name="focus"/> takes the keyboard instead when given.
     /// </summary>
-    public static Modal Create(XamlRoot root, string title, string? message = null, UIElement? body = null, string glyph = "\uE946",
-        bool danger = false, string? accept = "OK", string cancel = "Cancel", Control? focus = null, double width = 400)
+    public static Modal Create(XamlRoot root, string title, string? message = null, UIElement? body = null, string glyph = "",
+        bool danger = false, string? accept = "OK", string cancel = "Cancel", Control? focus = null, double width = 420)
     {
-        var dialog = Base(root);
         Button? acceptButton = accept is null ? null : ActionButton(accept, primary: true, danger);
         var cancelButton = ActionButton(cancel, primary: accept is null);
-        var modal = new Modal { Dialog = dialog, Accept = acceptButton };
-        cancelButton.Click += (_, _) => dialog.Hide();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancelButton } };
-        if (acceptButton is not null)
+        if (acceptButton is not null) buttons.Children.Add(acceptButton);
+        var modal = new Modal(root, Header(title, message, glyph, danger), body, buttons, width)
         {
-            acceptButton.Click += (_, _) => { modal.Accepted = true; dialog.Hide(); };
-            buttons.Children.Add(acceptButton);
-        }
-        var layout = Layout(title, message, body, glyph, danger, buttons, width);
-        layout.KeyDown += (_, e) =>
-        {
-            if (e.Key != Windows.System.VirtualKey.Enter || acceptButton is not { IsEnabled: true }) return;
-            if (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) is not TextBox { AcceptsReturn: false }) return;
-            e.Handled = true;
-            modal.Accepted = true;
-            dialog.Hide();
+            Accept = acceptButton,
+            First = focus ?? (danger || acceptButton is null ? cancelButton : acceptButton),
         };
-        dialog.Content = layout;
-        dialog.Opened += (_, _) =>
-        {
-            Control first = focus ?? (danger || acceptButton is null ? cancelButton : acceptButton);
-            first.Focus(FocusState.Programmatic);
-            if (first is TextBox box) box.SelectAll();
-        };
+        cancelButton.Click += (_, _) => modal.Close(false);
+        if (acceptButton is not null) acceptButton.Click += (_, _) => modal.Close(true);
         return modal;
     }
 
-    /// <summary>"An item named … already exists". Null = the user cancelled the whole operation (Esc).</summary>
+    /// <summary>"An item named … already exists". Null = the user cancelled the whole operation (Esc, close).</summary>
     public static async Task<(Resolution Choice, bool ApplyToAll)?> AskClashAsync(XamlRoot root, Clash clash)
     {
-        var dialog = Base(root);
         (Resolution, bool)? answer = null;
+        Modal? modal = null;
         string name = Path.GetFileName(clash.Existing);
         string folder = Path.GetFileName(Path.GetDirectoryName(clash.Existing)?.TrimEnd('\\') ?? "") is { Length: > 0 } f ? f : Path.GetDirectoryName(clash.Existing) ?? "";
         var applyAll = new CheckBox { Content = "Apply to all", Foreground = Res("SecondaryText") };
@@ -158,7 +326,7 @@ internal static class Dialogs
         Button Add(string text, Resolution r, bool primary)
         {
             var b = ActionButton(text, primary);
-            b.Click += (_, _) => { answer = (r, applyAll.IsChecked == true); dialog.Hide(); };
+            b.Click += (_, _) => { answer = (r, applyAll.IsChecked == true); modal!.Close(true); };
             buttons.Children.Add(b);
             return b;
         }
@@ -168,19 +336,18 @@ internal static class Dialogs
         var main = clash.CanReplace
             ? Add(clash.BothFolders ? "Merge" : "Replace", clash.BothFolders ? Resolution.Merge : Resolution.Replace, true)
             : keepBoth;
-        dialog.Opened += (_, _) => main.Focus(FocusState.Programmatic);
 
         var footer = new Grid();
         footer.Children.Add(applyAll);
         footer.Children.Add(buttons);
-        dialog.Content = Layout($"An item named “{name}” already exists in “{folder}”.",
+        modal = new Modal(root, Header($"An item named “{name}” already exists in “{folder}”.",
             !clash.CanReplace
                 ? "One is a file and the other a folder (or both are part of this operation), so you can keep both or skip this item."
                 : clash.BothFolders
                 ? "Merge combines both folders; you'll be asked about any files with the same name."
                 : "Replace it with the one you're moving, keep both, or skip this item.",
-            null, "\uE8C8", danger: false, footer, 480);
-        await ShowAsync(dialog);
+            "", danger: false), null, footer, 520) { First = main };
+        await modal.ShowAsync();
         return answer;
     }
 
@@ -189,6 +356,6 @@ internal static class Dialogs
     {
         string what = count == 1 ? $"“{firstName}”" : $"{count} items";
         return Create(root, $"Permanently delete {what}?", (reason is null ? "" : reason + " ") + "You can't undo this action.",
-            glyph: "\uE74D", danger: true, accept: "Delete").ShowAsync();
+            glyph: "", danger: true, accept: "Delete").ShowAsync();
     }
 }

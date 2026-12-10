@@ -170,11 +170,15 @@ holding a lock the reading loop or the UI thread needs.
 
 ## Modals
 
-Every dialog is built by `Operations/Dialogs.cs` (`Dialogs.Create`: icon badge, title, message, pill buttons; a
-danger modal starts on Cancel) and shown through `Dialogs.ShowAsync`, which is what makes `Dialogs.IsOpen` true:
-the window's key handler, Quick Look and menubar commands do nothing while it is. Never call
-`ContentDialog.ShowAsync` directly. A second modal on one window waits for the first. For a look without sending
-keys, a `BINDER_INSTANCE` test run takes `BINDER_TEST_DIALOG=delete|clash|pattern|about`.
+Every dialog is a `Modal` from `Operations/Dialogs.cs` (`Dialogs.Create`: icon badge, title, message, pill buttons;
+a danger modal starts on Cancel): a small window of its own, owned by its Binder window (`GWLP_HWNDPARENT`), which
+is disabled with `EnableWindow` until the modal is answered and re-enabled *before* the modal closes. It drags by
+its top strip and title (non-client `Caption` rects) and carries the user's window buttons in close-only form
+(`WindowButtons.CloseOnly` / `CaptionButtons.CloseOnly`). Its size follows its content by measuring the real frame
+(`Modal.Fit`): `ResizeClient` is wrong for a collapsed title bar. Pill buttons set their own PointerOver/Pressed
+brushes; the stock hover hid the label. `Dialogs.IsOpen` also stops the window's key handler, Quick Look and
+menubar commands. Never use `ContentDialog`. A second modal on one window waits for the first. For a look without
+sending keys, a `BINDER_INSTANCE` test run takes `BINDER_TEST_DIALOG=delete|clash|pattern|about`.
 
 Typing letters (`TypeAhead`, Settings > General): a repeated letter with no such name cycles to the next match;
 `TypeAheadMode.FirstLetter` makes every key a first-letter jump.

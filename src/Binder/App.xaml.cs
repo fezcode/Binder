@@ -179,6 +179,9 @@ public partial class App : Application
             if (w != from) w.RefreshIfShowing(folders);
     }
 
+    /// <summary>The Binder window showing this XAML root (a modal is owned by it), if it is still open.</summary>
+    internal MainWindow? WindowFor(XamlRoot root) => windows.FirstOrDefault(w => w.Content?.XamlRoot == root);
+
     internal void ApplyTheme()
     {
         MainWindow.ApplyPalette(Settings);

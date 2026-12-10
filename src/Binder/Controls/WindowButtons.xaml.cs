@@ -45,6 +45,15 @@ public sealed partial class WindowButtons : UserControl
         }
     }
 
+    private bool closeOnly;
+
+    /// <summary>For a modal: yellow and green are drawn switched off and do nothing, as on a macOS dialog.</summary>
+    public bool CloseOnly
+    {
+        get => closeOnly;
+        set { closeOnly = value; Refresh(); }
+    }
+
     public bool IsWindowActive
     {
         get => active;
@@ -60,23 +69,24 @@ public sealed partial class WindowButtons : UserControl
     private void GroupEntered(object sender, PointerRoutedEventArgs e) => SetHovered(true);
     private void GroupExited(object sender, PointerRoutedEventArgs e) => SetHovered(false);
     private void CloseTapped(object sender, TappedRoutedEventArgs e) => CloseRequested?.Invoke(this, EventArgs.Empty);
-    private void MinimizeTapped(object sender, TappedRoutedEventArgs e) => MinimizeRequested?.Invoke(this, EventArgs.Empty);
-    private void MaximizeEntered(object sender, PointerRoutedEventArgs e) => snapTimer.Start();
+    private void MinimizeTapped(object sender, TappedRoutedEventArgs e) { if (!closeOnly) MinimizeRequested?.Invoke(this, EventArgs.Empty); }
+    private void MaximizeEntered(object sender, PointerRoutedEventArgs e) { if (!closeOnly) snapTimer.Start(); }
     private void MaximizeExited(object sender, PointerRoutedEventArgs e) => snapTimer.Stop();
 
     private void MaximizeTapped(object sender, TappedRoutedEventArgs e)
     {
         snapTimer.Stop();
-        MaximizeRequested?.Invoke(this, EventArgs.Empty);
+        if (!closeOnly) MaximizeRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void Refresh()
     {
         bool colored = active || hovered;
         CloseFill.Fill = (Brush)Application.Current.Resources[colored ? "CloseButtonFill" : "InactiveButtonFill"];
-        MinimizeFill.Fill = (Brush)Application.Current.Resources[colored ? "MinimizeButtonFill" : "InactiveButtonFill"];
-        MaximizeFill.Fill = (Brush)Application.Current.Resources[colored ? "MaximizeButtonFill" : "InactiveButtonFill"];
+        MinimizeFill.Fill = (Brush)Application.Current.Resources[colored && !closeOnly ? "MinimizeButtonFill" : "InactiveButtonFill"];
+        MaximizeFill.Fill = (Brush)Application.Current.Resources[colored && !closeOnly ? "MaximizeButtonFill" : "InactiveButtonFill"];
         double glyph = hovered ? 1 : 0;
-        CloseGlyph.Opacity = MinimizeGlyph.Opacity = MaximizeGlyph.Opacity = glyph;
+        CloseGlyph.Opacity = glyph;
+        MinimizeGlyph.Opacity = MaximizeGlyph.Opacity = closeOnly ? 0 : glyph;
     }
 }

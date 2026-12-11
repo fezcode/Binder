@@ -30,6 +30,11 @@ Locations are strings (`Binder.Core.Places.Location`): real folder paths, paths 
 `binder:search?in=…&q=…`. `LocationReader` reads any of them into the usual `ReadResult`. Only real
 folders are writable (paste, drop, new item). Recycle Bin rows use the `$R` data path as their path.
 
+This PC is a page, not a list (`MainWindow.Drives.cs`, `DriveUsage` in Core): a card per drive with a `RingGauge`
+coloured by `DriveMood`, a bar of all drives, "what the free space holds" lines and a Recycle Bin card
+(`RecycleBin.Usage`). `ShowDrivesPage` hides the list and its header while it shows; the rows are still loaded
+behind it. To look at it without input: start a `BINDER_INSTANCE` test Binder with the argument `binder:thispc`.
+
 ## Safety rules for file operations
 
 - Binder never implements its own copy/move/delete byte-shuffling. Everything goes

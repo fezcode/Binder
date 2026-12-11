@@ -27,25 +27,15 @@ public sealed class LocationReader(FolderReader folders)
     /// <summary>Every ready drive, as folders named like the sidebar ("Local Disk (C:)").</summary>
     private static ReadResult ReadThisPc()
     {
-        var entries = new List<FileEntry>();
-        foreach (var d in DriveInfo.GetDrives())
-        {
-            try
-            {
-                if (!d.IsReady) continue;
-                string kind = d.DriveType switch
-                {
-                    DriveType.Removable => "Removable Disk",
-                    DriveType.Network => "Network Drive",
-                    DriveType.CDRom => "CD Drive",
-                    _ => "Local Disk",
-                };
-                entries.Add(new FileEntry(d.Name, SidebarModel.DriveTitle(d.Name, d.VolumeLabel), true, null,
-                    d.RootDirectory.LastWriteTime, kind, false,
-                    Detail: $"{Formatting.SizeFormatter.FreeSpace(d.AvailableFreeSpace, System.Globalization.CultureInfo.CurrentCulture)} free of {Formatting.SizeFormatter.FreeSpace(d.TotalSize, System.Globalization.CultureInfo.CurrentCulture)}"));
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        }
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        var entries = DriveUsage.ReadAll().Select(d => new FileEntry(d.Root, d.Title, true, null,
+            LastWrite(d.Root), d.Kind, false, Detail: d.FreeOfTotal(culture))).ToList();
         return new ReadResult(entries, ReadStatus.Ok);
+    }
+
+    private static DateTime LastWrite(string root)
+    {
+        try { return new DirectoryInfo(root).LastWriteTime; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return default; }
     }
 }

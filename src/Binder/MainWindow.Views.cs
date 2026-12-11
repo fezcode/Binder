@@ -130,6 +130,7 @@ public sealed partial class MainWindow
         ColumnsHost.Visibility = mode == ViewMode.Columns ? Visibility.Visible : Visibility.Collapsed;
         GalleryHost.Visibility = mode == ViewMode.Gallery ? Visibility.Visible : Visibility.Collapsed;
         if (mode == ViewMode.Columns) BuildColumns();
+        SyncDrivesPage();
         BindRows();
         SyncViewMenu();
         SyncGroupMenu();

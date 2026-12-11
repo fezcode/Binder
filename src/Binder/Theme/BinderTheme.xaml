@@ -32,6 +32,11 @@
     <SolidColorBrush x:Key="PopupBorder" Color="#3A3A3D" />
     <SolidColorBrush x:Key="SecondaryButton" Color="#3A3A3D" />
     <SolidColorBrush x:Key="DangerBrush" Color="#E5484D" />
+    <!-- Drive gauges on This PC: roomy, cozy, snug (full uses DangerBrush) and the empty part of a gauge. -->
+    <SolidColorBrush x:Key="GaugeRoomy" Color="#30D158" />
+    <SolidColorBrush x:Key="GaugeCozy" Color="#0A84FF" />
+    <SolidColorBrush x:Key="GaugeSnug" Color="#FF9F0A" />
+    <SolidColorBrush x:Key="GaugeTrack" Color="#3A3A3D" />
     <SolidColorBrush x:Key="BannerBackground" Color="#3A2A2E" />
     <SolidColorBrush x:Key="PrefsBackground" Color="#2A2A2D" />
     <SolidColorBrush x:Key="PrefsBand" Color="#232326" />

@@ -96,6 +96,19 @@ public static class RecycleBin
     }
 
     /// <summary>Empties the Recycle Bin. Windows shows its own confirmation; nothing happens if the user says no.</summary>
+    /// <summary>How many items are in the Recycle Bin, on every drive together, and their size. (0, 0) if Windows won't say.</summary>
+    public static (long Items, long Bytes) Usage()
+    {
+        var info = new SHQUERYRBINFO { cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<SHQUERYRBINFO>() };
+        return SHQueryRecycleBinW(null, ref info) == 0 ? (Math.Max(0, info.i64NumItems), Math.Max(0, info.i64Size)) : (0, 0);
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct SHQUERYRBINFO { public uint cbSize; public long i64Size; public long i64NumItems; }
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int SHQueryRecycleBinW(string? rootPath, ref SHQUERYRBINFO info);
+
     public static void Empty(nint ownerWindow) => SHEmptyRecycleBinW(ownerWindow, null, 0);
 
     [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]

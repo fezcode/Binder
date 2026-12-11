@@ -268,6 +268,7 @@ public sealed partial class MainWindow
         loadingFolder = null; // shown now: changes apply to it as usual
         SyncRows(forceReset: true);
         if (ArrivalView(folder) is var wanted && wanted != currentView) ApplyView(wanted, save: false);
+        ShowDrivesPage(kind == LocationKind.ThisPc);
         string? backTo = Locations.ChildToward(folder, cameFrom);
         cameFrom = null;
         if (backTo is not null && rows.FirstOrDefault(r => !r.IsNote && string.Equals(r.Entry.Path, backTo, StringComparison.OrdinalIgnoreCase)) is { } child)
@@ -286,7 +287,7 @@ public sealed partial class MainWindow
         if (kind == LocationKind.Search) _ = RunSearchAsync(folder, token);
         OnViewNavigated();
         // After layout, so the list's rows exist and focus does not land on the first sidebar button.
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ActiveList.Focus(FocusState.Programmatic));
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { if (drivesShown) driveFirstOpen?.Focus(FocusState.Programmatic); else ActiveList.Focus(FocusState.Programmatic); });
     }
 
     /// <summary>Centered message for a folder that could not be listed (denied, or an I/O error with its reason).</summary>

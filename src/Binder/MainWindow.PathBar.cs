@@ -119,7 +119,7 @@ public sealed partial class MainWindow
         if (isFile)
         {
             Add(menu, "Open", "", () => { if (Binder.Core.Shell.Launcher.Open(path) is { } error) ShowBanner(error); });
-            Add(menu, "Show in Folder", "", () => NavigateTo(Path.GetDirectoryName(path)!));
+            Add(menu, "Show in Folder", "", () => NavigateTo(Path.GetDirectoryName(path)!, select: path));
         }
         else
         {

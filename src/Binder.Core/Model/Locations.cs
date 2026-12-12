@@ -31,7 +31,23 @@ public static class Locations
     }
 
     /// <summary>Turns typed text ("%TEMP%", "\"C:\\Windows\"", "C:") into an existing full folder path, or null.</summary>
-    public static string? TryNormalize(string userInput)
+    public static string? TryNormalize(string userInput) =>
+        FullPath(userInput) is { } s && Directory.Exists(s) ? s : null;
+
+    /// <summary>
+    /// Where typed text leads: an existing folder (nothing to select), a ZIP (opened like a folder), or a file, which
+    /// leads to the folder holding it with the file selected. Null when nothing is there.
+    /// </summary>
+    public static (string Folder, string? Select)? TryLocate(string userInput)
+    {
+        if (FullPath(userInput) is not { } s) return null;
+        if (Directory.Exists(s)) return (s, null);
+        if (!File.Exists(s)) return null;
+        if (s.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return (s, null);
+        return Path.GetDirectoryName(s) is { } folder ? (folder, s) : null;
+    }
+
+    private static string? FullPath(string userInput)
     {
         string s = userInput.Trim().Trim('"').Trim();
         if (s.Length == 0) return null;
@@ -46,7 +62,6 @@ public static class Locations
         {
             return null;
         }
-        if (!Directory.Exists(s)) return null;
         return s.Length > 3 ? s.TrimEnd('\\') : s;
     }
 }

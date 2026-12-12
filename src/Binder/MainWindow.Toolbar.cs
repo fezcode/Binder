@@ -38,8 +38,9 @@ public sealed partial class MainWindow
     /// Shows <paramref name="folder"/>. A folder that no longer exists falls back to its nearest existing parent
     /// once the (off-thread) read reports it missing.
     /// </summary>
-    internal void NavigateTo(string folder, bool addToHistory = true)
+    internal void NavigateTo(string folder, bool addToHistory = true, string? select = null)
     {
+        selectOnArrival = select; // a file typed in the address bar, or "Show in Folder"
         // Arriving in a folder that contains the one we're leaving (Back, Up, a parent crumb) selects the child we
         // came out of, as Finder does.
         if (tree.Folder is { } leaving && !string.Equals(leaving, folder, StringComparison.OrdinalIgnoreCase)) cameFrom = leaving;
@@ -114,10 +115,10 @@ public sealed partial class MainWindow
         else if (e.Key == VirtualKey.Enter)
         {
             e.Handled = true;
-            if (Locations.TryNormalize(GoToBox.Text) is { } target)
+            if (Locations.TryLocate(GoToBox.Text) is { } target)
             {
                 EndGoTo();
-                NavigateTo(target);
+                NavigateTo(target.Folder, select: target.Select); // a file's path opens its folder with the file selected
             }
             else
             {

@@ -7,7 +7,7 @@
 
 [app]
 name    = "Binder"
-version = "0.1.12"
+version = "0.1.13"
 id      = "com.fezcode.binder"
 icon    = "src/Binder/Assets/Binder.ico"
 

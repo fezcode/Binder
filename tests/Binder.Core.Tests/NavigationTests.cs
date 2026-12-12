@@ -79,4 +79,26 @@ public class NavigationTests
         Assert.Null(Locations.TryNormalize("relative\\path"));
         Assert.Null(Locations.TryNormalize("   "));
     }
+
+    [Fact]
+    public void TryLocate_AFileLeadsToItsFolderWithTheFileSelected()
+    {
+        string dir = Directory.CreateTempSubdirectory("binder-locate").FullName;
+        try
+        {
+            string file = Path.Combine(dir, "preview.png");
+            File.WriteAllText(file, "x");
+            string zip = Path.Combine(dir, "pack.zip");
+            File.WriteAllText(zip, "x");
+
+            Assert.Equal((dir, file), Locations.TryLocate(file));
+            Assert.Equal((dir, file), Locations.TryLocate("  \"" + file + "\" "));
+            Assert.Equal((dir, (string?)null), Locations.TryLocate(dir));
+            Assert.Equal((dir, (string?)null), Locations.TryLocate(dir + "\\"));
+            Assert.Equal((zip, (string?)null), Locations.TryLocate(zip)); // a ZIP opens like a folder
+            Assert.Null(Locations.TryLocate(Path.Combine(dir, "missing.png")));
+            Assert.Null(Locations.TryLocate("preview.png"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

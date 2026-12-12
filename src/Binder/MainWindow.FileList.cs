@@ -235,6 +235,9 @@ public sealed partial class MainWindow
     /// <summary>The folder shown before the current navigation (see <see cref="NavigateTo"/>).</summary>
     private string? cameFrom;
 
+    /// <summary>The item to select once the folder being opened has loaded (see <see cref="NavigateTo"/>).</summary>
+    private string? selectOnArrival;
+
     private async Task LoadFolderAsync(string folder)
     {
         var token = loads.Begin();
@@ -269,8 +272,9 @@ public sealed partial class MainWindow
         SyncRows(forceReset: true);
         if (ArrivalView(folder) is var wanted && wanted != currentView) ApplyView(wanted, save: false);
         ShowDrivesPage(kind == LocationKind.ThisPc);
-        string? backTo = Locations.ChildToward(folder, cameFrom);
+        string? backTo = selectOnArrival ?? Locations.ChildToward(folder, cameFrom);
         cameFrom = null;
+        selectOnArrival = null;
         if (backTo is not null && rows.FirstOrDefault(r => !r.IsNote && string.Equals(r.Entry.Path, backTo, StringComparison.OrdinalIgnoreCase)) is { } child)
         {
             ActiveList.SelectedItem = child;

@@ -26,7 +26,8 @@ public sealed partial class MainWindow : Window
         ConfigureOperations();
         ConfigureViews();
         menubarReady = true;
-        NavigateTo(StartFolder());
+        string start = StartFolder();
+        NavigateTo(start, select: startSelect);
         ShowTestDialog();
         // Window.Close() (our red button) does not raise AppWindow.Closing, so save on both paths.
         AppWindow.Closing += (_, _) => RememberBounds();
@@ -47,10 +48,15 @@ public sealed partial class MainWindow : Window
         startArgument = path;
         RestoreBounds();
         string target = StartFolder();
-        if (string.Equals(target, tree.Folder, StringComparison.OrdinalIgnoreCase)) { _ = RefreshAsync(); return; } // it may have waited hours
+        if (string.Equals(target, tree.Folder, StringComparison.OrdinalIgnoreCase))
+        {
+            // It may have waited hours.
+            _ = startSelect is { } file ? ((Binder.Operations.IOperationsHost)this).RefreshAndSelectAsync([file]) : RefreshAsync();
+            return;
+        }
         history = new Binder.Core.Model.NavigationHistory(); // Back must not lead to the folder it was built with
         if (tabs.Count > 0) tabs[0] = new TabState(history);
-        NavigateTo(target);
+        NavigateTo(target, select: startSelect);
     }
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? testDialogTimer;
@@ -81,15 +87,19 @@ public sealed partial class MainWindow : Window
         timer.Start();
     }
 
+    /// <summary>The file a start argument named: selected once its folder shows.</summary>
+    private string? startSelect;
+
     /// <summary>A path given on the command line, else the last folder (when Settings > General says so), else home.</summary>
     private string StartFolder()
     {
+        startSelect = null;
         if (startArgument is { } arg)
         {
             string trimmed = arg.Trim().Trim('"');
             if (Binder.Core.Places.Location.IsVirtual(trimmed)) return trimmed; // binder:recycle, \\server …
             if (trimmed.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && File.Exists(trimmed)) return Path.GetFullPath(trimmed);
-            if (File.Exists(trimmed)) return Path.GetDirectoryName(Path.GetFullPath(trimmed))!;
+            if (File.Exists(trimmed)) { startSelect = Path.GetFullPath(trimmed); return Path.GetDirectoryName(startSelect)!; }
             if (Binder.Core.Model.Locations.TryNormalize(trimmed) is { } dir) return dir;
         }
         return settings.StartFolder(Binder.Core.Shell.KnownFolders.Home, last => Directory.Exists(last) || Binder.Core.Places.Location.IsVirtual(last));

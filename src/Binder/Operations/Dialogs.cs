@@ -34,6 +34,10 @@ internal sealed class Modal
     /// <summary>What takes the keyboard when the modal opens.</summary>
     public Control? First { get; set; }
     public bool Accepted { get; private set; }
+    /// <summary>False: a window beside its Binder window, not over it (the operation details). That window keeps
+    /// taking input, and other modals don't wait for this one.</summary>
+    public bool Blocking { get; init; } = true;
+    public bool IsClosed => closed;
     public bool CanAccept { set { if (Accept is not null) Accept.IsEnabled = value; } }
     internal XamlRoot OwnerRoot => ownerRoot;
 
@@ -139,7 +143,7 @@ internal sealed class Modal
     /// <returns>True when the main action was chosen; false for Cancel, Esc or the close button.</returns>
     public async Task<bool> ShowAsync()
     {
-        await Dialogs.Enter(this);
+        if (Blocking) await Dialogs.Enter(this);
         try
         {
             if (closed) return Accepted; // answered for it while it waited its turn (a stall warning whose operation moved on)
@@ -168,14 +172,20 @@ internal sealed class Modal
                 var at = owner.AppWindow.Position;
                 var outer = owner.AppWindow.Size;
                 window.AppWindow.Move(new PointInt32(at.X + (outer.Width - size.Width) / 2, at.Y + Math.Max(40, (outer.Height - size.Height) / 2 - 40)));
-                EnableWindow(ownerHwnd, false);
+                if (Blocking) EnableWindow(ownerHwnd, false);
             }
             shown = true;
             window.Activate();
             await done.Task;
         }
-        finally { Dialogs.Leave(this); }
+        finally { if (Blocking) Dialogs.Leave(this); }
         return Accepted;
+    }
+
+    /// <summary>Brings an open modal to the front.</summary>
+    public void Activate()
+    {
+        if (shown && !closed) window.Activate();
     }
 
     /// <summary>Answers the modal and closes it.</summary>
@@ -192,7 +202,7 @@ internal sealed class Modal
         if (closed) return;
         closed = true;
         nonClient = null;
-        if (owner is not null)
+        if (owner is not null && Blocking)
         {
             nint ownerHwnd = WindowNative.GetWindowHandle(owner);
             EnableWindow(ownerHwnd, true);
@@ -232,7 +242,7 @@ internal static class Dialogs
 
     /// <summary>A pill button that keeps its own colour under the pointer (a shade lighter; darker when pressed):
     /// WinUI's stock hover would swap the red or accent fill for grey and hide the label.</summary>
-    private static Button ActionButton(string text, bool primary, bool danger = false)
+    internal static Button ActionButton(string text, bool primary, bool danger = false)
     {
         var fill = (SolidColorBrush)(danger ? Res("DangerBrush") : primary ? Res("AccentBrush") : Res("SecondaryButton"));
         var label = danger || primary ? Res("SelectedText") : Res("PrimaryText");
@@ -277,7 +287,7 @@ internal static class Dialogs
         Child = new FontIcon { Glyph = glyph, FontSize = 17, Foreground = danger ? Res("SelectedText") : Res("AccentBrush") },
     };
 
-    private static Grid Header(string title, string? message, string glyph, bool danger)
+    internal static Grid Header(string title, string? message, string glyph, bool danger)
     {
         var text = new StackPanel { Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(new TextBlock { Text = title, FontSize = 16, FontFamily = Font("UiFontSemiBold"), TextWrapping = TextWrapping.Wrap, Foreground = Res("PrimaryText") });

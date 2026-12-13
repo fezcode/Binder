@@ -92,6 +92,17 @@ public sealed partial class MainWindow : Window
                             await operations.RenameAsync(made, "Renamed " + DateTime.Now.Ticks);
                         break;
                     case "stallrun": await operations.RunSilentForTestAsync(TimeSpan.FromSeconds(40)); break;
+                    case "opdetails":
+                        // A real copy of BINDER_TEST_FILE into BINDER_TEST_DEST, with its details window open while it runs.
+                        if (Environment.GetEnvironmentVariable("BINDER_TEST_FILE") is { Length: > 0 } big && File.Exists(big)
+                            && Environment.GetEnvironmentVariable("BINDER_TEST_DEST") is { Length: > 0 } dest && Directory.Exists(dest))
+                        {
+                            var copy = operations.CopyOrMoveAsync(Binder.Core.Operations.TransferKind.Copy, [big], dest);
+                            await Task.Delay(1500);
+                            if (runningOp is { } op) OpenOperationDetails(op);
+                            await copy;
+                        }
+                        break;
                     case "inuse":
                         // A real delete of a file this process holds open: the whole path from the shell's error to the modal.
                         if (Environment.GetEnvironmentVariable("BINDER_TEST_FILE") is { Length: > 0 } file && File.Exists(file))

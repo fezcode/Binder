@@ -1,3 +1,4 @@
+using Binder.Core.Operations;
 using Binder.Operations;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -12,26 +13,27 @@ namespace Binder;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private enum OpState { Running, Done, Cancelled, Failed }
-
-    private sealed class OpRecord(string verb, string? subject)
-    {
-        public string Verb { get; } = verb;
-        public string? Subject { get; } = subject;
-        public string? Detail { get; set; }
-        public double Fraction { get; set; } = -1; // unknown until the first report
-        public OpState State { get; set; } = OpState.Running;
-        public string? Problem { get; set; }
-        public DateTime At { get; set; } = DateTime.Now;
-    }
-
     private const int MaxOpRecords = 20;
-    private readonly List<OpRecord> opRecords = [];
-    private OpRecord? runningOp;
+    private readonly List<OperationRecord> opRecords = [];
+    private OperationRecord? runningOp;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? opTicker;
 
-    void IOperationsHost.OperationBegan(string verb, string? subject)
+    void IOperationsHost.OperationBegan(string verb, string? subject, string? route)
     {
-        runningOp = new OpRecord(verb, subject);
+        runningOp = new OperationRecord(verb, subject, route);
+        if (opTicker is null)
+        {
+            // Once a second while one runs: a point on its speed graph, and the row's speed and time left move on.
+            opTicker = DispatcherQueue.CreateTimer();
+            opTicker.Interval = TimeSpan.FromSeconds(1);
+            opTicker.Tick += (_, _) =>
+            {
+                if (runningOp is null) { opTicker.Stop(); return; }
+                runningOp.Stats.Tick(DateTime.UtcNow);
+                RenderOperationsIfOpen();
+            };
+        }
+        opTicker.Start();
         opRecords.Insert(0, runningOp);
         if (opRecords.Count > MaxOpRecords) opRecords.RemoveAt(opRecords.Count - 1);
         OperationsPill.Visibility = Visibility.Visible;
@@ -45,19 +47,28 @@ public sealed partial class MainWindow
     {
         if (runningOp is null || text is null) return; // null: a clash prompt is open; the list keeps the last state
         runningOp.Detail = text == runningOp.Verb + "…" ? null : text; // nothing reported yet: the row's own wording names the items
-        runningOp.Fraction = Math.Clamp(fraction, 0, 1);
         OperationsRing.IsIndeterminate = false;
-        OperationsRing.Value = runningOp.Fraction;
+        OperationsRing.Value = Math.Clamp(fraction, 0, 1);
         RenderOperationsIfOpen();
     }
+
+    void IOperationsHost.OperationProgress(OpProgress p, double fraction) =>
+        runningOp?.Stats.Update(DateTime.UtcNow, fraction, p.DoneItems, p.TotalItems, p.CurrentName);
+
+    void IOperationsHost.OperationMeasured(Measurement m) => runningOp?.Stats.Measured(m.Files, m.Bytes);
 
     void IOperationsHost.OperationEnded(bool cancelled, string? problem)
     {
         if (runningOp is null) return;
-        runningOp.State = cancelled ? OpState.Cancelled : problem is not null ? OpState.Failed : OpState.Done;
-        runningOp.Problem = problem;
-        runningOp.At = DateTime.Now;
+        var ended = runningOp;
+        ended.State = cancelled ? OpState.Cancelled : problem is not null ? OpState.Failed : OpState.Done;
+        ended.Problem = problem;
+        ended.At = DateTime.Now;
+        if (ended.State == OpState.Done) ended.Stats.Update(DateTime.UtcNow, 1, ended.Stats.TotalItems, ended.Stats.TotalItems, null);
+        ended.Stats.Finish(DateTime.UtcNow);
         runningOp = null;
+        opTicker?.Stop();
+        ended.Details?.Refresh();
         OperationsRing.Visibility = Visibility.Collapsed;
         if (problem is not null && !OperationsFlyout.IsOpen) unseenProblem = true;
         ShowOperationsIcon();
@@ -118,19 +129,27 @@ public sealed partial class MainWindow
         foreach (var r in opRecords) OperationsList.Children.Add(OperationRow(r));
     }
 
-    private UIElement OperationRow(OpRecord r)
+    /// <summary>A row was clicked: its own window, with the numbers (brought forward if it is already open).</summary>
+    private void OpenOperationDetails(OperationRecord r)
+    {
+        if (r.Details is { IsOpen: true } open) { open.Activate(); return; }
+        var details = new OperationDetails(Root.XamlRoot, r, () =>
+        {
+            if (runningOp != r) return false;
+            operations.CancelRunning();
+            return true;
+        });
+        _ = details.ShowAsync();
+    }
+
+    private UIElement OperationRow(OperationRecord r)
     {
         var row = new Grid { ColumnSpacing = 10 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var text = new StackPanel { Spacing = 4 };
         // Running: what it is doing right now. Finished: what was done ("Moved 3 items"), never the running wording.
-        string title = r.State switch
-        {
-            OpState.Running => r.Detail ?? Binder.Core.Operations.OperationText.Title(r.Verb, r.Subject, done: false),
-            OpState.Done => Binder.Core.Operations.OperationText.Title(r.Verb, r.Subject, done: true),
-            _ => Binder.Core.Operations.OperationText.Title(r.Verb, r.Subject, done: false).TrimEnd('…'),
-        };
+        string title = r.State == OpState.Running ? r.Detail ?? r.Title : r.Title;
         text.Children.Add(new TextBlock { Text = title, FontSize = 13, Foreground = Res("PrimaryText"), TextTrimming = TextTrimming.CharacterEllipsis });
         if (r.State == OpState.Running)
         {
@@ -139,6 +158,14 @@ public sealed partial class MainWindow
                 Minimum = 0, Maximum = 1, Value = Math.Max(r.Fraction, 0), IsIndeterminate = r.Fraction < 0,
                 Foreground = Res("AccentBrush"), CornerRadius = new CornerRadius(3),
             });
+            if (r.Stats.Bytes is > 0)
+            {
+                // The same speed graph as its details window, small.
+                var graph = new SpeedGraph(220, 30, label: false) { HorizontalAlignment = HorizontalAlignment.Left };
+                graph.Show(r);
+                text.Children.Add(graph);
+            }
+            text.Children.Add(new TextBlock { Text = r.Summary(System.Globalization.CultureInfo.CurrentCulture), FontSize = 12, Foreground = Res("SecondaryText") });
             var cancel = new Button
             {
                 Content = "Cancel", Style = (Style)Application.Current.Resources["GhostButton"], Height = 28, Padding = new Thickness(12, 0, 12, 0),
@@ -150,19 +177,22 @@ public sealed partial class MainWindow
         }
         else
         {
-            string status = r.State switch
-            {
-                OpState.Done => "Done",
-                OpState.Cancelled => "Cancelled",
-                _ => "Couldn't finish: " + r.Problem,
-            };
             text.Children.Add(new TextBlock
             {
-                Text = $"{status} · {r.At:t}", FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxLines = 3,
+                Text = r.Summary(System.Globalization.CultureInfo.CurrentCulture), FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxLines = 3,
                 Foreground = r.State == OpState.Failed ? Res("PrimaryText") : Res("SecondaryText"),
             });
         }
-        row.Children.Insert(0, text);
+        // The row itself opens the details (Cancel beside it stays its own button).
+        var open = new Button
+        {
+            Content = text, Style = (Style)Application.Current.Resources["GhostButton"], Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(-8, 0, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, CornerRadius = new CornerRadius(8),
+        };
+        ToolTipService.SetToolTip(open, "Show details");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(open, title + ", show details");
+        open.Click += (_, _) => OpenOperationDetails(r);
+        row.Children.Insert(0, open);
         return row;
     }
 }

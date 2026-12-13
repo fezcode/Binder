@@ -17,7 +17,12 @@ internal interface IOperationsHost
     Task RefreshAndSelectAsync(IReadOnlyList<string> paths);
     /// <summary>An operation started (shown in the toolbar's Operations list).</summary>
     /// <param name="subject">What it works on ("“name”", "3 items"), when known.</param>
-    void OperationBegan(string verb, string? subject);
+    /// <param name="route">Where from and to ("from “Downloads” to “Series”"), when it moves things.</param>
+    void OperationBegan(string verb, string? subject, string? route);
+    /// <summary>Every report Windows sends while it runs (for the details: speed, time left, items left).</summary>
+    void OperationProgress(OpProgress progress, double fraction);
+    /// <summary>The size of what the running operation works on, measured in the background.</summary>
+    void OperationMeasured(Measurement measurement);
     /// <summary>The running operation ended; <paramref name="problem"/> is the first failure, if any.</summary>
     void OperationEnded(bool cancelled, string? problem);
     /// <summary>An operation changed these folders: other windows showing them refresh too.</summary>
@@ -51,7 +56,8 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     internal bool Prompting { get; private set; }
 
     public Task CopyOrMoveAsync(TransferKind kind, IReadOnlyList<string> sources, string destination) =>
-        RunAsync(kind == TransferKind.Copy ? "Copying" : "Moving", watch: true, subject: OperationText.Subject(sources), touched: [destination, .. Parents(sources)], work: async (progress, ct) =>
+        RunAsync(kind == TransferKind.Copy ? "Copying" : "Moving", watch: true, subject: OperationText.Subject(sources), measure: sources,
+            route: $"from {Place(Parents(sources).FirstOrDefault())} to {Place(destination)}", touched: [destination, .. Parents(sources)], work: async (progress, ct) =>
         {
             var plan = await Task.Run(() => ConflictPlanner.PlanAsync(kind, sources, destination, this, ct), ct);
             if (plan.Refusal is not null) { Fail(kind == TransferKind.Copy ? "This can't be copied here" : "This can't be moved here", plan.Refusal); return []; }
@@ -90,7 +96,8 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     {
         if (recycle.Count == 0 && destroy.Count == 0) return;
         Task Again() => RunDeleteAsync(recycle.Where(Path.Exists).ToList(), destroy.Where(Path.Exists).ToList());
-        await RunAsync(recycle.Count == 0 ? "Deleting" : "Moving to Recycle Bin", watch: true, subject: OperationText.Subject([.. recycle, .. destroy]), touched: [Location.RecycleBin, .. Parents(recycle), .. Parents(destroy)], work: async (progress, ct) =>
+        await RunAsync(recycle.Count == 0 ? "Deleting" : "Moving to Recycle Bin", watch: true, subject: OperationText.Subject([.. recycle, .. destroy]), measure: [.. recycle, .. destroy],
+            route: $"in {Place(Parents([.. recycle, .. destroy]).FirstOrDefault())}", touched: [Location.RecycleBin, .. Parents(recycle), .. Parents(destroy)], work: async (progress, ct) =>
         {
             var at = DateTime.UtcNow.AddSeconds(-1);
             if (recycle.Count > 0)
@@ -347,9 +354,14 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     private static IEnumerable<string> Parents(IEnumerable<string> paths) =>
         paths.Select(p => Path.GetDirectoryName(p.TrimEnd('\\'))).OfType<string>();
 
+    /// <summary>A folder as a person names it: “Series”, or “D:\” for a drive.</summary>
+    private static string Place(string? folder) =>
+        folder is null ? "?" : Path.GetFileName(folder.TrimEnd('\\')) is { Length: > 0 } name ? $"“{name}”" : $"“{folder}”";
+
     /// <param name="watch">A shell operation: Windows reports as it goes, so silence means it is stuck or asking
     /// something (archives, PDFs and the like report nothing and are not watched).</param>
-    private async Task RunAsync(string verb, Func<IProgress<OpProgress>, CancellationToken, Task<IReadOnlyList<string>>> work, IEnumerable<string>? touched = null, bool watch = false, string? subject = null)
+    private async Task RunAsync(string verb, Func<IProgress<OpProgress>, CancellationToken, Task<IReadOnlyList<string>>> work, IEnumerable<string>? touched = null, bool watch = false, string? subject = null,
+        IReadOnlyList<string>? measure = null, string? route = null)
     {
         if (!oneAtATime.Wait(0))
         {
@@ -361,8 +373,17 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         lastProblem = null;
         problems.Clear();
         bool cancelled = false;
-        host.OperationBegan(verb, subject);
+        host.OperationBegan(verb, subject, route);
         using var cts = running = new CancellationTokenSource();
+        if (measure is { Count: > 0 })
+        {
+            // The size behind speed and "4.3 GB left": measured beside the operation, never holding it up.
+            var token = cts.Token;
+            _ = Task.Run(() => OperationStats.Measure(measure, token), token).ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully) host.Dispatcher.TryEnqueue(() => { if (!token.IsCancellationRequested && running == cts) host.OperationMeasured(t.Result); });
+            }, TaskScheduler.Default);
+        }
         var shown = shownNow = new DispatcherQueueTimerHolder(host, verb, () => Prompting, watch, cts);
         var progress = new Progress<OpProgress>(p => shown.Update(p)); // reports arrive on the UI thread
         List<Problem> toShow = [];
@@ -498,6 +519,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         public void Update(OpProgress p)
         {
             last = p;
+            if (!stopped) host.OperationProgress(p, Fraction(p));
             stall.Beat(DateTime.UtcNow);
             windowsAsking = false;
             warning?.Close(false); // it got going again
@@ -552,11 +574,12 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
                 : p is null ? $"{verb}…"
                 : p.TotalItems > 1 ? $"{verb} {Math.Min(p.DoneItems + 1, p.TotalItems)} of {p.TotalItems} — {p.CurrentName}"
                 : $"{verb} {p.CurrentName}";
-            double fraction = p is null ? 0
-                : p.TotalWork > 0 ? (double)p.DoneWork / p.TotalWork
-                : p.TotalItems > 0 ? (double)p.DoneItems / p.TotalItems : 0;
-            host.ShowProgress(text, fraction);
+            host.ShowProgress(text, p is null ? 0 : Fraction(p));
         }
+
+        private static double Fraction(OpProgress p) =>
+            p.TotalWork > 0 ? (double)p.DoneWork / p.TotalWork
+            : p.TotalItems > 0 ? (double)p.DoneItems / p.TotalItems : 0;
 
         public void Stop()
         {

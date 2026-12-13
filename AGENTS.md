@@ -76,7 +76,11 @@ never only in a banner; a file in use names the program holding it (`LockingProg
 and rename offer Try Again. Shell operations are watched (`RunAsync(watch: true)`): every sink callback is a sign of
 life, a Windows prompt left behind the window (`ShellPrompts.Find`) is brought forward, and after 10 s of silence
 `Dialogs.StallWarning` asks whether to keep waiting (Esc keeps waiting; it closes itself when progress resumes).
-Archive and PDF work reports nothing, so it is not watched. A row in the list says what runs ("Moving 3 items…", with its bar) and, once done, what was done ("Moved 3 items": `OperationText`). The toolbar button is a checklist when idle, arrows in the
+Archive and PDF work reports nothing, so it is not watched. A row in the list says what runs ("Moving 3 items…", with its bar) and, once done, what was done ("Moved 3 items": `OperationText`). Clicking a row opens its details (`OperationDetails`, a non-blocking `Modal` with `Blocking = false`): % done,
+a speed graph whose x is "% complete" (`SpeedGraph`, also small in the running row), speed, time elapsed/left, items
+and size left. The numbers are `OperationStats` (Core): Windows reports only a fraction, so bytes come from that and the
+size measured beside the operation (`OperationStats.Measure`). `BINDER_TEST_DIALOG=opdetails` copies `BINDER_TEST_FILE`
+into `BINDER_TEST_DEST` with the details open. The toolbar button is a checklist when idle, arrows in the
 ring while running and a red warning until a failure has been looked at. Without input:
 `BINDER_TEST_DIALOG=problems|stall|stallrun|oplist|inuse` (`inuse` deletes `BINDER_TEST_FILE` while holding it open).
 

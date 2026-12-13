@@ -99,7 +99,8 @@ public sealed partial class MainWindow : Window
                         {
                             var copy = operations.CopyOrMoveAsync(Binder.Core.Operations.TransferKind.Copy, [big], dest);
                             await Task.Delay(1500);
-                            if (runningOp is { } op) OpenOperationDetails(op);
+                            // BINDER_TEST_OPEN_DETAILS=0: leave it to the Operations list (opened through UI Automation).
+                            if (runningOp is { } op && Environment.GetEnvironmentVariable("BINDER_TEST_OPEN_DETAILS") != "0") OpenOperationDetails(op);
                             await copy;
                         }
                         break;

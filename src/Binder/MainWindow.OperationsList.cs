@@ -99,14 +99,47 @@ public sealed partial class MainWindow
         RenderOperations();
     }
 
+    /// <summary>A row's parts that change while it runs: updated in place, so the row under the pointer is never
+    /// replaced (rebuilt on every report, a click on it never landed: press and release met different buttons).</summary>
+    private sealed class OpRow(OpState builtFor, bool withGraph, TextBlock title, TextBlock summary, ProgressBar? bar, SpeedGraph? graph)
+    {
+        public OpState BuiltFor { get; } = builtFor;
+        public bool WithGraph { get; } = withGraph;
+        public TextBlock Title { get; } = title;
+        public TextBlock Summary { get; } = summary;
+        public ProgressBar? Bar { get; } = bar;
+        public SpeedGraph? Graph { get; } = graph;
+    }
+
+    private readonly List<(OperationRecord Record, OpRow Row)> shownRows = [];
+
     private void RenderOperationsIfOpen()
     {
-        if (OperationsFlyout.IsOpen) RenderOperations();
+        if (!OperationsFlyout.IsOpen) return;
+        bool same = shownRows.Count == opRecords.Count && shownRows.Select(x => x.Record).SequenceEqual(opRecords)
+            && shownRows.All(x => x.Row.BuiltFor == x.Record.State && x.Row.WithGraph == HasGraph(x.Record));
+        if (!same) { RenderOperations(); return; }
+        foreach (var (r, row) in shownRows) UpdateRow(r, row);
+    }
+
+    private static bool HasGraph(OperationRecord r) => r.State == OpState.Running && r.Stats.Bytes is > 0;
+
+    private static void UpdateRow(OperationRecord r, OpRow row)
+    {
+        row.Title.Text = r.State == OpState.Running ? r.Detail ?? r.Title : r.Title;
+        row.Summary.Text = r.Summary(System.Globalization.CultureInfo.CurrentCulture);
+        if (row.Bar is { } bar)
+        {
+            bar.IsIndeterminate = r.Fraction < 0;
+            bar.Value = Math.Max(r.Fraction, 0);
+        }
+        row.Graph?.Show(r);
     }
 
     private void RenderOperations()
     {
         OperationsList.Children.Clear();
+        shownRows.Clear();
         var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -149,23 +182,23 @@ public sealed partial class MainWindow
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var text = new StackPanel { Spacing = 4 };
         // Running: what it is doing right now. Finished: what was done ("Moved 3 items"), never the running wording.
-        string title = r.State == OpState.Running ? r.Detail ?? r.Title : r.Title;
-        text.Children.Add(new TextBlock { Text = title, FontSize = 13, Foreground = Res("PrimaryText"), TextTrimming = TextTrimming.CharacterEllipsis });
+        var titleText = new TextBlock { FontSize = 13, Foreground = Res("PrimaryText"), TextTrimming = TextTrimming.CharacterEllipsis };
+        text.Children.Add(titleText);
+        ProgressBar? bar = null;
+        SpeedGraph? graph = null;
+        TextBlock summary;
         if (r.State == OpState.Running)
         {
-            text.Children.Add(new ProgressBar
-            {
-                Minimum = 0, Maximum = 1, Value = Math.Max(r.Fraction, 0), IsIndeterminate = r.Fraction < 0,
-                Foreground = Res("AccentBrush"), CornerRadius = new CornerRadius(3),
-            });
-            if (r.Stats.Bytes is > 0)
+            bar = new ProgressBar { Minimum = 0, Maximum = 1, Foreground = Res("AccentBrush"), CornerRadius = new CornerRadius(3) };
+            text.Children.Add(bar);
+            if (HasGraph(r))
             {
                 // The same speed graph as its details window, small.
-                var graph = new SpeedGraph(220, 30, label: false) { HorizontalAlignment = HorizontalAlignment.Left };
-                graph.Show(r);
+                graph = new SpeedGraph(220, 30, label: false) { HorizontalAlignment = HorizontalAlignment.Left };
                 text.Children.Add(graph);
             }
-            text.Children.Add(new TextBlock { Text = r.Summary(System.Globalization.CultureInfo.CurrentCulture), FontSize = 12, Foreground = Res("SecondaryText") });
+            summary = new TextBlock { FontSize = 12, Foreground = Res("SecondaryText") };
+            text.Children.Add(summary);
             var cancel = new Button
             {
                 Content = "Cancel", Style = (Style)Application.Current.Resources["GhostButton"], Height = 28, Padding = new Thickness(12, 0, 12, 0),
@@ -177,12 +210,16 @@ public sealed partial class MainWindow
         }
         else
         {
-            text.Children.Add(new TextBlock
+            summary = new TextBlock
             {
-                Text = r.Summary(System.Globalization.CultureInfo.CurrentCulture), FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxLines = 3,
+                FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxLines = 3,
                 Foreground = r.State == OpState.Failed ? Res("PrimaryText") : Res("SecondaryText"),
-            });
+            };
+            text.Children.Add(summary);
         }
+        var parts = new OpRow(r.State, graph is not null, titleText, summary, bar, graph);
+        UpdateRow(r, parts);
+        shownRows.Add((r, parts));
         // The row itself opens the details (Cancel beside it stays its own button).
         var open = new Button
         {
@@ -190,7 +227,7 @@ public sealed partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, CornerRadius = new CornerRadius(8),
         };
         ToolTipService.SetToolTip(open, "Show details");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(open, title + ", show details");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(open, r.Title + ", show details");
         open.Click += (_, _) => OpenOperationDetails(r);
         row.Children.Insert(0, open);
         return row;

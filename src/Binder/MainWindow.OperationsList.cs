@@ -73,6 +73,76 @@ public sealed partial class MainWindow
         if (problem is not null && !OperationsFlyout.IsOpen) unseenProblem = true;
         ShowOperationsIcon();
         RenderOperationsIfOpen();
+        // Instant ones (a rename, a new folder) end before anyone waits on them: no toast for those.
+        if (ended.State == OpState.Done && ended.Stats.Elapsed(DateTime.UtcNow) >= TimeSpan.FromSeconds(1)) ShowDoneToast(ended);
+    }
+
+    private const double ToastSeconds = 5;
+    private Border? doneToast;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? toastTimer;
+
+    /// <summary>
+    /// "Moved 3 items" in the window's bottom-right corner for 5 seconds, a bar along its bottom filling as they pass.
+    /// The pointer over it holds it; a click opens the operation's details.
+    /// </summary>
+    private void ShowDoneToast(OperationRecord r)
+    {
+        HideDoneToast();
+        var bar = new ProgressBar
+        {
+            Minimum = 0, Maximum = ToastSeconds, Value = 0, Height = 3, MinHeight = 3, CornerRadius = new CornerRadius(0),
+            Foreground = Res("AccentBrush"), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), VerticalAlignment = VerticalAlignment.Bottom,
+        };
+        var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = r.Title, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Res("PrimaryText"), TextTrimming = TextTrimming.CharacterEllipsis });
+        text.Children.Add(new TextBlock { Text = r.Summary(System.Globalization.CultureInfo.CurrentCulture), FontSize = 12, Foreground = Res("SecondaryText"), TextTrimming = TextTrimming.CharacterEllipsis });
+        var content = new Grid { ColumnSpacing = 12, Padding = new Thickness(14, 12, 14, 14) };
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        content.Children.Add(new Border
+        {
+            Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = Res("AccentBrush"), VerticalAlignment = VerticalAlignment.Center,
+            Child = new FontIcon { Glyph = "\uE73E", FontSize = 14, Foreground = Res("SelectedText") },
+        });
+        Grid.SetColumn(text, 1);
+        content.Children.Add(text);
+        var toast = doneToast = new Border
+        {
+            Width = 320, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 20, 20),
+            Background = Res("PopupBackground"), BorderBrush = Res("BannerBorder"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
+            Child = new Grid { Children = { content, bar } },
+        };
+        ToolTipService.SetToolTip(toast, "Show details");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toast, r.Title);
+        Grid.SetRowSpan(toast, Math.Max(1, Root.RowDefinitions.Count));
+        Grid.SetColumnSpan(toast, Math.Max(1, Root.ColumnDefinitions.Count));
+        Canvas.SetZIndex(toast, 1000);
+
+        bool held = false;
+        toast.PointerEntered += (_, _) => held = true;
+        toast.PointerExited += (_, _) => held = false;
+        toast.Tapped += (_, _) => { HideDoneToast(); OpenOperationDetails(r); };
+        Root.Children.Add(toast);
+
+        var timer = toastTimer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(40);
+        var last = DateTime.UtcNow;
+        timer.Tick += (_, _) =>
+        {
+            var now = DateTime.UtcNow;
+            if (!held) bar.Value = Math.Min(ToastSeconds, bar.Value + (now - last).TotalSeconds);
+            last = now;
+            if (bar.Value >= ToastSeconds) HideDoneToast();
+        };
+        timer.Start();
+    }
+
+    private void HideDoneToast()
+    {
+        toastTimer?.Stop();
+        toastTimer = null;
+        if (doneToast is not null) Root.Children.Remove(doneToast);
+        doneToast = null;
     }
 
     /// <summary>A failure the user hasn't looked at in the list yet: the button shows a warning until they do.</summary>

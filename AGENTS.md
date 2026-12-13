@@ -65,6 +65,18 @@ behind it. To look at it without input: start a `BINDER_INSTANCE` test Binder wi
   `IFileOperation`. Tests that recycle must `RecycleBin.PurgeAsync` in `finally`.
 - Disk-heavy and clipboard tests share the non-parallel `DiskHeavy` collection.
 
+## Operations never fail or wait in silence
+
+`OperationsController` runs one operation at a time (a second one says it is waiting). What an operation couldn't do
+is shown in a modal after it ends (`Report` / `Fail` -> `Dialogs.ShowProblemAsync`, text from `ProblemReport` in Core),
+never only in a banner; a file in use names the program holding it (`LockingPrograms`, Restart Manager) and delete
+and rename offer Try Again. Shell operations are watched (`RunAsync(watch: true)`): every sink callback is a sign of
+life, a Windows prompt left behind the window (`ShellPrompts.Find`) is brought forward, and after 10 s of silence
+`Dialogs.StallWarning` asks whether to keep waiting (Esc keeps waiting; it closes itself when progress resumes).
+Archive and PDF work reports nothing, so it is not watched. The toolbar button is a checklist when idle, arrows in the
+ring while running and a red warning until a failure has been looked at. Without input:
+`BINDER_TEST_DIALOG=problems|stall|stallrun|inuse` (`inuse` deletes `BINDER_TEST_FILE` while holding it open).
+
 ## Commit messages
 
 Use a normal commit title and body. For multiline messages write a temporary
@@ -186,7 +198,7 @@ its top strip and title (non-client `Caption` rects) and carries the user's wind
 (`Modal.Fit`): `ResizeClient` is wrong for a collapsed title bar. Pill buttons set their own PointerOver/Pressed
 brushes; the stock hover hid the label. `Dialogs.IsOpen` also stops the window's key handler, Quick Look and
 menubar commands. Never use `ContentDialog`. A second modal on one window waits for the first. For a look without
-sending keys, a `BINDER_INSTANCE` test run takes `BINDER_TEST_DIALOG=delete|clash|pattern|about`.
+sending keys, a `BINDER_INSTANCE` test run takes `BINDER_TEST_DIALOG=delete|clash|pattern|about` (and the operation ones above).
 
 Typing letters (`TypeAhead`, Settings > General): a repeated letter with no such name cycles to the next match;
 `TypeAheadMode.FirstLetter` makes every key a first-letter jump.

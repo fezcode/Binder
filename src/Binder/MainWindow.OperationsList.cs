@@ -36,6 +36,7 @@ public sealed partial class MainWindow
         OperationsPill.Visibility = Visibility.Visible;
         OperationsRing.Visibility = Visibility.Visible;
         OperationsRing.IsIndeterminate = true;
+        ShowOperationsIcon();
         RenderOperationsIfOpen();
     }
 
@@ -57,10 +58,34 @@ public sealed partial class MainWindow
         runningOp.At = DateTime.Now;
         runningOp = null;
         OperationsRing.Visibility = Visibility.Collapsed;
+        if (problem is not null && !OperationsFlyout.IsOpen) unseenProblem = true;
+        ShowOperationsIcon();
         RenderOperationsIfOpen();
     }
 
-    private void OperationsFlyoutOpening(object? sender, object e) => RenderOperations();
+    /// <summary>A failure the user hasn't looked at in the list yet: the button shows a warning until they do.</summary>
+    private bool unseenProblem;
+
+    /// <summary>The button's picture says what state things are in: a checklist when idle, transfer arrows inside the
+    /// ring while something runs, a red warning after a failure.</summary>
+    private void ShowOperationsIcon()
+    {
+        bool running = runningOp is not null;
+        OperationsIcon.Glyph = running ? "\uE8CB" : unseenProblem ? "\uE7BA" : "\uE9D5";
+        OperationsIcon.FontSize = running ? 11 : 16;
+        if (unseenProblem && !running) OperationsIcon.Foreground = Res("DangerBrush");
+        else OperationsIcon.ClearValue(FontIcon.ForegroundProperty);
+        string tip = running ? "Operations: one is running" : unseenProblem ? "Operations: one couldn't finish" : "Operations";
+        ToolTipService.SetToolTip(OperationsButton, tip);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(OperationsButton, tip);
+    }
+
+    private void OperationsFlyoutOpening(object? sender, object e)
+    {
+        unseenProblem = false;
+        ShowOperationsIcon();
+        RenderOperations();
+    }
 
     private void RenderOperationsIfOpen()
     {

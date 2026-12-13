@@ -39,16 +39,21 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     public string? UndoLabel => history.UndoLabel;
     public string? RedoLabel => history.RedoLabel;
 
-    public void CancelRunning() => running?.Cancel();
+    /// <summary>Cancelling takes effect when Windows next asks (before the next item), so say it is on its way.</summary>
+    public void CancelRunning()
+    {
+        running?.Cancel();
+        shownNow?.Cancelling();
+    }
 
     /// <summary>True while a clash prompt is open (the progress panel stays hidden meanwhile).</summary>
     internal bool Prompting { get; private set; }
 
     public Task CopyOrMoveAsync(TransferKind kind, IReadOnlyList<string> sources, string destination) =>
-        RunAsync(kind == TransferKind.Copy ? "Copying" : "Moving", touched: [destination, .. Parents(sources)], work: async (progress, ct) =>
+        RunAsync(kind == TransferKind.Copy ? "Copying" : "Moving", watch: true, touched: [destination, .. Parents(sources)], work: async (progress, ct) =>
         {
             var plan = await Task.Run(() => ConflictPlanner.PlanAsync(kind, sources, destination, this, ct), ct);
-            if (plan.Refusal is not null) { host.ShowBanner(plan.Refusal); return []; }
+            if (plan.Refusal is not null) { Fail(kind == TransferKind.Copy ? "This can't be copied here" : "This can't be moved here", plan.Refusal); return []; }
             var result = await ShellFileOperation.TransferAsync(plan, progress, ct);
             Report(result, kind == TransferKind.Copy ? "copied" : "moved");
             if (result.Done.Count > 0)
@@ -76,19 +81,25 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         if (noBin.Count > 0 && await Dialogs.ConfirmPermanentDeleteAsync(host.XamlRoot, noBin.Count, Path.GetFileName(noBin[0].TrimEnd('\\')),
                 "These can't be moved to the Recycle Bin, so deleting them is permanent."))
             destroy.AddRange(noBin);
-        if (recycle.Count == 0 && destroy.Count == 0) return;
+        await RunDeleteAsync(recycle, destroy);
+    }
 
-        await RunAsync(permanent || recycle.Count == 0 ? "Deleting" : "Moving to Recycle Bin", touched: [Location.RecycleBin, .. Parents(paths)], work: async (progress, ct) =>
+    /// <summary>The delete itself, already confirmed. Try Again runs it once more for what is still there.</summary>
+    private async Task RunDeleteAsync(IReadOnlyList<string> recycle, IReadOnlyList<string> destroy)
+    {
+        if (recycle.Count == 0 && destroy.Count == 0) return;
+        Task Again() => RunDeleteAsync(recycle.Where(Path.Exists).ToList(), destroy.Where(Path.Exists).ToList());
+        await RunAsync(recycle.Count == 0 ? "Deleting" : "Moving to Recycle Bin", watch: true, touched: [Location.RecycleBin, .. Parents(recycle), .. Parents(destroy)], work: async (progress, ct) =>
         {
             var at = DateTime.UtcNow.AddSeconds(-1);
             if (recycle.Count > 0)
             {
                 var recycled = await ShellFileOperation.DeleteAsync(recycle, permanent: false, progress, ct);
-                Report(recycled, "moved to the Recycle Bin");
+                Report(recycled, "moved to the Recycle Bin", Again);
                 var gone = recycle.Where(p => !Path.Exists(p)).ToList();
                 if (gone.Count > 0) history.Record(new UndoEntry.Recycled(gone, at)); // only what really went to the bin
             }
-            if (destroy.Count > 0) Report(await ShellFileOperation.DeleteAsync(destroy, permanent: true, progress, ct), "deleted");
+            if (destroy.Count > 0) Report(await ShellFileOperation.DeleteAsync(destroy, permanent: true, progress, ct), "deleted", Again);
             return [];
         });
     }
@@ -106,7 +117,9 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
                 else blocked.Add(Path.GetFileName(item.OriginalPath));
             }
             if (blocked.Count > 0)
-                host.ShowBanner($"Couldn't restore {string.Join(", ", blocked.Take(3).Select(n => $"“{n}”"))}{(blocked.Count > 3 ? "…" : "")}: something with that name is in its original place.");
+                Fail(blocked.Count == 1 ? $"“{blocked[0]}” couldn't be restored" : $"{blocked.Count} items couldn't be restored",
+                    blocked.Count == 1 ? "Something with that name is in its original place."
+                        : $"Something with the same name is in their original places: {string.Join(", ", blocked.Take(3).Select(n => $"“{n}”"))}{(blocked.Count > 3 ? "…" : "")}.");
             return [];
         });
 
@@ -116,7 +129,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         var items = dataPaths.Select(RecycleBin.FindByData).OfType<RecycledItem>().ToList();
         if (items.Count == 0) return;
         if (!await Dialogs.ConfirmPermanentDeleteAsync(host.XamlRoot, items.Count, Path.GetFileName(items[0].OriginalPath))) return;
-        await RunAsync("Deleting", async (progress, ct) =>
+        await RunAsync("Deleting", watch: true, work: async (progress, ct) =>
         {
             Report(await ShellFileOperation.DeleteAsync(items.SelectMany(i => new[] { i.DataPath, i.InfoFile }).ToList(), permanent: true, progress, ct), "deleted");
             return [];
@@ -134,7 +147,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                host.ShowBanner($"Couldn't extract: {e.Message}");
+                Fail("The archive couldn't be extracted", e.Message);
                 return [];
             }
         });
@@ -150,7 +163,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         await RunAsync("Renaming", async (_, _) =>
         {
             var result = await ShellFileOperation.RenameAsync(path, newName);
-            Report(result, "renamed");
+            Report(result, "renamed", () => RenameAsync(path, newName));
             if (result.Done.Count == 0) return [];
             renamed = result.Done[0].To;
             history.Record(new UndoEntry.Renamed(path, renamed));
@@ -183,7 +196,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     {
         string parent = Path.GetDirectoryName(items[0].TrimEnd('\\'))!;
         string? folder = null;
-        await RunAsync("Moving", async (progress, ct) =>
+        await RunAsync("Moving", watch: true, work: async (progress, ct) =>
         {
             var made = await Folders.WithItemsAsync(parent, items, progress, ct);
             if (made.Folder is null) { Report(made.Moved, "created"); return []; }
@@ -208,7 +221,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
             catch (OperationCanceledException) { return []; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                host.ShowBanner($"Couldn't compress: {e.Message}");
+                Fail("The archive couldn't be made", e.Message);
                 return [];
             }
         });
@@ -236,7 +249,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
             catch (OperationCanceledException) { return []; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
             {
-                host.ShowBanner($"Couldn't extract: {e.Message}");
+                Fail("The archive couldn't be extracted", e.Message);
                 return [];
             }
         });
@@ -259,7 +272,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
             catch (OperationCanceledException) { return []; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
-                host.ShowBanner($"Couldn't compress: {e.Message}");
+                Fail("The archive couldn't be made", e.Message);
                 return [];
             }
         });
@@ -306,7 +319,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
-                host.ShowBanner($"Couldn't create the PDF: {e.Message}");
+                Fail("The PDF couldn't be created", e.Message);
                 return [];
             }
         });
@@ -324,21 +337,34 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
             return [];
         });
 
+    /// <summary>Test instances only (BINDER_TEST_DIALOG=stallrun): a watched operation that reports nothing.</summary>
+    internal Task RunSilentForTestAsync(TimeSpan time) =>
+        RunAsync("Deleting", watch: true, work: async (_, ct) => { await Task.Delay(time, ct); return []; });
+
     // ---- plumbing ----------------------------------------------------------------------------------
 
     private static IEnumerable<string> Parents(IEnumerable<string> paths) =>
         paths.Select(p => Path.GetDirectoryName(p.TrimEnd('\\'))).OfType<string>();
 
-    private async Task RunAsync(string verb, Func<IProgress<OpProgress>, CancellationToken, Task<IReadOnlyList<string>>> work, IEnumerable<string>? touched = null)
+    /// <param name="watch">A shell operation: Windows reports as it goes, so silence means it is stuck or asking
+    /// something (archives, PDFs and the like report nothing and are not watched).</param>
+    private async Task RunAsync(string verb, Func<IProgress<OpProgress>, CancellationToken, Task<IReadOnlyList<string>>> work, IEnumerable<string>? touched = null, bool watch = false)
     {
-        await oneAtATime.WaitAsync();
+        if (!oneAtATime.Wait(0))
+        {
+            // Never wait in silence behind another operation.
+            host.ShowBanner($"{verb} will start when the current operation finishes.");
+            await oneAtATime.WaitAsync();
+        }
         touchedNow = touched?.ToList() ?? [];
         lastProblem = null;
+        problems.Clear();
         bool cancelled = false;
         host.OperationBegan(verb);
         using var cts = running = new CancellationTokenSource();
-        var shown = new DispatcherQueueTimerHolder(host, verb, () => Prompting);
+        var shown = shownNow = new DispatcherQueueTimerHolder(host, verb, () => Prompting, watch, cts);
         var progress = new Progress<OpProgress>(p => shown.Update(p)); // reports arrive on the UI thread
+        List<Problem> toShow = [];
         try
         {
             var results = await work(progress, cts.Token);
@@ -355,9 +381,42 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         {
             host.OperationEnded(cancelled, lastProblem);
             shown.Stop();
+            shownNow = null;
             running = null;
+            toShow = [.. problems];
+            problems.Clear();
             oneAtATime.Release();
         }
+        if (toShow.Count > 0) _ = ShowProblemsAsync(toShow);
+    }
+
+    /// <summary>Something an operation couldn't do: shown in a modal once the operation has ended.</summary>
+    private sealed record Problem(string? Title, string? Message, IReadOnlyList<OpFailure> Failures, string PastVerb, Func<Task>? Retry);
+
+    private readonly List<Problem> problems = [];
+    private DispatcherQueueTimerHolder? shownNow;
+
+    private async Task ShowProblemsAsync(List<Problem> list)
+    {
+        try
+        {
+            foreach (var problem in list)
+            {
+                var report = problem.Title is not null
+                    ? new ProblemReport(problem.Title, problem.Message ?? "", [], 0)
+                    : await Task.Run(() => ProblemReport.Build(problem.Failures, problem.PastVerb, LockingPrograms.For)); // asks Windows who holds each file
+                if (await Dialogs.ShowProblemAsync(host.XamlRoot, report, problem.Retry is not null) && problem.Retry is not null)
+                    await problem.Retry();
+            }
+        }
+        catch (Exception e) { App.Log("operation problem", e); }
+    }
+
+    /// <summary>The operation as a whole couldn't be done (a refusal, a broken archive…).</summary>
+    private void Fail(string title, string message)
+    {
+        lastProblem = message;
+        problems.Add(new Problem(title, message, [], "", null));
     }
 
     private HashSet<string> Changed(IReadOnlyList<string> results)
@@ -370,15 +429,15 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     private IEnumerable<string> touchedNow = [];
     private string? lastProblem;
 
-    private void Report(OpResult result, string pastVerb)
+    /// <summary>Items an operation couldn't handle: the user is told in a modal (what, why, which program holds it),
+    /// with Try Again when <paramref name="retry"/> is given.</summary>
+    private void Report(OpResult result, string pastVerb, Func<Task>? retry = null)
     {
         if (result.Failures.Count == 0) return;
         var first = result.Failures[0];
         string name = Path.GetFileName(first.Path) is { Length: > 0 } n ? n : first.Path;
         lastProblem = result.Failures.Count == 1 ? $"“{name}”: {first.Message}" : $"{result.Failures.Count} items failed. First: “{name}”: {first.Message}";
-        host.ShowBanner(result.Failures.Count == 1
-            ? $"“{name}” couldn't be {pastVerb}: {first.Message}"
-            : $"{result.Failures.Count} items couldn't be {pastVerb}. First: “{name}”: {first.Message}");
+        problems.Add(new Problem(null, null, result.Failures, pastVerb, result.Cancelled ? null : retry));
     }
 
     async Task<(Resolution Choice, bool ApplyToAll)> IClashResolver.ResolveAsync(Clash clash, CancellationToken ct)
@@ -397,39 +456,99 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         return result ?? throw new OperationCanceledException(); // Esc cancels the whole operation
     }
 
-    /// <summary>Shows the progress panel only for operations that take longer than 400 ms.</summary>
+    /// <summary>
+    /// Shows the progress panel only for operations that take longer than 400 ms, and watches a shell operation for
+    /// silence: a Windows prompt waiting behind the window is brought forward, and after
+    /// <see cref="StallSeconds"/> s without any sign of life the user is asked whether to keep waiting.
+    /// </summary>
     private sealed class DispatcherQueueTimerHolder
     {
+        private const int StallSeconds = 10;
         private readonly IOperationsHost host;
         private readonly string verb;
         private readonly Func<bool> prompting;
+        private readonly CancellationTokenSource cts;
         private readonly DispatcherQueueTimer timer;
+        private readonly DispatcherQueueTimer? pulse;
+        private readonly StallWatch stall = new(TimeSpan.FromSeconds(StallSeconds), DateTime.UtcNow);
         private OpProgress? last;
-        private bool visible;
+        private bool visible, cancelling, windowsAsking, stopped;
+        private nint raised;
+        private Modal? warning;
 
-        public DispatcherQueueTimerHolder(IOperationsHost host, string verb, Func<bool> prompting)
+        public DispatcherQueueTimerHolder(IOperationsHost host, string verb, Func<bool> prompting, bool watch, CancellationTokenSource cts)
         {
             this.host = host;
             this.verb = verb;
             this.prompting = prompting;
+            this.cts = cts;
             timer = host.Dispatcher.CreateTimer();
             timer.Interval = TimeSpan.FromMilliseconds(400);
             timer.IsRepeating = false;
             timer.Tick += (_, _) => { visible = true; Render(); };
             timer.Start();
+            if (!watch) return;
+            pulse = host.Dispatcher.CreateTimer();
+            pulse.Interval = TimeSpan.FromSeconds(1);
+            pulse.Tick += (_, _) => Pulse();
+            pulse.Start();
         }
 
         public void Update(OpProgress p)
         {
             last = p;
+            stall.Beat(DateTime.UtcNow);
+            windowsAsking = false;
+            warning?.Close(false); // it got going again
             if (visible) Render();
+        }
+
+        public void Cancelling()
+        {
+            cancelling = true;
+            visible = true;
+            Render();
+        }
+
+        private void Pulse()
+        {
+            if (stopped) return;
+            var now = DateTime.UtcNow;
+            if (prompting()) { stall.Beat(now); return; } // Binder's own question: waiting for the user is not a stall
+            if (warning is not null) return;
+            if (stall.Quiet(now) >= TimeSpan.FromSeconds(2) && ShellPrompts.Find() is var prompt and not 0)
+            {
+                // Windows is asking something (a clash mid-copy, too big for the bin…): make sure it can be seen.
+                stall.Beat(now);
+                if (prompt != raised) { raised = prompt; ShellPrompts.Raise(prompt); }
+                if (!windowsAsking) { windowsAsking = true; visible = true; Render(); }
+                return;
+            }
+            if (windowsAsking) { windowsAsking = false; Render(); }
+            if (stall.ShouldWarn(now)) _ = WarnAsync();
+        }
+
+        private async Task WarnAsync()
+        {
+            try
+            {
+                visible = true;
+                Render();
+                var modal = warning = Dialogs.StallWarning(host.XamlRoot, verb, last?.CurrentName, StallSeconds);
+                bool cancel = await modal.ShowAsync();
+                warning = null;
+                if (cancel && !stopped) { cts.Cancel(); Cancelling(); }
+            }
+            catch (Exception e) { warning = null; App.Log("stall warning", e); }
         }
 
         private void Render()
         {
-            if (prompting()) return;
+            if (prompting() || stopped) return;
             var p = last;
-            string text = p is null ? $"{verb}…"
+            string text = cancelling ? $"Cancelling — waiting for Windows to stop{(p?.CurrentName is { Length: > 0 } n ? $" at {n}" : "")}…"
+                : windowsAsking ? $"{verb}: Windows is asking a question. Answer it to continue."
+                : p is null ? $"{verb}…"
                 : p.TotalItems > 1 ? $"{verb} {Math.Min(p.DoneItems + 1, p.TotalItems)} of {p.TotalItems} — {p.CurrentName}"
                 : $"{verb} {p.CurrentName}";
             double fraction = p is null ? 0
@@ -440,7 +559,10 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
 
         public void Stop()
         {
+            stopped = true;
             timer.Stop();
+            pulse?.Stop();
+            warning?.Close(false);
             host.ShowProgress(null, 0);
         }
     }

@@ -61,7 +61,7 @@ public sealed partial class MainWindow : Window
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? testDialogTimer;
 
-    /// <summary>Test instances only: BINDER_TEST_DIALOG=delete|clash|about|pattern shows that modal at start, so its
+    /// <summary>Test instances only: BINDER_TEST_DIALOG=delete|clash|about|pattern|problems|stall|stallrun|inuse shows that modal at start, so its
     /// look can be checked without sending keys to the desktop.</summary>
     private void ShowTestDialog()
     {
@@ -80,6 +80,22 @@ public sealed partial class MainWindow : Window
                     case "clash": await Binder.Operations.Dialogs.AskClashAsync(Root.XamlRoot, new Binder.Core.Operations.Clash(@"C:\Windows\notepad.exe", @"C:\Windows\System32\notepad.exe", false)); break;
                     case "about": await ShowAboutAsync(); break;
                     case "pattern": await SelectByPatternAsync(); break;
+                    case "problems":
+                        await Binder.Operations.Dialogs.ShowProblemAsync(Root.XamlRoot, Binder.Core.Operations.ProblemReport.Build(
+                            [.. Enumerable.Range(1, 8).Select(i => new Binder.Core.Operations.OpFailure($@"C:\Work\report {i}.docx", i % 2 == 0 ? "Access is denied." : "It's in use by another program."))],
+                            "moved", _ => []), canRetry: false);
+                        break;
+                    case "stall": await Binder.Operations.Dialogs.StallWarning(Root.XamlRoot, "Deleting", "node_modules", 10).ShowAsync(); break;
+                    case "stallrun": await operations.RunSilentForTestAsync(TimeSpan.FromSeconds(40)); break;
+                    case "inuse":
+                        // A real delete of a file this process holds open: the whole path from the shell's error to the modal.
+                        if (Environment.GetEnvironmentVariable("BINDER_TEST_FILE") is { Length: > 0 } file && File.Exists(file))
+                        {
+                            using var held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                            await operations.DeleteAsync([file], permanent: false);
+                            await Task.Delay(TimeSpan.FromSeconds(30)); // keep holding it while the modal is looked at
+                        }
+                        break;
                 }
             }
             catch (Exception e) { App.Log("test dialog", e); }

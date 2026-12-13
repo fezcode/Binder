@@ -142,6 +142,7 @@ internal sealed class Modal
         await Dialogs.Enter(this);
         try
         {
+            if (closed) return Accepted; // answered for it while it waited its turn (a stall warning whose operation moved on)
             nint hwnd = WindowNative.GetWindowHandle(window);
             nint ownerHwnd = owner is null ? 0 : WindowNative.GetWindowHandle(owner);
             var presenter = OverlappedPresenter.Create();
@@ -297,13 +298,13 @@ internal static class Dialogs
     /// can't destroy anything by accident. <paramref name="focus"/> takes the keyboard instead when given.
     /// </summary>
     public static Modal Create(XamlRoot root, string title, string? message = null, UIElement? body = null, string glyph = "",
-        bool danger = false, string? accept = "OK", string cancel = "Cancel", Control? focus = null, double width = 420)
+        bool danger = false, string? accept = "OK", string cancel = "Cancel", Control? focus = null, double width = 420, bool? alarm = null)
     {
         Button? acceptButton = accept is null ? null : ActionButton(accept, primary: true, danger);
         var cancelButton = ActionButton(cancel, primary: accept is null);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancelButton } };
         if (acceptButton is not null) buttons.Children.Add(acceptButton);
-        var modal = new Modal(root, Header(title, message, glyph, danger), body, buttons, width)
+        var modal = new Modal(root, Header(title, message, glyph, alarm ?? danger), body, buttons, width) // alarm: a red badge without a red button
         {
             Accept = acceptButton,
             First = focus ?? (danger || acceptButton is null ? cancelButton : acceptButton),
@@ -350,6 +351,33 @@ internal static class Dialogs
         await modal.ShowAsync();
         return answer;
     }
+
+    /// <summary>An operation failed: what, why, and for several items a line each. True = the user chose Try Again.</summary>
+    public static Task<bool> ShowProblemAsync(XamlRoot root, ProblemReport report, bool canRetry)
+    {
+        StackPanel? list = null;
+        if (report.Lines.Count > 0)
+        {
+            list = new StackPanel { Spacing = 10 };
+            foreach (var line in report.Lines)
+            {
+                var item = new StackPanel { Spacing = 2 };
+                item.Children.Add(new TextBlock { Text = line.Name, FontSize = 13, FontFamily = Font("UiFontSemiBold"), Foreground = Res("PrimaryText"), TextTrimming = TextTrimming.CharacterEllipsis });
+                item.Children.Add(new TextBlock { Text = line.Reason, FontSize = 12, Foreground = Res("SecondaryText"), TextWrapping = TextWrapping.Wrap });
+                list.Children.Add(item);
+            }
+            if (report.More > 0)
+                list.Children.Add(new TextBlock { Text = $"…and {report.More} more", FontSize = 12, Foreground = Res("SecondaryText") });
+        }
+        return Create(root, report.Title, report.Message, list, glyph: "\uE7BA", accept: canRetry ? "Try Again" : null,
+            cancel: canRetry ? "Close" : "OK", width: 460, alarm: true).ShowAsync();
+    }
+
+    /// <summary>An operation has gone quiet. Esc, close and the default button keep waiting; the red one cancels it.</summary>
+    public static Modal StallWarning(XamlRoot root, string verb, string? item, int seconds) =>
+        Create(root, $"{verb} is taking a while",
+            $"Windows hasn't reported any progress for {seconds} seconds{(string.IsNullOrEmpty(item) ? "" : $" on “{item}”")}. A very large folder, a slow or disconnected drive, or a program holding a file can cause this. This closes by itself if it gets going again.",
+            glyph: "\uE916", danger: true, accept: "Cancel Operation", cancel: "Keep Waiting", width: 460, alarm: false);
 
     /// <summary>Shift+Delete confirmation. True = delete permanently.</summary>
     public static Task<bool> ConfirmPermanentDeleteAsync(XamlRoot root, int count, string firstName, string? reason = null)

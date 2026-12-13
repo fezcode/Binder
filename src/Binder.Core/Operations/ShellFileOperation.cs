@@ -7,7 +7,8 @@ namespace Binder.Core.Operations;
 /// <param name="DoneWork">Shell work units completed (roughly bytes); <paramref name="TotalWork"/> likewise.</param>
 public sealed record OpProgress(long DoneWork, long TotalWork, int DoneItems, int TotalItems, string? CurrentName);
 
-public sealed record OpFailure(string Path, string Message);
+/// <param name="InUse">Another program holds it open (the app then says which one).</param>
+public sealed record OpFailure(string Path, string Message, bool InUse = false);
 
 /// <param name="Done">Each source and where it ended up (its new path), for undo and re-selection.</param>
 public sealed record OpResult(bool Cancelled, IReadOnlyList<OpFailure> Failures, IReadOnlyList<(string From, string To)> Done)
@@ -170,6 +171,7 @@ public static class ShellFileOperation
         {
             if (ct.IsCancellationRequested) { Cancelled = true; return COPYENGINE_E_USER_CANCELLED; }
             current = Path.GetFileName(PathOf(item));
+            Report(); // also the sign of life the app's stall watch needs
             return 0;
         }
 
@@ -179,7 +181,7 @@ public static class ShellFileOperation
             bool isAsked = asked is null || asked.Contains(from.TrimEnd('\\'));
             if (hr < 0)
             {
-                if (hr != COPYENGINE_E_USER_CANCELLED) failures.Add(new OpFailure(from, ShellErrors.Describe(hr)));
+                if (hr != COPYENGINE_E_USER_CANCELLED) failures.Add(new OpFailure(from, ShellErrors.Describe(hr), ShellErrors.IsInUse(hr)));
             }
             else if (isAsked && (PathOf(created) ?? fallbackTo) is { } to)
             {

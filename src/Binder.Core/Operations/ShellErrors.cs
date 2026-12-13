@@ -8,9 +8,12 @@ namespace Binder.Core.Operations;
 /// </summary>
 public static class ShellErrors
 {
+    /// <summary>Another program holds the item open (the copy engine's codes and Windows' sharing/lock violations).</summary>
+    public static bool IsInUse(int hr) => (uint)hr is 0x80270027 or 0x80270028 or 0x80070020 or 0x80070021;
+
     public static string Describe(int hr) => (uint)hr switch
     {
-        0x80270027 or 0x80270028 => "It's in use by another program.",
+        0x80270027 or 0x80270028 or 0x80070020 or 0x80070021 => "It's in use by another program.",
         0x80270021 or 0x80270022 => "Access is denied.",
         0x80270023 or 0x80270024 => "The path is too long.",
         0x80270025 or 0x80270026 => "The network connection was lost.",

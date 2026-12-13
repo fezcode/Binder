@@ -99,7 +99,7 @@
                             <Grid Width="24" Height="24">
                                 <ProgressRing x:Name="OperationsRing" Width="24" Height="24" IsIndeterminate="False" Minimum="0" Maximum="1"
                                               Foreground="{StaticResource AccentBrush}" Visibility="Collapsed" />
-                                <FontIcon Glyph="&#xE8AB;" FontSize="13" FontFamily="{StaticResource IconFont}" />
+                                <FontIcon x:Name="OperationsIcon" Glyph="&#xE9D5;" FontSize="16" FontFamily="{StaticResource IconFont}" />
                             </Grid>
                             <Button.Flyout>
                                 <Flyout x:Name="OperationsFlyout" Placement="BottomEdgeAlignedRight" Opening="OperationsFlyoutOpening">

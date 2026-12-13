@@ -53,3 +53,42 @@ public sealed record ProblemReport(string Title, string Message, IReadOnlyList<P
 }
 
 public sealed record ProblemLine(string Name, string Reason);
+
+/// <summary>How the Operations list words an operation: "Moving 3 items…" while it runs, "Moved 3 items" once done.</summary>
+public static class OperationText
+{
+    /// <summary>"“name”" for one item, "3 items" for several; null for none.</summary>
+    public static string? Subject(IReadOnlyCollection<string> paths) => paths.Count switch
+    {
+        0 => null,
+        1 => Path.GetFileName(paths.First().TrimEnd('\\')) is { Length: > 0 } name ? $"“{name}”" : "1 item",
+        _ => $"{paths.Count} items",
+    };
+
+    /// <summary>The verb as something finished: "Moving" becomes "Moved", "Moving to Recycle Bin" "Moved to Recycle Bin".</summary>
+    public static string Past(string verb)
+    {
+        int space = verb.IndexOf(' ');
+        string first = space < 0 ? verb : verb[..space], rest = space < 0 ? "" : verb[space..];
+        string past = first switch
+        {
+            "Undoing" => "Undid",
+            "Redoing" => "Redid",
+            _ when first.EndsWith("ying", StringComparison.Ordinal) => first[..^4] + "ied",        // Copying
+            _ when first.EndsWith("ing", StringComparison.Ordinal) => Stem(first[..^3]) + "ed",
+            _ => first,
+        };
+        return past + rest;
+    }
+
+    // Moving -> Mov -> Moved; Deleting -> Delet -> Deleted; Renaming -> Renam -> Renamed; Extracting -> Extracted.
+    private static string Stem(string stem) => stem.EndsWith('e') ? stem[..^1] : stem;
+
+    /// <param name="done">True once it finished without a problem.</param>
+    public static string Title(string verb, string? subject, bool done)
+    {
+        string text = done ? Past(verb) : verb;
+        if (!string.IsNullOrEmpty(subject)) text += " " + subject;
+        return done ? text : text + "…";
+    }
+}

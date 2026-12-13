@@ -16,7 +16,8 @@ internal interface IOperationsHost
     /// <summary>Refresh the list and select these paths (the results of an operation).</summary>
     Task RefreshAndSelectAsync(IReadOnlyList<string> paths);
     /// <summary>An operation started (shown in the toolbar's Operations list).</summary>
-    void OperationBegan(string verb);
+    /// <param name="subject">What it works on ("“name”", "3 items"), when known.</param>
+    void OperationBegan(string verb, string? subject);
     /// <summary>The running operation ended; <paramref name="problem"/> is the first failure, if any.</summary>
     void OperationEnded(bool cancelled, string? problem);
     /// <summary>An operation changed these folders: other windows showing them refresh too.</summary>
@@ -50,7 +51,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     internal bool Prompting { get; private set; }
 
     public Task CopyOrMoveAsync(TransferKind kind, IReadOnlyList<string> sources, string destination) =>
-        RunAsync(kind == TransferKind.Copy ? "Copying" : "Moving", watch: true, touched: [destination, .. Parents(sources)], work: async (progress, ct) =>
+        RunAsync(kind == TransferKind.Copy ? "Copying" : "Moving", watch: true, subject: OperationText.Subject(sources), touched: [destination, .. Parents(sources)], work: async (progress, ct) =>
         {
             var plan = await Task.Run(() => ConflictPlanner.PlanAsync(kind, sources, destination, this, ct), ct);
             if (plan.Refusal is not null) { Fail(kind == TransferKind.Copy ? "This can't be copied here" : "This can't be moved here", plan.Refusal); return []; }
@@ -89,7 +90,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     {
         if (recycle.Count == 0 && destroy.Count == 0) return;
         Task Again() => RunDeleteAsync(recycle.Where(Path.Exists).ToList(), destroy.Where(Path.Exists).ToList());
-        await RunAsync(recycle.Count == 0 ? "Deleting" : "Moving to Recycle Bin", watch: true, touched: [Location.RecycleBin, .. Parents(recycle), .. Parents(destroy)], work: async (progress, ct) =>
+        await RunAsync(recycle.Count == 0 ? "Deleting" : "Moving to Recycle Bin", watch: true, subject: OperationText.Subject([.. recycle, .. destroy]), touched: [Location.RecycleBin, .. Parents(recycle), .. Parents(destroy)], work: async (progress, ct) =>
         {
             var at = DateTime.UtcNow.AddSeconds(-1);
             if (recycle.Count > 0)
@@ -106,7 +107,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
 
     /// <summary>Puts recycled items back where they came from (never over something now in their place).</summary>
     public Task RestoreRecycledAsync(IReadOnlyList<string> dataPaths) =>
-        RunAsync("Restoring", async (_, _) =>
+        RunAsync("Restoring", subject: dataPaths.Count == 1 ? "1 item" : $"{dataPaths.Count} items", work: async (_, _) =>
         {
             var restored = new List<string>();
             var blocked = new List<string>();
@@ -129,7 +130,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         var items = dataPaths.Select(RecycleBin.FindByData).OfType<RecycledItem>().ToList();
         if (items.Count == 0) return;
         if (!await Dialogs.ConfirmPermanentDeleteAsync(host.XamlRoot, items.Count, Path.GetFileName(items[0].OriginalPath))) return;
-        await RunAsync("Deleting", watch: true, work: async (progress, ct) =>
+        await RunAsync("Deleting", watch: true, subject: OperationText.Subject([.. items.Select(i => i.OriginalPath)]), work: async (progress, ct) =>
         {
             Report(await ShellFileOperation.DeleteAsync(items.SelectMany(i => new[] { i.DataPath, i.InfoFile }).ToList(), permanent: true, progress, ct), "deleted");
             return [];
@@ -137,7 +138,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     }
 
     public Task ExtractAllAsync(string zipFile) =>
-        RunAsync("Extracting", async (_, ct) =>
+        RunAsync("Extracting", subject: OperationText.Subject([zipFile]), work: async (_, ct) =>
         {
             try
             {
@@ -160,7 +161,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         if (newName == current) return path;
         if (Names.Validate(newName, folder, current) is { } reason) { host.ShowBanner(reason); return null; }
         string? renamed = null;
-        await RunAsync("Renaming", async (_, _) =>
+        await RunAsync("Renaming", subject: OperationText.Subject([path]), work: async (_, _) =>
         {
             var result = await ShellFileOperation.RenameAsync(path, newName);
             Report(result, "renamed", () => RenameAsync(path, newName));
@@ -196,7 +197,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     {
         string parent = Path.GetDirectoryName(items[0].TrimEnd('\\'))!;
         string? folder = null;
-        await RunAsync("Moving", watch: true, work: async (progress, ct) =>
+        await RunAsync("Moving", watch: true, subject: OperationText.Subject(items), work: async (progress, ct) =>
         {
             var made = await Folders.WithItemsAsync(parent, items, progress, ct);
             if (made.Folder is null) { Report(made.Moved, "created"); return []; }
@@ -209,7 +210,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     }
 
     public Task CompressAsync(IReadOnlyList<string> paths) =>
-        RunAsync("Compressing", async (progress, ct) =>
+        RunAsync("Compressing", subject: OperationText.Subject(paths), work: async (progress, ct) =>
         {
             string folder = Path.GetDirectoryName(paths[0].TrimEnd('\\'))!;
             try
@@ -228,7 +229,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
 
     /// <summary>Rename N Items: applies a checked plan as one undoable step.</summary>
     public Task BatchRenameAsync(IReadOnlyList<RenamePlanItem> plan) =>
-        RunAsync("Renaming", async (_, _) =>
+        RunAsync("Renaming", subject: $"{plan.Count} items", work: async (_, _) =>
         {
             var result = await BatchRename.ApplyAsync(plan);
             Report(new OpResult(false, result.Failures, result.Renamed), "renamed");
@@ -238,7 +239,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
 
     /// <summary>Extract All for any archive (ZIP, 7z, RAR, tar…) into a new folder beside it.</summary>
     public Task ExtractArchiveAsync(string archive) =>
-        RunAsync("Extracting", async (_, ct) =>
+        RunAsync("Extracting", subject: OperationText.Subject([archive]), work: async (_, ct) =>
         {
             try
             {
@@ -256,7 +257,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
 
     /// <summary>Compress to 7z or tar.gz: a new archive beside the items, named after the first one or "Archive".</summary>
     public Task CompressAsAsync(IReadOnlyList<string> paths, Binder.Core.Places.ArchiveFormat format) =>
-        RunAsync("Compressing", async (_, ct) =>
+        RunAsync("Compressing", subject: OperationText.Subject(paths), work: async (_, ct) =>
         {
             string folder = Path.GetDirectoryName(paths[0].TrimEnd('\\'))!;
             string ext = format == Binder.Core.Places.ArchiveFormat.SevenZip ? ".7z" : ".tar.gz";
@@ -279,7 +280,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
 
     /// <summary>Quick Actions › Rotate: each picture turned 90° in place.</summary>
     public Task RotateAsync(IReadOnlyList<string> images, bool clockwise) =>
-        RunAsync("Rotating", async (_, ct) =>
+        RunAsync("Rotating", subject: OperationText.Subject(images), work: async (_, ct) =>
         {
             var failed = new List<OpFailure>();
             var turned = new List<string>();
@@ -306,7 +307,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
 
     /// <summary>Quick Actions › Create PDF: one page per picture, in the order given.</summary>
     public Task MakePdfAsync(IReadOnlyList<string> images) =>
-        RunAsync("Creating PDF", async (_, _) =>
+        RunAsync("Creating PDF", subject: images.Count == 1 ? OperationText.Subject(images) : $"from {images.Count} pictures", work: async (_, _) =>
         {
             string folder = Path.GetDirectoryName(images[0])!;
             string stem = images.Count == 1 ? Path.GetFileNameWithoutExtension(images[0]) : "Images";
@@ -348,7 +349,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
 
     /// <param name="watch">A shell operation: Windows reports as it goes, so silence means it is stuck or asking
     /// something (archives, PDFs and the like report nothing and are not watched).</param>
-    private async Task RunAsync(string verb, Func<IProgress<OpProgress>, CancellationToken, Task<IReadOnlyList<string>>> work, IEnumerable<string>? touched = null, bool watch = false)
+    private async Task RunAsync(string verb, Func<IProgress<OpProgress>, CancellationToken, Task<IReadOnlyList<string>>> work, IEnumerable<string>? touched = null, bool watch = false, string? subject = null)
     {
         if (!oneAtATime.Wait(0))
         {
@@ -360,7 +361,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
         lastProblem = null;
         problems.Clear();
         bool cancelled = false;
-        host.OperationBegan(verb);
+        host.OperationBegan(verb, subject);
         using var cts = running = new CancellationTokenSource();
         var shown = shownNow = new DispatcherQueueTimerHolder(host, verb, () => Prompting, watch, cts);
         var progress = new Progress<OpProgress>(p => shown.Update(p)); // reports arrive on the UI thread

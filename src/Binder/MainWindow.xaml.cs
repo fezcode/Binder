@@ -86,6 +86,11 @@ public sealed partial class MainWindow : Window
                             "moved", _ => []), canRetry: false);
                         break;
                     case "stall": await Binder.Operations.Dialogs.StallWarning(Root.XamlRoot, "Deleting", "node_modules", 10).ShowAsync(); break;
+                    case "oplist":
+                        // A real new folder and rename, then the Operations list: how finished rows read.
+                        if (tree.Folder is { } here && await operations.NewItemAsync(here, folderItem: true) is { } made)
+                            await operations.RenameAsync(made, "Renamed " + DateTime.Now.Ticks);
+                        break;
                     case "stallrun": await operations.RunSilentForTestAsync(TimeSpan.FromSeconds(40)); break;
                     case "inuse":
                         // A real delete of a file this process holds open: the whole path from the shell's error to the modal.

@@ -20,19 +20,39 @@ public sealed partial class MainWindow
         return menu;
     }
 
-    /// <summary>Finder's Quick Actions for pictures: rotate them, or make one PDF from them. Null when none apply.</summary>
+    /// <summary>Finder's Quick Actions for pictures: rotate them, make one PDF from them, or (one picture) set it as
+    /// the desktop wallpaper. Null when none apply.</summary>
     private MenuFlyoutSubItem? QuickActionsMenu(IReadOnlyList<string> paths)
     {
         if (paths.Count == 0 || CurrentKind is not (LocationKind.Folder or LocationKind.Search or LocationKind.Recents or LocationKind.Tag)) return null;
         bool allRotatable = paths.All(ImageTools.CanRotate);
-        if (!allRotatable) return null;
+        string? wallpaper = paths.Count == 1 && Wallpaper.CanSet(paths[0]) ? paths[0] : null;
+        if (!allRotatable && wallpaper is null) return null;
         var menu = new MenuFlyoutSubItem { Text = "Quick Actions", Icon = Glyph("") };
         var list = paths.ToList();
-        menu.Items.Add(Item("Rotate Left", "", () => Fire(() => operations.RotateAsync(list, clockwise: false))));
-        menu.Items.Add(Item("Rotate Right", "", () => Fire(() => operations.RotateAsync(list, clockwise: true))));
-        if (CurrentKind == LocationKind.Folder)
-            menu.Items.Add(Item("Create PDF", "", () => Fire(() => operations.MakePdfAsync(list))));
+        if (allRotatable)
+        {
+            menu.Items.Add(Item("Rotate Left", "", () => Fire(() => operations.RotateAsync(list, clockwise: false))));
+            menu.Items.Add(Item("Rotate Right", "", () => Fire(() => operations.RotateAsync(list, clockwise: true))));
+            if (CurrentKind == LocationKind.Folder)
+                menu.Items.Add(Item("Create PDF", "", () => Fire(() => operations.MakePdfAsync(list))));
+        }
+        if (wallpaper is not null)
+        {
+            if (allRotatable) menu.Items.Add(new MenuFlyoutSeparator());
+            menu.Items.Add(Item("Set as Desktop Wallpaper", "\uE7F4", () => Fire(() => SetWallpaperAsync(wallpaper))));
+        }
         return menu;
+    }
+
+    /// <summary>Sets the picture as the wallpaper, at full quality (see <see cref="Wallpaper"/>).</summary>
+    private async Task SetWallpaperAsync(string image)
+    {
+        string? problem = await Task.Run(() => Wallpaper.Set(image));
+        string name = Path.GetFileName(image);
+        if (problem is null) ShowBanner($"“{name}” is now the desktop wallpaper.");
+        else await Binder.Operations.Dialogs.ShowProblemAsync(Root.XamlRoot,
+            new ProblemReport($"“{name}” couldn't be set as the wallpaper", problem, [], 0), canRetry: false);
     }
 
     /// <summary>Rename N Items: replace text, add text, or number the items; the new names are previewed and checked first.</summary>

@@ -64,6 +64,9 @@ behind it. To look at it without input: start a `BINDER_INSTANCE` test Binder wi
 - Recycle Bin restore reads Windows' own `$I` records and moves the `$R` item back via
   `IFileOperation`. Tests that recycle must `RecycleBin.PurgeAsync` in `finally`.
 - Disk-heavy and clipboard tests share the non-parallel `DiskHeavy` collection.
+- Quick Actions > Set as Desktop Wallpaper (`Wallpaper`, one picture): writes the user's `JPEGImportQuality` = 100
+  (HKCU\Control Panel\Desktop) so Windows doesn't re-save a JPEG at 85 %, then `SPI_SETDESKWALLPAPER`; the fit stays
+  the user's. Tests never set the real wallpaper or that key.
 
 ## Operations never fail or wait in silence
 
@@ -73,9 +76,9 @@ never only in a banner; a file in use names the program holding it (`LockingProg
 and rename offer Try Again. Shell operations are watched (`RunAsync(watch: true)`): every sink callback is a sign of
 life, a Windows prompt left behind the window (`ShellPrompts.Find`) is brought forward, and after 10 s of silence
 `Dialogs.StallWarning` asks whether to keep waiting (Esc keeps waiting; it closes itself when progress resumes).
-Archive and PDF work reports nothing, so it is not watched. The toolbar button is a checklist when idle, arrows in the
+Archive and PDF work reports nothing, so it is not watched. A row in the list says what runs ("Moving 3 items…", with its bar) and, once done, what was done ("Moved 3 items": `OperationText`). The toolbar button is a checklist when idle, arrows in the
 ring while running and a red warning until a failure has been looked at. Without input:
-`BINDER_TEST_DIALOG=problems|stall|stallrun|inuse` (`inuse` deletes `BINDER_TEST_FILE` while holding it open).
+`BINDER_TEST_DIALOG=problems|stall|stallrun|oplist|inuse` (`inuse` deletes `BINDER_TEST_FILE` while holding it open).
 
 ## Commit messages
 

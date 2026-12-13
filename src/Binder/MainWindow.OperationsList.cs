@@ -14,9 +14,10 @@ public sealed partial class MainWindow
 {
     private enum OpState { Running, Done, Cancelled, Failed }
 
-    private sealed class OpRecord(string verb)
+    private sealed class OpRecord(string verb, string? subject)
     {
         public string Verb { get; } = verb;
+        public string? Subject { get; } = subject;
         public string? Detail { get; set; }
         public double Fraction { get; set; } = -1; // unknown until the first report
         public OpState State { get; set; } = OpState.Running;
@@ -28,9 +29,9 @@ public sealed partial class MainWindow
     private readonly List<OpRecord> opRecords = [];
     private OpRecord? runningOp;
 
-    void IOperationsHost.OperationBegan(string verb)
+    void IOperationsHost.OperationBegan(string verb, string? subject)
     {
-        runningOp = new OpRecord(verb);
+        runningOp = new OpRecord(verb, subject);
         opRecords.Insert(0, runningOp);
         if (opRecords.Count > MaxOpRecords) opRecords.RemoveAt(opRecords.Count - 1);
         OperationsPill.Visibility = Visibility.Visible;
@@ -43,7 +44,7 @@ public sealed partial class MainWindow
     void IOperationsHost.ShowProgress(string? text, double fraction)
     {
         if (runningOp is null || text is null) return; // null: a clash prompt is open; the list keeps the last state
-        runningOp.Detail = text;
+        runningOp.Detail = text == runningOp.Verb + "…" ? null : text; // nothing reported yet: the row's own wording names the items
         runningOp.Fraction = Math.Clamp(fraction, 0, 1);
         OperationsRing.IsIndeterminate = false;
         OperationsRing.Value = runningOp.Fraction;
@@ -123,7 +124,14 @@ public sealed partial class MainWindow
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var text = new StackPanel { Spacing = 4 };
-        text.Children.Add(new TextBlock { Text = r.Detail ?? r.Verb + "…", FontSize = 13, Foreground = Res("PrimaryText"), TextTrimming = TextTrimming.CharacterEllipsis });
+        // Running: what it is doing right now. Finished: what was done ("Moved 3 items"), never the running wording.
+        string title = r.State switch
+        {
+            OpState.Running => r.Detail ?? Binder.Core.Operations.OperationText.Title(r.Verb, r.Subject, done: false),
+            OpState.Done => Binder.Core.Operations.OperationText.Title(r.Verb, r.Subject, done: true),
+            _ => Binder.Core.Operations.OperationText.Title(r.Verb, r.Subject, done: false).TrimEnd('…'),
+        };
+        text.Children.Add(new TextBlock { Text = title, FontSize = 13, Foreground = Res("PrimaryText"), TextTrimming = TextTrimming.CharacterEllipsis });
         if (r.State == OpState.Running)
         {
             text.Children.Add(new ProgressBar

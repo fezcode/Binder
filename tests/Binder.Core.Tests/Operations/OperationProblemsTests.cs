@@ -101,6 +101,43 @@ public class OperationProblemsTests
     [DllImport("user32.dll")] private static extern bool DestroyWindow(nint hwnd);
 }
 
+public class OperationTextTests
+{
+    [Theory]
+    [InlineData("Moving", "Moved")]
+    [InlineData("Copying", "Copied")]
+    [InlineData("Deleting", "Deleted")]
+    [InlineData("Renaming", "Renamed")]
+    [InlineData("Extracting", "Extracted")]
+    [InlineData("Compressing", "Compressed")]
+    [InlineData("Rotating", "Rotated")]
+    [InlineData("Restoring", "Restored")]
+    [InlineData("Undoing", "Undid")]
+    [InlineData("Redoing", "Redid")]
+    [InlineData("Moving to Recycle Bin", "Moved to Recycle Bin")]
+    [InlineData("Creating PDF", "Created PDF")]
+    [InlineData("Creating folder", "Created folder")]
+    public void Past_TurnsTheRunningVerbIntoAFinishedOne(string verb, string past) => Assert.Equal(past, OperationText.Past(verb));
+
+    [Fact]
+    public void Title_SaysWhatIsRunningAndThenWhatWasDone()
+    {
+        Assert.Equal("Moving 3 items…", OperationText.Title("Moving", "3 items", done: false));
+        Assert.Equal("Moved 3 items", OperationText.Title("Moving", "3 items", done: true));
+        Assert.Equal("Undoing…", OperationText.Title("Undoing", null, done: false));
+        Assert.Equal("Undid", OperationText.Title("Undoing", null, done: true));
+    }
+
+    [Fact]
+    public void Subject_NamesOneItemAndCountsSeveral()
+    {
+        Assert.Equal("“notes.txt”", OperationText.Subject([@"C:\a\notes.txt"]));
+        Assert.Equal("“Photos”", OperationText.Subject([@"C:\a\Photos\"]));
+        Assert.Equal("3 items", OperationText.Subject(["a", "b", "c"]));
+        Assert.Null(OperationText.Subject([]));
+    }
+}
+
 [Collection(DiskHeavy.Name)]
 public class InUseFailureTests
 {

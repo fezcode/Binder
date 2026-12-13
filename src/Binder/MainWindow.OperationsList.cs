@@ -34,6 +34,13 @@ public sealed partial class MainWindow
             };
         }
         opTicker.Start();
+        // Started: a toast once it has run half a second (a rename or a new folder is over before then).
+        var began = runningOp;
+        var startTimer = DispatcherQueue.CreateTimer();
+        startTimer.Interval = TimeSpan.FromMilliseconds(500);
+        startTimer.IsRepeating = false;
+        startTimer.Tick += (_, _) => { if (runningOp == began) ShowToast(began, started: true); };
+        startTimer.Start();
         opRecords.Insert(0, runningOp);
         if (opRecords.Count > MaxOpRecords) opRecords.RemoveAt(opRecords.Count - 1);
         OperationsPill.Visibility = Visibility.Visible;
@@ -74,18 +81,22 @@ public sealed partial class MainWindow
         ShowOperationsIcon();
         RenderOperationsIfOpen();
         // Instant ones (a rename, a new folder) end before anyone waits on them: no toast for those.
-        if (ended.State == OpState.Done && ended.Stats.Elapsed(DateTime.UtcNow) >= TimeSpan.FromSeconds(1)) ShowDoneToast(ended);
+        if (ended.State == OpState.Done && ended.Stats.Elapsed(DateTime.UtcNow) >= TimeSpan.FromSeconds(1)) ShowToast(ended, started: false);
     }
 
     private const double ToastSeconds = 5;
     private Border? doneToast;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? toastTimer;
 
+    /// <summary>The start toast's second line: where it goes, and that the list follows it.</summary>
+    private static string StartLine(OperationRecord r) =>
+        r.Route is { } route ? char.ToUpper(route[0]) + route[1..] : "Started · click for details";
+
     /// <summary>
-    /// "Moved 3 items" in the window's bottom-right corner for 5 seconds, a bar along its bottom filling as they pass.
+    /// Started ("Moving 3 items…") or done ("Moved 3 items") in the window's bottom-right corner for 5 seconds, a bar along its bottom filling as they pass.
     /// The pointer over it holds it; a click opens the operation's details.
     /// </summary>
-    private void ShowDoneToast(OperationRecord r)
+    private void ShowToast(OperationRecord r, bool started)
     {
         HideDoneToast();
         var bar = new ProgressBar
@@ -94,15 +105,15 @@ public sealed partial class MainWindow
             Foreground = Res("AccentBrush"), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), VerticalAlignment = VerticalAlignment.Bottom,
         };
         var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = r.Title, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Res("PrimaryText"), TextTrimming = TextTrimming.CharacterEllipsis });
-        text.Children.Add(new TextBlock { Text = r.Summary(System.Globalization.CultureInfo.CurrentCulture), FontSize = 12, Foreground = Res("SecondaryText"), TextTrimming = TextTrimming.CharacterEllipsis });
+        text.Children.Add(new TextBlock { Text = started ? OperationText.Title(r.Verb, r.Subject, done: false) : r.Title, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Res("PrimaryText"), TextTrimming = TextTrimming.CharacterEllipsis });
+        text.Children.Add(new TextBlock { Text = started ? StartLine(r) : r.Summary(System.Globalization.CultureInfo.CurrentCulture), FontSize = 12, Foreground = Res("SecondaryText"), TextTrimming = TextTrimming.CharacterEllipsis });
         var content = new Grid { ColumnSpacing = 12, Padding = new Thickness(14, 12, 14, 14) };
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         content.Children.Add(new Border
         {
             Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = Res("AccentBrush"), VerticalAlignment = VerticalAlignment.Center,
-            Child = new FontIcon { Glyph = "\uE73E", FontSize = 14, Foreground = Res("SelectedText") },
+            Child = new FontIcon { Glyph = started ? "\uE8CB" : "\uE73E", FontSize = 14, Foreground = Res("SelectedText") },
         });
         Grid.SetColumn(text, 1);
         content.Children.Add(text);

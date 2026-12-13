@@ -80,7 +80,8 @@ Archive and PDF work reports nothing, so it is not watched. A row in the list sa
 a speed graph whose x is "% complete" (`SpeedGraph`, also small in the running row), speed, time elapsed/left, items
 and size left. The numbers are `OperationStats` (Core): Windows reports only a fraction, so bytes come from that and the
 size measured beside the operation (`OperationStats.Measure`). `BINDER_TEST_DIALOG=opdetails` copies `BINDER_TEST_FILE`
-into `BINDER_TEST_DEST` with the details open. A finished operation that took a second or more shows a toast in the window's bottom-right corner for 5 s
+into `BINDER_TEST_DEST` with the details open. An operation still running after 0.5 s shows a start toast ("Copying “x”…", from/to), and one
+that finished after a second or more shows a done toast in the window's bottom-right corner for 5 s
 (`ShowDoneToast`: a bar fills along its bottom, the pointer over it holds it, a click opens the details). Rows in the
 list update in place (`OpRow`); rebuilding them on every report made clicks miss and the hover flash. The toolbar button is a checklist when idle, arrows in the
 ring while running and a red warning until a failure has been looked at. Without input:

@@ -17,6 +17,22 @@ public sealed partial class MainWindow
     {
         Root.AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(RootPreviewKeyDown), handledEventsToo: true);
         Root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(RootPointerPressed), handledEventsToo: true);
+        // F5 as an accelerator of the whole window: it works wherever the focus is (the list, the sidebar, a button).
+        var f5 = new KeyboardAccelerator { Key = VirtualKey.F5 };
+        f5.Invoked += (_, e) =>
+        {
+            e.Handled = true;
+            if (!Binder.Operations.Dialogs.IsOpen(Root.XamlRoot) && !PrefsOpen) Reload();
+        };
+        Root.KeyboardAccelerators.Add(f5);
+        Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+    }
+
+    /// <summary>F5 / Refresh: reads the shown place again from scratch, keeping the selected item selected.</summary>
+    private void Reload()
+    {
+        if (tree.Folder is not { } folder) return;
+        NavigateTo(folder, addToHistory: false, select: SelectedPaths().FirstOrDefault());
     }
 
     private static bool IsDown(VirtualKey key) =>
@@ -38,7 +54,6 @@ public sealed partial class MainWindow
             case VirtualKey.Right when alt: GoForward(); break;
             case VirtualKey.Up when alt: GoUp(); break;
             case VirtualKey.Back when !TextBoxFocused: GoBack(); break;
-            case VirtualKey.F5: _ = RefreshAsync(); break;
             case VirtualKey.F when ctrl && !shift: OpenSearch(); break;
             case VirtualKey.Number1 when ctrl && !TextBoxFocused: ApplyView(Binder.Core.Settings.ViewMode.List, save: true); break;
             case VirtualKey.Number2 when ctrl && !TextBoxFocused: ApplyView(Binder.Core.Settings.ViewMode.Icons, save: true); break;

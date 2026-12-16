@@ -39,6 +39,20 @@ public static class Archives
         return null;
     }
 
+    /// <summary>The new folder <see cref="ExtractAsync"/> would make for this archive: beside it, named after it
+    /// ("photos.tar.gz" → "photos"), or "photos 2"… when that is taken.</summary>
+    public static string ExtractFolderFor(string archive)
+    {
+        archive = Path.GetFullPath(archive);
+        string name = Path.GetFileName(archive);
+        string? ext = ArchiveExtension(name);
+        string stem = ext is not null ? name[..^ext.Length] : Path.GetFileNameWithoutExtension(name);
+        string parent = Path.GetDirectoryName(archive)!;
+        string folder = Path.Combine(parent, stem);
+        for (int n = 2; Path.Exists(folder); n++) folder = Path.Combine(parent, $"{stem} {n}");
+        return folder;
+    }
+
     /// <summary>
     /// Extracts into a new folder next to the archive named after it ("photos.tar.gz" → "photos", or "photos 2"
     /// when that's taken). Entries that would land outside the folder are refused.
@@ -51,10 +65,7 @@ public static class Archives
         string name = Path.GetFileName(archive);
         string? ext = ArchiveExtension(name);
         string stem = ext is not null ? name[..^ext.Length] : Path.GetFileNameWithoutExtension(name);
-        string parent = Path.GetDirectoryName(archive)!;
-
-        string folder = Path.Combine(parent, stem);
-        for (int n = 2; Path.Exists(folder); n++) folder = Path.Combine(parent, $"{stem} {n}");
+        string folder = ExtractFolderFor(archive);
         Directory.CreateDirectory(folder);
 
         try

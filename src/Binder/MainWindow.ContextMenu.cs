@@ -88,7 +88,8 @@ public sealed partial class MainWindow
             Add(menu, "Add to Favorites", "\uE734", () => AddFavorite(selected[0].Entry.Path));
         }
         if (single && !selected[0].Entry.IsFolder && Archives.IsArchive(selected[0].Entry.Path) && CurrentKind == LocationKind.Folder)
-            Add(menu, "Extract All", "", () => Fire(() => operations.ExtractArchiveAsync(selected[0].Entry.Path)));
+            Add(menu, $"Extract to “{Path.GetFileName(Archives.ExtractFolderFor(selected[0].Entry.Path))}\\”", "\uE8B7",
+                () => Fire(() => operations.ExtractArchiveAsync(selected[0].Entry.Path)));
         if (single) Add(menu, "Get Info", "", () => _ = ShowGetInfoAsync(selected[0]), "Ctrl+I");
         if (single) Add(menu, "Properties", "", () => ShowProperties(selected[0].Entry.Path));
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -109,16 +110,17 @@ public sealed partial class MainWindow
                 return menu;
             case LocationKind.Search:
                 Add(menu, "Save Search…", "\uE721", () => _ = SaveSearchAsync());
-                Add(menu, "Refresh", "\uE72C", () => NavigateTo(tree.Folder!, addToHistory: false), "F5");
+                Add(menu, "Refresh", "\uE72C", Reload, "F5");
                 return menu;
             case not LocationKind.Folder:
-                Add(menu, "Refresh", "", () => NavigateTo(tree.Folder!, addToHistory: false), "F5");
+                Add(menu, "Refresh", "", Reload, "F5");
                 return menu;
         }
         Add(menu, "New Folder", "", () => Fire(() => NewItemAsync(folderItem: true)), "Ctrl+Shift+N");
         Add(menu, "New Text Document", "", () => Fire(() => NewItemAsync(folderItem: false)));
         if (FileClipboard.HasFiles()) Add(menu, "Paste", "", () => Fire(() => PasteAsync(intoSelectedFolder: false)), "Ctrl+V");
         if (operations.CanUndo) Add(menu, operations.UndoLabel!, "", () => Fire(() => operations.UndoAsync()), "Ctrl+Z");
+        Add(menu, "Refresh", "\uE72C", Reload, "F5");
         menu.Items.Add(new MenuFlyoutSeparator());
         if (tree.Folder is { } here) Add(menu, "Open in New Window", "\uE737", () => App.Current.OpenWindow(here));
         Add(menu, "Copy Path", "", () => CopyText(tree.Folder));

@@ -64,6 +64,10 @@ behind it. To look at it without input: start a `BINDER_INSTANCE` test Binder wi
 - Recycle Bin restore reads Windows' own `$I` records and moves the `$R` item back via
   `IFileOperation`. Tests that recycle must `RecycleBin.PurgeAsync` in `finally`.
 - Disk-heavy and clipboard tests share the non-parallel `DiskHeavy` collection.
+- Dragging real files out starts Explorer's own kind of drag (`ShellDrag`: the shell's data object + `SHDoDragDrop`),
+  so the desktop and Explorer windows move/copy them themselves. WinUI's drag offers StorageItems, which they accept
+  and then do nothing with for a move (checked with a shell drop target: effect 0, nothing moved). Drops back on Binder
+  know the items are its own through `OutgoingDrag`. A shell drop may run the move in the background and report "none".
 - Quick Actions > Set as Desktop Wallpaper (`Wallpaper`, one picture): writes the user's `JPEGImportQuality` = 100
   (HKCU\Control Panel\Desktop) so Windows doesn't re-save a JPEG at 85 %, then `SPI_SETDESKWALLPAPER`; the fit stays
   the user's. Tests never set the real wallpaper or that key.

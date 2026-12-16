@@ -201,4 +201,17 @@ public class ArchivesTests
         Assert.False(Directory.Exists(Path.Combine(t.Root, "broken")));
         Assert.Equal(new[] { archive }, Directory.GetFileSystemEntries(t.Root));
     }
+
+    [Fact]
+    public void ExtractFolderFor_names_the_folder_extract_will_make()
+    {
+        string root = Directory.CreateTempSubdirectory("binder-extract-name-").FullName;
+        try
+        {
+            Assert.Equal(Path.Combine(root, "photos"), Archives.ExtractFolderFor(Path.Combine(root, "photos.tar.gz")));
+            Directory.CreateDirectory(Path.Combine(root, "photos"));
+            Assert.Equal(Path.Combine(root, "photos 2"), Archives.ExtractFolderFor(Path.Combine(root, "photos.zip")));
+        }
+        finally { Directory.Delete(root, true); }
+    }
 }

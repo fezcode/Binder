@@ -16,6 +16,8 @@ namespace Binder;
 public sealed partial class MainWindow
 {
     private const string InternalFormat = "Binder.Paths";
+    /// <summary>The items of a shell drag Binder started (any window: one process), while it runs.</summary>
+    private static IReadOnlyList<string>? OutgoingDrag;
     private RowVm? dropRow;
 
     // ---- drag out -------------------------------------------------------------------------------------
@@ -25,27 +27,50 @@ public sealed partial class MainWindow
         if (MarqueeBusy) { e.Cancel = true; return; } // a press outside icon and name draws a selection box instead
         var paths = e.Items.OfType<RowVm>().Where(r => !r.IsNote).Select(r => r.Entry.Path).ToList();
         if (paths.Count == 0 || CurrentKind is not (LocationKind.Folder or LocationKind.Search or LocationKind.Recents or LocationKind.Tag)) { e.Cancel = true; return; }
+        if (paths.All(p => Path.IsPathFullyQualified(p) && Location.IsWritable(Path.GetDirectoryName(p.TrimEnd('\\')) ?? "")))
+        {
+            // Real files: Explorer's own kind of drag, so the desktop and Explorer windows can move them (WinUI's
+            // drag offers StorageItems, which they accept and then do nothing with for a move). It is modal until the
+            // button is let go, so it starts once this event has returned; drops on Binder itself still know the
+            // items are Binder's (OutgoingDrag) and follow its own rules.
+            e.Cancel = true;
+            nint hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                OutgoingDrag = paths;
+                try
+                {
+                    if (Binder.Core.Shell.ShellDrag.Run(hwnd, paths) is null) App.Log("drag", new InvalidOperationException("The items couldn't be offered to the shell."));
+                }
+                catch (Exception ex) { App.Log("drag", ex); }
+                finally { OutgoingDrag = null; }
+            });
+            return;
+        }
         e.Data.Properties[InternalFormat] = string.Join('\n', paths); // fast path for drops inside Binder
         e.Data.RequestedOperation = DataPackageOperation.Copy | DataPackageOperation.Move;
         // Other apps get real StorageItems, created only if they actually ask for them.
-        e.Data.SetDataProvider(StandardDataFormats.StorageItems, async request =>
+        OfferStorageItems(e.Data, paths);
+    }
+
+    /// <summary>Real files for Explorer, the desktop and other apps, made only when a drop target asks for them.</summary>
+    internal static void OfferStorageItems(DataPackage data, IReadOnlyList<string> paths)
+    {
+        // Made now and offered as writable (readOnly: false). Offered read-only (the default, and what a delayed
+        // provider gives) Explorer and the desktop accept the drop and then do nothing for a move.
+        var items = new List<IStorageItem>();
+        foreach (var p in paths)
         {
-            var deferral = request.GetDeferral();
             try
             {
-                var items = new List<IStorageItem>();
-                foreach (var p in paths)
-                {
-                    try { items.Add(Directory.Exists(p) ? await StorageFolder.GetFolderFromPathAsync(p) : await StorageFile.GetFileFromPathAsync(p)); }
-                    catch (Exception ex) when (ex is FileNotFoundException or UnauthorizedAccessException or ArgumentException) { }
-                }
-                // Windows refuses an empty list (nothing dragged was a real file: Recycle Bin, ZIP or virtual rows),
-                // and an exception here, inside an async callback, would take the whole app down.
-                if (items.Count > 0) request.SetData(items);
+                items.Add(Directory.Exists(p)
+                    ? StorageFolder.GetFolderFromPathAsync(p).AsTask().GetAwaiter().GetResult()
+                    : StorageFile.GetFileFromPathAsync(p).AsTask().GetAwaiter().GetResult());
             }
-            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidCastException or ArgumentException) { App.Log("drag", ex); }
-            finally { deferral.Complete(); }
-        });
+            catch (Exception ex) when (ex is FileNotFoundException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.COMException) { }
+        }
+        // Windows refuses an empty list (nothing dragged was a real file: Recycle Bin, ZIP or virtual rows).
+        if (items.Count > 0) data.SetStorageItems(items, readOnly: false);
     }
 
     // ---- drop in: the list ------------------------------------------------------------------------------
@@ -138,7 +163,7 @@ public sealed partial class MainWindow
 
     private void Accept(DragEventArgs e, string? target)
     {
-        if (target is null || !(e.DataView.Properties.ContainsKey(InternalFormat) || e.DataView.Contains(StandardDataFormats.StorageItems)))
+        if (target is null || !(Ours(e) || e.DataView.Contains(StandardDataFormats.StorageItems)))
         {
             e.AcceptedOperation = DataPackageOperation.None;
             return;
@@ -170,11 +195,14 @@ public sealed partial class MainWindow
     private static List<string> SourcesFast(DragEventArgs e) =>
         e.DataView.Properties.TryGetValue(InternalFormat, out var v) && v is string s
             ? s.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList()
-            : [];
+            : OutgoingDrag?.ToList() ?? [];
+
+    /// <summary>A drag of Binder's own items (its WinUI drag, or a shell drag it started).</summary>
+    private static bool Ours(DragEventArgs e) => e.DataView.Properties.ContainsKey(InternalFormat) || OutgoingDrag is not null;
 
     private static (TransferKind Kind, bool ReportMove) Decide(DragEventArgs e, IReadOnlyList<string> knownSources, string target) =>
         DropRules.ForDrop(e.Modifiers.HasFlag(DragDropModifiers.Control), e.Modifiers.HasFlag(DragDropModifiers.Shift),
-            external: !e.DataView.Properties.ContainsKey(InternalFormat), knownSources, target);
+            external: !Ours(e), knownSources, target);
 
     private static string FolderName(string folder) =>
         Path.GetFileName(folder.TrimEnd('\\')) is { Length: > 0 } n ? n : folder;

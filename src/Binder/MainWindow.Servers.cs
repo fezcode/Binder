@@ -13,7 +13,8 @@ public sealed partial class MainWindow
     /// <summary>A saved server's sidebar entry: its start folder, or its login folder (which needs the connection).</summary>
     private void OpenServer(SidebarItem item)
     {
-        if (ServerFor(item) is not { } server) { NavigateTo(item.Path); return; }
+        // A host from ~/.ssh/config isn't saved: it opens like a saved server with no start folder.
+        var server = ServerFor(item) ?? new ServerEntry(item.Title, item.Title);
         if (server.StartPath is { Length: > 0 }) { NavigateTo(item.Path); return; }
         Fire(async () =>
         {

@@ -951,7 +951,15 @@ public sealed partial class MainWindow
                 FillList();
             };
             listHost.Children.Add(add);
-            listHost.Children.Add(Note("Binder checks each server against your known_hosts (the same file ssh uses) and signs in with your keys in ~/.ssh. Passwords and passphrases are asked every time and never saved. Links on servers are left alone: Binder never deletes, renames or replaces them."));
+            var configHosts = RemoteGate.AllServers().Where(s => !settings.Servers.Contains(s)).ToList();
+            if (configHosts.Count > 0)
+                listHost.Children.Add(Group("From ~/.ssh/config", [.. configHosts.Select(h =>
+                {
+                    var c = Binder.Core.Remote.SshConfig.Load(Binder.Core.Remote.SshConfig.DefaultFile).Resolve(h.Host);
+                    string where = $"{c?.User ?? Environment.UserName}@{c?.HostName ?? h.Host}" + (c?.Port is { } p && p != 22 ? $":{p}" : "");
+                    return (UIElement)Row(h.Name, where + " · edit it in ~/.ssh/config", null);
+                })]));
+            listHost.Children.Add(Note("Binder checks each server against your known_hosts (the same file ssh uses) and signs in with keys from your ssh-agent and ~/.ssh (hosts in ~/.ssh/config appear here too). Passwords and passphrases are asked every time and never saved. Links on servers are left alone: Binder never deletes, renames or replaces them."));
         }
         FillList();
         page.Children.Add(listHost);

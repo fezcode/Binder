@@ -189,6 +189,19 @@ public class SftpIntegrationTests(SftpServer server) : IClassFixture<SftpServer>
         Assert.Equal(3, (await fs.StatAsync("/upload/victim.txt", default))!.Size);
     }
 
+    [SftpFact] // #15
+    public async Task AnSshConfigAlias_SignsInWithAKeyOnlyInTheAgent()
+    {
+        using var agent = new FakeAgent(server.Key);
+        var config = SshConfig.Parse($"Host testbox\n  HostName 127.0.0.1\n  Port {SftpServer.Port}\n  User tester\n", "C:\\nowhere");
+        var hosts = new KnownHosts(KnownHostsFile("kh-alias"));
+        var connector = new SftpConnector(hosts, server.KeysFolder, new SshAgent(agent.PipeName), config.Resolve);
+        await using var fs = await connector.OpenAsync(RemoteLocation.Parse("sftp://testbox/upload")!, null, new Prompts(), default);
+        Assert.NotNull(await fs.StatAsync("/upload", default));
+        Assert.True(agent.SignRequests >= 1);
+        Assert.StartsWith($"[127.0.0.1]:{SftpServer.Port} ", File.ReadAllText(hosts.File)); // the real host's key, as ssh records it
+    }
+
     private sealed class NoClash : IClashResolver
     {
         public Task<(Resolution Choice, bool ApplyToAll)> ResolveAsync(Clash clash, CancellationToken ct) => Task.FromResult((Resolution.Replace, true));

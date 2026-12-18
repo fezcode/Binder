@@ -22,7 +22,8 @@ internal static class RemoteGate
     private static RemoteSessions Sessions()
     {
         if (!On) throw new RemoteException("Servers are turned off. Turn them on in Settings > Servers.");
-        return (RemoteSessions)(sessions ??= new RemoteSessions(new SftpConnector(new KnownHosts(KnownHosts.DefaultFile)),
+        return (RemoteSessions)(sessions ??= new RemoteSessions(
+            new SftpConnector(new KnownHosts(KnownHosts.DefaultFile), agent: new SshAgent(), config: host => SshConfig.Load(SshConfig.DefaultFile).Resolve(host)),
             () => new RemotePrompts(App.Current.ActiveWindow), TimeSpan.FromMinutes(10)));
     }
 
@@ -91,7 +92,7 @@ internal static class RemoteGate
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static async Task<string> TestAsync(ServerEntry server, IRemotePrompts prompts, CancellationToken ct)
     {
-        var connector = new SftpConnector(new KnownHosts(KnownHosts.DefaultFile));
+        var connector = new SftpConnector(new KnownHosts(KnownHosts.DefaultFile), agent: new SshAgent(), config: host => SshConfig.Load(SshConfig.DefaultFile).Resolve(host));
         var fs = await Task.Run(() => connector.OpenAsync(Binder.Core.Settings.BinderSettings.RootOf(server), server, prompts, ct), ct);
         await using (fs) return fs.HomePath;
     }
@@ -119,6 +120,16 @@ internal static class RemoteGate
             Interlocked.Decrement(ref running);
             linked.Dispose();
         }
+    }
+
+    /// <summary>Saved servers, then hosts named in ~/.ssh/config that aren't saved (opened by their alias).</summary>
+    public static IReadOnlyList<ServerEntry> AllServers()
+    {
+        var saved = App.Settings.Servers.ToList();
+        var fromConfig = SshConfig.Load(SshConfig.DefaultFile).Aliases
+            .Where(a => !saved.Any(s => string.Equals(s.Host, a, StringComparison.OrdinalIgnoreCase) || string.Equals(s.Name, a, StringComparison.OrdinalIgnoreCase)))
+            .Select(a => new ServerEntry(a, a));
+        return [.. saved, .. fromConfig];
     }
 
     private sealed class Nothing : IDisposable { public void Dispose() { } }

@@ -13,7 +13,9 @@ namespace Binder.Remote;
 /// <see cref="IRemotePrompts"/> every time and never kept.
 /// </summary>
 /// <param name="sshFolder">Where default keys are looked for; null = ~/.ssh (tests pass their own).</param>
-public sealed class SftpConnector(KnownHosts hosts, string? sshFolder = null) : IRemoteConnector
+/// <param name="agent">The ssh-agent whose keys are tried first; null = none (tests).</param>
+/// <param name="config">~/.ssh/config lookups (alias → HostName, User, Port, IdentityFile); null = none.</param>
+public sealed class SftpConnector(KnownHosts hosts, string? sshFolder = null, SshAgent? agent = null, Func<string, SshHostSettings?>? config = null) : IRemoteConnector
 {
     public static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15), KeepAlive = TimeSpan.FromSeconds(30);
     /// <summary>How long SSH.NET waits during key exchange and sign-in, which includes the user reading a fingerprint or
@@ -25,9 +27,16 @@ public sealed class SftpConnector(KnownHosts hosts, string? sshFolder = null) : 
 
     public async Task<IRemoteFs> OpenAsync(RemoteLocation where, ServerEntry? saved, IRemotePrompts prompts, CancellationToken ct)
     {
-        string user = where.User ?? saved?.User ?? Environment.UserName;
+        // An ssh_config alias: connect where it says (and check that host's key), name it as the user typed it.
+        var cfg = config?.Invoke(where.Host);
+        string user = where.User ?? saved?.User ?? cfg?.User ?? Environment.UserName;
         string server = $"{user}@{where.Host}" + (where.Port == 22 ? "" : $":{where.Port}");
-        var keys = await LoadKeysAsync(saved?.KeyFile, sshFolder, server, prompts, ct);
+        if (cfg is not null)
+            where = where with { Host = cfg.HostName ?? where.Host, Port = where.Port == 22 && cfg.Port is { } p ? p : where.Port };
+        string? keyFile = saved?.KeyFile ?? (cfg?.IdentityFile is { } id && File.Exists(id) ? id : null);
+        var keys = new List<IPrivateKeySource>();
+        if (agent is not null) keys.AddRange(await Task.Run(agent.KeySources, ct)); // as ssh does: the agent's keys first
+        keys.AddRange(await LoadKeysAsync(keyFile, sshFolder, server, prompts, ct));
 
         var interactive = new KeyboardInteractiveAuthenticationMethod(user);
         bool cancelled = false;

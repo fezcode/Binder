@@ -98,7 +98,8 @@ public partial class App : Application
             _ = Task.Run(() => Binder.Core.Remote.RemoteTemp.CleanOld(Binder.Core.Remote.RemoteTemp.Root, TimeSpan.FromDays(1), DateTime.UtcNow));
         }
         // An address without a user signs in as the saved server's user: the same server however it was typed.
-        Binder.Core.Remote.RemoteLocation.UserFor = where => Settings.FindServer(where)?.User;
+        Binder.Core.Remote.RemoteLocation.UserFor = where => Settings.FindServer(where)?.User
+            ?? (Settings.ServersEnabled ? Binder.Core.Remote.SshConfig.Load(Binder.Core.Remote.SshConfig.DefaultFile).Resolve(where.Host)?.User : null);
         // Whether this Windows' tar can write 7z is probed once (it runs tar.exe); do it now, not when a menu opens.
         _ = Task.Run(() => Binder.Core.Places.Archives.CanCreate(Binder.Core.Places.ArchiveFormat.SevenZip));
         {

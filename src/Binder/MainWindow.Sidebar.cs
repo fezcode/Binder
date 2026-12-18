@@ -78,10 +78,14 @@ public sealed partial class MainWindow
         }
         else if (section == "Servers")
         {
-            if (ServerFor(item) is not { } server) return;
-            Add(menu, "Edit…", "\uE70F", () => ShowSettings("servers"));
-            Add(menu, "Disconnect", "\uE8CD", () => _ = RemoteGate.DisconnectAsync(Binder.Core.Settings.BinderSettings.RootOf(server)));
-            Add(menu, "Remove Server", "", () => _ = RemoveServerAsync(server));
+            if (ServerFor(item) is { } server)
+            {
+                Add(menu, "Edit…", "\uE70F", () => ShowSettings("servers"));
+                Add(menu, "Disconnect", "\uE8CD", () => _ = RemoteGate.DisconnectAsync(Binder.Core.Settings.BinderSettings.RootOf(server)));
+                Add(menu, "Remove Server", "", () => _ = RemoveServerAsync(server));
+            }
+            else if (Binder.Core.Remote.RemoteLocation.Parse(item.Path) is { } fromConfig)
+                Add(menu, "Disconnect", "\uE8CD", () => _ = RemoteGate.DisconnectAsync(fromConfig)); // from ~/.ssh/config: edit it there
         }
         else if (section is "Favorites" or "Pinned")
         {
@@ -170,7 +174,7 @@ public sealed partial class MainWindow
         var pinned = settings.Pinned.ToList();
         var hidden = settings.HiddenSidebarItems.ToList();
         var saved = settings.SavedSearches.ToList();
-        var servers = RemoteGate.On ? settings.Servers.ToList() : null; // null: no Servers section at all
+        var servers = RemoteGate.On ? RemoteGate.AllServers() : null; // null: no Servers section at all (saved + ~/.ssh/config hosts)
         try
         {
             var (signature, sections) = await Task.Run(() =>

@@ -1,6 +1,7 @@
 namespace Binder.Core.Places;
 
-public enum LocationKind { Folder, Zip, ThisPc, Recycle, Network, Server, Recents, Shared, Search, Tag }
+/// <summary><see cref="Server"/> is an SMB server (\\host); <see cref="Remote"/> is an SFTP place (sftp://…).</summary>
+public enum LocationKind { Folder, Zip, ThisPc, Recycle, Network, Server, Recents, Shared, Search, Tag, Remote }
 
 /// <summary>
 /// Where the list is looking. Real folders are plain paths; virtual places use a <c>binder:</c> scheme;
@@ -33,11 +34,15 @@ public static class Location
             case Recents: return LocationKind.Recents;
             case Shared: return LocationKind.Shared;
         }
+        if (IsRemote(location)) return LocationKind.Remote;
         if (location.StartsWith(SearchPrefix, StringComparison.Ordinal)) return LocationKind.Search;
         if (location.StartsWith(TagPrefix, StringComparison.Ordinal)) return LocationKind.Tag;
         if (IsServer(location)) return LocationKind.Server;
         return SplitZip(location) is not null ? LocationKind.Zip : LocationKind.Folder;
     }
+
+    /// <summary>An SFTP place (<c>sftp://…</c>).</summary>
+    public static bool IsRemote(string location) => Remote.RemoteLocation.IsRemote(location);
 
     /// <summary>"\\server" with no share part.</summary>
     private static bool IsServer(string location) =>
@@ -46,8 +51,8 @@ public static class Location
 
     public static bool IsVirtual(string location) => KindOf(location) is not (LocationKind.Folder or LocationKind.Zip);
 
-    /// <summary>Only real folders accept pasted, dropped or new items.</summary>
-    public static bool IsWritable(string location) => KindOf(location) == LocationKind.Folder;
+    /// <summary>Only real folders and server folders accept pasted, dropped or new items.</summary>
+    public static bool IsWritable(string location) => KindOf(location) is LocationKind.Folder or LocationKind.Remote;
 
     public static string Title(string location) => KindOf(location) switch
     {
@@ -59,6 +64,7 @@ public static class Location
         LocationKind.Search => $"Search “{ParseSearch(location)?.Query}”",
         LocationKind.Server => location.TrimEnd('\\'),
         LocationKind.Tag => ParseTag(location)?.ToString() ?? "Tag",
+        LocationKind.Remote => Remote.RemoteLocation.Parse(location) is { } r ? (r.Path == "/" ? (r.User is null ? "" : r.User + "@") + r.Host : r.Name) : location,
         _ => Path.GetFileName(location.TrimEnd('\\')) is { Length: > 0 } name ? name : location,
     };
 

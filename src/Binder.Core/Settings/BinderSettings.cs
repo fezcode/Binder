@@ -136,6 +136,19 @@ public sealed class BinderSettings
         ReopenLastFolder = on;
         LastFolder = on ? current : null;
     }
+    /// <summary>Servers (SFTP) are on. Off by default: while off, Binder loads no SSH code and makes no connections.</summary>
+    public bool ServersEnabled { get; set; }
+    /// <summary>Saved servers (Settings > Servers), kept while Servers are off. No secrets.</summary>
+    public List<Remote.ServerEntry> Servers { get; set; } = [];
+
+    /// <summary>The saved server a location is on: same host (any case) and port, and the same user when both name one.</summary>
+    public Remote.ServerEntry? FindServer(Remote.RemoteLocation where) => Servers.FirstOrDefault(s =>
+        string.Equals(s.Host, where.Host, StringComparison.OrdinalIgnoreCase) && s.Port == where.Port
+        && (s.User is null || where.User is null || s.User == where.User));
+
+    /// <summary>The root of a saved server, as a location.</summary>
+    public static Remote.RemoteLocation RootOf(Remote.ServerEntry s) => new(s.User, s.Host, s.Port, "/");
+
     /// <summary>Sidebar favorites in order; null = the defaults (Applications, Desktop, Documents, Downloads).</summary>
     public List<string>? Favorites { get; set; }
     /// <summary>Folders pinned to the sidebar's Pinned section, in order.</summary>

@@ -6,3 +6,6 @@ dist/
 *.stackdump
 TestResults/
 .superpowers/
+
+# Local secrets (API keys); never committed
+.secrets/

@@ -40,11 +40,12 @@ public static class RemoteTransfer
         var dest = await SpotFor(destination);
         var run = new Run(kind, dest, resolver, progress, ct);
         var tops = new List<(Spot Spot, SpotInfo Info)>();
+        var listings = new Dictionary<string, IReadOnlyList<RemoteItem>>(StringComparer.Ordinal);
         foreach (var id in sources)
         {
             var spot = await SpotFor(id);
             SpotInfo? info;
-            try { info = await spot.InfoAsync(ct); }
+            try { info = spot is RemoteSpot remote ? await remote.InfoAsync(ct, listings) : await spot.InfoAsync(ct); }
             catch (Exception e) when (IsItemError(e)) { run.Fail(spot.Id, Message(e)); continue; }
             if (info is null) { run.Fail(spot.Id, "It's no longer there."); continue; }
             if (info.IsFolder && !info.FolderLink && spot.SameStore(dest) && dest.IsInside(spot))

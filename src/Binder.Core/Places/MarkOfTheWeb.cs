@@ -16,8 +16,23 @@ internal static class MarkOfTheWeb
     /// <summary>Marks a file downloaded from a server as coming from the internet (zone 3), like a browser download.</summary>
     public static void MarkDownloaded(string file, string? from)
     {
-        try { File.WriteAllText(file + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n" + (from is null ? "" : $"HostUrl={from}\r\n")); }
+        try { File.WriteAllText(file + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n" + (from is null ? "" : $"HostUrl={UrlText(from)}\r\n")); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException) { /* FAT and the like keep no streams */ }
+    }
+
+    /// <summary>The address as one line: spaces, control characters and anything outside ASCII are percent-encoded, so a
+    /// name from a server can't add lines (or settings) to the mark.</summary>
+    private static string UrlText(string url)
+    {
+        var sb = new System.Text.StringBuilder(url.Length);
+        foreach (var r in url.EnumerateRunes())
+        {
+            if (r.Value is > 0x20 and < 0x7F) { sb.Append((char)r.Value); continue; }
+            Span<byte> bytes = stackalloc byte[4];
+            int n = r.EncodeToUtf8(bytes);
+            foreach (var b in bytes[..n]) sb.Append('%').Append(b.ToString("X2"));
+        }
+        return sb.ToString();
     }
 
     public static void Copy(string archive, IEnumerable<string> files)

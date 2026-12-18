@@ -123,7 +123,7 @@ internal sealed partial class OperationsController
     /// local copy, read-only: changes to it are not sent back.</summary>
     public async Task<string?> DownloadForOpenAsync(string remoteFile)
     {
-        string folder = Path.Combine(Path.GetTempPath(), "Binder", "Remote", Path.GetRandomFileName().Replace(".", "")[..8]);
+        string folder = Path.Combine(RemoteTemp.Root, Path.GetRandomFileName().Replace(".", "")[..8]);
         Directory.CreateDirectory(folder);
         string? local = null;
         await RunAsync("Downloading", watch: true, subject: OperationText.Subject([remoteFile]), touched: [], work: async (progress, ct) =>

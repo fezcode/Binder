@@ -8,6 +8,9 @@ public sealed record RemoteLocation(string? User, string Host, int Port, string 
 {
     public const string Scheme = "sftp://";
 
+    /// <summary>The user a place without one signs in as (the app: the saved server's user); null = the Windows user.</summary>
+    public static Func<RemoteLocation, string?> UserFor { get; set; } = _ => null;
+
     public static bool IsRemote(string location) => location.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase);
 
     public static RemoteLocation? Parse(string location)
@@ -65,8 +68,9 @@ public sealed record RemoteLocation(string? User, string Host, int Port, string 
 
     private string HostPart => Host.Contains(':') ? $"[{Host}]" : Host;
 
-    /// <summary><c>user@host[:port]</c> with a lower-case host: one SSH connection per server.</summary>
-    public string Server => (User is null ? "" : User + "@") + HostPart.ToLowerInvariant() + (Port == 22 ? "" : ":" + Port);
+    /// <summary><c>user@host[:port]</c> with a lower-case host and the user it really signs in as: one SSH connection per
+    /// server, however the address was spelled.</summary>
+    public string Server => (User ?? UserFor(this) ?? Environment.UserName) + "@" + HostPart.ToLowerInvariant() + (Port == 22 ? "" : ":" + Port);
 
     public string Format() => Scheme + (User is null ? "" : User + "@") + HostPart + (Port == 22 ? "" : ":" + Port) + Path;
 

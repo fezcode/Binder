@@ -53,7 +53,18 @@ internal sealed class LocalSpot(string path) : Spot
     public override Spot? Child(string name, out string? problem)
     {
         problem = null;
-        if (RemoteNames.LocalTarget(Path, name) is { } target) return new LocalSpot(target);
+        if (RemoteNames.LocalTarget(Path, name) is { } target)
+        {
+            // "PROGRA~1" names an existing item by its short (8.3) name: writing there would merge into that item.
+            // (.NET lists long names only: a name that exists on disk but isn't one of them is an alias.)
+            if (System.IO.Path.Exists(target)
+                && !new DirectoryInfo(Path).EnumerateFileSystemInfos().Any(i => string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                problem = $"“{name}” is the short name of another item here, so it was skipped.";
+                return null;
+            }
+            return new LocalSpot(target);
+        }
         problem = RemoteNames.WindowsProblem(name) is { } why ? $"“{name}” {why}." : "This name isn't safe to use here.";
         return null;
     }
@@ -120,12 +131,21 @@ internal sealed class RemoteSpot(RemoteLocation location, IRemoteFs fs) : Spot
     public override bool IsInside(Spot folder) => folder is RemoteSpot f && f.Server == Server &&
         (Location.Path == f.Location.Path || Location.Path.StartsWith(f.Location.Path.TrimEnd('/') + "/", StringComparison.Ordinal));
 
-    public override async Task<SpotInfo?> InfoAsync(CancellationToken ct)
+    public override Task<SpotInfo?> InfoAsync(CancellationToken ct) => InfoAsync(ct, null);
+
+    /// <param name="listings">Parent listings already read in this run (many items of one folder list it once).</param>
+    public async Task<SpotInfo?> InfoAsync(CancellationToken ct, Dictionary<string, IReadOnlyList<RemoteItem>>? listings)
     {
         if (Location.Parent is not { } parent)
             return new SpotInfo("", true, false, 0, default);
         // The parent's listing tells links apart; a stat would follow them.
-        var item = (await Fs.ListAsync(parent.Path, ct)).FirstOrDefault(i => i.Name == Location.Name);
+        string key = Server + "|" + parent.Path;
+        if (listings is null || !listings.TryGetValue(key, out var listing))
+        {
+            listing = await Fs.ListAsync(parent.Path, ct);
+            if (listings is not null) listings[key] = listing;
+        }
+        var item = listing.FirstOrDefault(i => i.Name == Location.Name);
         return item is null ? null : await InfoOf(parent, item, ct);
     }
 

@@ -77,8 +77,8 @@ public sealed class RemoteSessions(IRemoteConnector connector, Func<IRemotePromp
 
         public async Task<IRemoteFs> GetAsync(CancellationToken ct)
         {
-            await CurrentAsync(ct, fresh: true);
-            return new SessionFs(this);
+            var fs = await CurrentAsync(ct, fresh: true);
+            return new SessionFs(this, fs.HomePath); // read now: later reads must never wait on a reconnect
         }
 
         public void Remember(RemoteLocation w, ServerEntry? s) { lock (gate) { where ??= w; saved ??= s; } }
@@ -202,9 +202,9 @@ public sealed class RemoteSessions(IRemoteConnector connector, Func<IRemotePromp
     }
 
     /// <summary>What callers hold: every call goes to the live connection, reconnecting once if it dropped.</summary>
-    private sealed class SessionFs(Session s) : IRemoteFs
+    private sealed class SessionFs(Session s, string home) : IRemoteFs
     {
-        public string HomePath => s.CurrentAsync(CancellationToken.None).Result.HomePath; // GetAsync has connected already
+        public string HomePath => home;
         public Task<IReadOnlyList<RemoteItem>> ListAsync(string path, CancellationToken ct) => s.UseAsync(fs => fs.ListAsync(path, ct), ct);
         public Task<RemoteItem?> StatAsync(string path, CancellationToken ct) => s.UseAsync(fs => fs.StatAsync(path, ct), ct);
         public Task<Stream> OpenReadAsync(string path, CancellationToken ct) => s.UseAsync(fs => fs.OpenReadAsync(path, ct), ct);

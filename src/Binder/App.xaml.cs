@@ -94,7 +94,11 @@ public partial class App : Application
             _ = Task.Run(() => Binder.Core.Places.ZipReader.CleanTemp(Binder.Core.Places.ZipReader.TempRoot, TimeSpan.FromDays(1)));
             // Items a closed or crashed Binder left under temporary names mid-rename go back to their names.
             _ = Task.Run(Binder.Core.Operations.RenameJournal.RecoverAll);
+            // Read-only copies of server files opened in earlier sessions.
+            _ = Task.Run(() => Binder.Core.Remote.RemoteTemp.CleanOld(Binder.Core.Remote.RemoteTemp.Root, TimeSpan.FromDays(1), DateTime.UtcNow));
         }
+        // An address without a user signs in as the saved server's user: the same server however it was typed.
+        Binder.Core.Remote.RemoteLocation.UserFor = where => Settings.FindServer(where)?.User;
         // Whether this Windows' tar can write 7z is probed once (it runs tar.exe); do it now, not when a menu opens.
         _ = Task.Run(() => Binder.Core.Places.Archives.CanCreate(Binder.Core.Places.ArchiveFormat.SevenZip));
         {

@@ -145,4 +145,16 @@ public class RemoteSessionsTests
         await Assert.ThrowsAnyAsync<RemoteException>(() => s.GetAsync(Where, null, default));
         Assert.Equal(3, c.Opens);
     }
+
+    [Fact] // #1
+    public async Task HomePath_NeverConnects()
+    {
+        // Read on the UI thread right after GetAsync: it must not wait on a (re)connect, whose prompts need that thread.
+        var c = new Connector(_ => new FakeRemoteFs { HomePath = "/home/me" });
+        await using var s = new RemoteSessions(c, () => new NoPrompts(), TimeSpan.FromMinutes(10));
+        var fs = await s.GetAsync(Where, null, default);
+        await s.DisconnectAsync(Where.Server);
+        Assert.Equal("/home/me", fs.HomePath);
+        Assert.Equal(1, c.Opens);
+    }
 }

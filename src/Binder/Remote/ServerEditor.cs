@@ -92,20 +92,22 @@ internal static class ServerEditor
         {
             if (Read(out _) is not { } server) return;
             testing?.Cancel();
-            testing = new CancellationTokenSource();
+            var mine = testing = new CancellationTokenSource();
+            bool Latest() => ReferenceEquals(testing, mine); // an older test that ends later writes nothing
             test.IsEnabled = false;
             status.Foreground = Res("SecondaryText");
             status.Text = $"Connecting to {server.Host}…";
             try
             {
-                string home = await RemoteGate.TestAsync(server, new InlinePrompts(ask, status, testing.Token), testing.Token);
+                string home = await RemoteGate.TestAsync(server, new InlinePrompts(ask, status, mine.Token), mine.Token);
+                if (!Latest()) return;
                 status.Foreground = Res("PrimaryText");
                 status.Text = $"Connected. The login folder is {home}.";
             }
-            catch (OperationCanceledException) { status.Text = "Cancelled."; }
-            catch (RemoteException e) { status.Foreground = Res("DangerBrush"); status.Text = e.Message; }
-            catch (Exception e) { status.Foreground = Res("DangerBrush"); status.Text = e.Message; App.Log("server test", e); }
-            finally { ask.Visibility = Visibility.Collapsed; ask.Children.Clear(); test.IsEnabled = true; }
+            catch (OperationCanceledException) { if (Latest()) status.Text = "Cancelled."; }
+            catch (RemoteException e) { if (Latest()) { status.Foreground = Res("DangerBrush"); status.Text = e.Message; } }
+            catch (Exception e) { App.Log("server test", e); if (Latest()) { status.Foreground = Res("DangerBrush"); status.Text = e.Message; } }
+            finally { if (Latest()) { ask.Visibility = Visibility.Collapsed; ask.Children.Clear(); test.IsEnabled = true; } }
         };
 
         bool ok = await modal.ShowAsync();

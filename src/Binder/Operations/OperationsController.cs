@@ -473,7 +473,7 @@ internal sealed partial class OperationsController(IOperationsHost host) : IClas
         {
             Prompting = true;
             host.ShowProgress(null, 0); // nothing is copying while the user decides
-            try { answer.SetResult(await Dialogs.AskClashAsync(host.XamlRoot, clash)); }
+            try { answer.SetResult(await Dialogs.AskClashAsync(host.XamlRoot, clash, ct)); }
             catch (Exception e) { answer.SetException(e); }
             finally { Prompting = false; }
         });

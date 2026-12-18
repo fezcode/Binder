@@ -22,6 +22,8 @@ public sealed partial class MainWindow
     private LocationReader Places => places ??= new LocationReader(reader) { Remote = RemoteGate.ReadAsync };
     /// <summary>Keeps the connection to the server this window shows open.</summary>
     private IDisposable? serverHold;
+    /// <summary>Items of the shown folder left out because their names aren't safe (server folders): said in the status bar.</summary>
+    private IReadOnlyList<string> unsafeHere = [];
     private bool searching;
     private readonly ExpandableTree tree = new();
     private readonly LatestOnly loads = new();
@@ -260,6 +262,7 @@ public sealed partial class MainWindow
             return;
         }
         ShowFolderMessage(result);
+        unsafeHere = result.Unsafe;
         if (kind == LocationKind.Recents && result.Entries.Count == 0)
         {
             ListMessage.Text = "No recent files. Windows may have recent items turned off (Settings › Personalization › Start).";
@@ -436,6 +439,7 @@ public sealed partial class MainWindow
         var children = new List<(string Path, ReadResult Result)>();
         foreach (var (p, t) in childTasks) children.Add((p, await t));
         if (!string.Equals(tree.Folder, folder, StringComparison.OrdinalIgnoreCase)) return; // navigated meanwhile
+        unsafeHere = root.Unsafe;
 
         if (root.Status == ReadStatus.NotFound && Location.KindOf(folder) is LocationKind.Folder or LocationKind.Zip)
         {
@@ -766,7 +770,10 @@ public sealed partial class MainWindow
         int total = 0, selected = 0;
         foreach (var r in rows)
             if (!r.IsNote) { total++; if (r.IsSelected) selected++; }
-        StatusLine.Text = StatusText.Build(selected, total, freeBytes, CultureInfo.CurrentCulture) + (searching ? " — searching…" : "");
+        StatusLine.Text = StatusText.Build(selected, total, freeBytes, CultureInfo.CurrentCulture) + (searching ? " — searching…" : "")
+            + (unsafeHere.Count == 0 ? "" : $" · {unsafeHere.Count} hidden: names Binder can't use safely");
+        ToolTipService.SetToolTip(StatusLine, unsafeHere.Count == 0 ? null
+            : "Left out because a name holds a line break, a slash or other characters Binder won't act on:\n" + string.Join("\n", unsafeHere.Take(20)) + (unsafeHere.Count > 20 ? $"\n…and {unsafeHere.Count - 20} more" : ""));
         MenubarChanged();
     }
 

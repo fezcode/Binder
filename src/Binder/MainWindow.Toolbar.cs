@@ -56,6 +56,8 @@ public sealed partial class MainWindow
         ForwardButton.IsEnabled = history.CanGoForward;
         bool isRoot = !Location.IsVirtual(folder) && Path.GetPathRoot(folder) is { } root && string.Equals(root, folder, StringComparison.OrdinalIgnoreCase);
         TitleText.Text = isRoot ? DriveTitleFor(folder) : Location.Title(folder);
+        // Screen readers read the button's name: keep it in step (it was copied from the first title only).
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TitleButton, TitleText.Text);
         Title = TitleText.Text + " — Binder";
         HighlightSidebar();
         TitleIcon.Source = null;

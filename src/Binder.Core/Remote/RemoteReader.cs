@@ -14,9 +14,14 @@ public static class RemoteReader
         catch (RemoteException e) { return ReadResult.Failed(e.Message); }
 
         var entries = new List<FileEntry>();
+        var unsafeNames = new List<string>();
         foreach (var item in items)
         {
-            if (!RemoteNames.IsValid(item.Name)) continue;
+            if (!RemoteNames.IsValid(item.Name))
+            {
+                if (item.Name is not ("." or "..")) unsafeNames.Add(item.Name.Length == 0 ? "(no name)" : new string([.. item.Name.Select(c => char.IsControl(c) ? '?' : c)]));
+                continue;
+            }
             bool hidden = item.Name.StartsWith('.');
             if (hidden && !showHidden) continue;
             var child = folder.Child(item.Name);
@@ -34,6 +39,6 @@ public static class RemoteReader
                 item.Modified == default ? default : DateTime.SpecifyKind(item.Modified, DateTimeKind.Utc).ToLocalTime(),
                 kinds.KindOf(item.Name, isFolder), hidden));
         }
-        return new ReadResult(entries, ReadStatus.Ok);
+        return new ReadResult(entries, ReadStatus.Ok) { Unsafe = unsafeNames };
     }
 }

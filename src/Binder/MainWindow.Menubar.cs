@@ -41,6 +41,7 @@ public sealed partial class MainWindow
         bool any = selected.Count > 0, one = selected.Count == 1;
         bool inFolder = CurrentKind == LocationKind.Folder;
         bool modifiable = CurrentKind is LocationKind.Folder or LocationKind.Search or LocationKind.Recents or LocationKind.Tag;
+        bool remote = CurrentKind == LocationKind.Remote; // a server folder: new folder, rename one, delete, cut, paste, duplicate
         bool list = currentView == ViewMode.List;
         HoswlItem Item(string id, string label, string? key = null, bool enabled = true, bool? check = null) => new(id, label, key, enabled, check);
         var sep = HoswlItem.Separator;
@@ -51,14 +52,14 @@ public sealed partial class MainWindow
             [
                 Item("file.newwindow", "New Window", "Ctrl+N"),
                 Item("file.newtab", "New Tab", "Ctrl+T"),
-                Item("file.newfolder", "New Folder", "Ctrl+Shift+N", inFolder),
+                Item("file.newfolder", "New Folder", "Ctrl+Shift+N", inFolder || remote),
                 Item("file.newfolderwithselection", selected.Count > 1 ? $"New Folder with Selection ({selected.Count} Items)" : "New Folder with Selection", "Ctrl+Alt+N", inFolder && selected.Count > 1),
                 sep,
                 Item("file.open", "Open", "Enter", any),
-                Item("file.getinfo", "Get Info", "Ctrl+I", one),
-                Item("file.rename", selected.Count > 1 ? $"Rename {selected.Count} Items…" : "Rename", "F2", modifiable && any),
+                Item("file.getinfo", "Get Info", "Ctrl+I", one && !remote),
+                Item("file.rename", selected.Count > 1 ? $"Rename {selected.Count} Items…" : "Rename", "F2", (modifiable && any) || (remote && one)),
                 Item("file.compress", "Compress to ZIP", null, modifiable && any),
-                Item("file.trash", "Move to Recycle Bin", "Delete", modifiable && any),
+                Item("file.trash", remote ? "Delete…" : "Move to Recycle Bin", "Delete", (modifiable || remote) && any),
                 sep,
                 Item("file.closetab", "Close Tab", "Ctrl+W", tabs.Count > 1),
                 Item("file.closewindow", "Close Window"),
@@ -68,10 +69,10 @@ public sealed partial class MainWindow
                 Item("edit.undo", operations.UndoLabel ?? "Undo", "Ctrl+Z", operations.CanUndo),
                 Item("edit.redo", operations.RedoLabel ?? "Redo", "Ctrl+Y", operations.CanRedo),
                 sep,
-                Item("edit.cut", "Cut", "Ctrl+X", modifiable && any),
+                Item("edit.cut", "Cut", "Ctrl+X", (modifiable || remote) && any),
                 Item("edit.copy", "Copy", "Ctrl+C", any && CurrentKind is not (LocationKind.Recycle or LocationKind.Zip)),
-                Item("edit.paste", "Paste", "Ctrl+V", inFolder && FileClipboard.HasFiles()),
-                Item("edit.duplicate", "Duplicate", "Ctrl+D", modifiable && any),
+                Item("edit.paste", "Paste", "Ctrl+V", (inFolder || remote) && FileClipboard.HasFiles()),
+                Item("edit.duplicate", "Duplicate", "Ctrl+D", (modifiable || remote) && any),
                 sep,
                 Item("edit.selectall", "Select All", "Ctrl+A"),
                 Item("edit.invert", "Invert Selection", "Ctrl+Shift+I"),

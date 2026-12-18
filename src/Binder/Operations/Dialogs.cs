@@ -331,7 +331,8 @@ internal static class Dialogs
     }
 
     /// <summary>"An item named … already exists". Null = the user cancelled the whole operation (Esc, close).</summary>
-    public static async Task<(Resolution Choice, bool ApplyToAll)?> AskClashAsync(XamlRoot root, Clash clash)
+    /// <param name="ct">The operation's token: when it is cancelled (Cancel, or Servers turned off) the question closes.</param>
+    public static async Task<(Resolution Choice, bool ApplyToAll)?> AskClashAsync(XamlRoot root, Clash clash, CancellationToken ct = default)
     {
         (Resolution, bool)? answer = null;
         Modal? modal = null;
@@ -364,8 +365,10 @@ internal static class Dialogs
                 ? "Merge combines both folders; you'll be asked about any files with the same name."
                 : "Replace it with the one you're moving, keep both, or skip this item.",
             "", danger: false), null, footer, 520) { First = main };
-        await modal.ShowAsync();
-        return answer;
+        var ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        using (ct.Register(() => ui.TryEnqueue(() => { if (!modal.IsClosed) modal.Close(false); })))
+            await modal.ShowAsync();
+        return ct.IsCancellationRequested ? null : answer;
     }
 
     /// <summary>An operation failed: what, why, and for several items a line each. True = the user chose Try Again.</summary>

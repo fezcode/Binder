@@ -16,6 +16,9 @@ public enum ReadStatus { Ok, AccessDenied, NotFound, Error }
 /// <param name="Message">For <see cref="ReadStatus.Error"/>: why the folder could not be read.</param>
 public sealed record ReadResult(IReadOnlyList<FileEntry> Entries, ReadStatus Status, string? Message = null)
 {
+    /// <summary>Items left out because their names aren't safe to act on (from a server), printable, for the user to see.</summary>
+    public IReadOnlyList<string> Unsafe { get; init; } = [];
+
     public static ReadResult Denied { get; } = new([], ReadStatus.AccessDenied);
     public static ReadResult Missing { get; } = new([], ReadStatus.NotFound);
     public static ReadResult Failed(string message) => new([], ReadStatus.Error, message);

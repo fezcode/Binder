@@ -57,7 +57,17 @@ public class RemoteReaderTests
             .ListExtra("/dir", new RemoteItem("..", true, false, 0, default))
             .ListExtra("/dir", new RemoteItem("", false, false, 0, default))
             .File("/dir/ok", 1);
-        Assert.Equal(["ok"], (await RemoteReader.ReadAsync(fs, Dir, true, new Kinds(), default)).Entries.Select(e => e.Name));
+        var r = await RemoteReader.ReadAsync(fs, Dir, true, new Kinds(), default);
+        Assert.Equal(["ok"], r.Entries.Select(e => e.Name));
+        // The user is told they exist (#5): printable, never "." or ".." (every listing has those).
+        Assert.Equal(["a/b", "(no name)"], r.Unsafe);
+    }
+
+    [Fact]
+    public async Task UnsafeNames_ArePrintable()
+    {
+        var fs = new FakeRemoteFs().Folder("/dir").ListExtra("/dir", new RemoteItem("a\nC:\\x", false, false, 1, default));
+        Assert.Equal(["a?C:\\x"], (await RemoteReader.ReadAsync(fs, Dir, true, new Kinds(), default)).Unsafe);
     }
 
     [Fact]

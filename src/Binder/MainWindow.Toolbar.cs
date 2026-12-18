@@ -223,6 +223,7 @@ public sealed partial class MainWindow
     /// <summary>Starts the terminal chosen in Settings in <paramref name="folder"/>; says so when it can't.</summary>
     private void OpenTerminalAt(string folder)
     {
+        if (Location.IsRemote(folder)) { ShowBanner("Open a terminal on a server with ssh; Binder's terminals open local folders."); return; }
         var choice = settings.Terminal;
         if (!Binder.Core.Shell.Terminal.TryCommand(choice, settings.TerminalCommand, folder, out var psi, out var error))
         {

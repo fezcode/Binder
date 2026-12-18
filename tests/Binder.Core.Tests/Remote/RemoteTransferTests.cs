@@ -287,6 +287,17 @@ public class RemoteTransferTests
     }
 
     [Fact]
+    public async Task Progress_OnASlowLink_StillReportsEveryHalfSecond()
+    {
+        using var t = new TempTree();
+        var fs = new FakeRemoteFs().File("/srv/slow", 700_000);
+        fs.OnRead = (_, _) => Thread.Sleep(350); // ~0.7 MB/s: a megabyte would take well over a second
+        var rec = new Recorder();
+        await Run(TransferKind.Copy, [$"{Me}/srv/slow"], t.Root, Open(fs), progress: rec);
+        Assert.Contains(rec.Reports, p => p.DoneWork is > 0 and < 700_000);
+    }
+
+    [Fact]
     public async Task Progress_ReportsBytesAndItems()
     {
         using var t = new TempTree();

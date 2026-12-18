@@ -683,6 +683,15 @@ public sealed partial class MainWindow
             NavigateTo(path); // folders, and ZIP archives browsed like folders
             return;
         }
+        if (Location.IsRemote(path))
+        {
+            // A read-only copy in a temporary folder: changes are not sent back to the server.
+            Fire(async () =>
+            {
+                if (await operations.DownloadForOpenAsync(path) is { } local && Launcher.Open(local) is { } remoteError) ShowBanner(remoteError);
+            });
+            return;
+        }
         if (insideZip)
         {
             Fire(async () =>

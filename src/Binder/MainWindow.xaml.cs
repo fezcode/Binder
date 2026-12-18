@@ -81,6 +81,12 @@ public sealed partial class MainWindow : Window
                     case "clash": await Binder.Operations.Dialogs.AskClashAsync(Root.XamlRoot, new Binder.Core.Operations.Clash(@"C:\Windows\notepad.exe", @"C:\Windows\System32\notepad.exe", false)); break;
                     case "about": await ShowAboutAsync(); break;
                     case "servers": ShowSettings("servers"); break;
+                    case "remotecopy":
+                        // A real copy of BINDER_TEST_FILE to the server folder BINDER_TEST_DEST (an sftp:// address).
+                        if (Environment.GetEnvironmentVariable("BINDER_TEST_FILE") is { Length: > 0 } upload && File.Exists(upload)
+                            && Environment.GetEnvironmentVariable("BINDER_TEST_DEST") is { Length: > 0 } server)
+                            await operations.CopyOrMoveAsync(Binder.Core.Operations.TransferKind.Copy, [upload], server);
+                        break;
                     case "servereditor": await ServerEditor.EditAsync(Root.XamlRoot, settings.Servers.FirstOrDefault()); break;
                     case "pattern": await SelectByPatternAsync(); break;
                     case "problems":

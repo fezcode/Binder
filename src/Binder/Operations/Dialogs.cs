@@ -395,6 +395,14 @@ internal static class Dialogs
             $"Windows hasn't reported any progress for {seconds} seconds{(string.IsNullOrEmpty(item) ? "" : $" on “{item}”")}. A very large folder, a slow or disconnected drive, or a program holding a file can cause this. This closes by itself if it gets going again.",
             glyph: "\uE916", danger: true, accept: "Cancel Operation", cancel: "Keep Waiting", width: 460, alarm: false);
 
+    /// <summary>Deleting on a server is always permanent (servers have no Recycle Bin). True = delete.</summary>
+    public static Task<bool> ConfirmRemoteDeleteAsync(XamlRoot root, int count, string firstName, string host)
+    {
+        string what = count == 1 ? $"“{firstName}”" : $"{count} items";
+        return Create(root, $"Delete {what} from {host}?", "Servers have no Recycle Bin, so this can't be undone.",
+            glyph: "\uE74D", danger: true, accept: "Delete").ShowAsync();
+    }
+
     /// <summary>Shift+Delete confirmation. True = delete permanently.</summary>
     public static Task<bool> ConfirmPermanentDeleteAsync(XamlRoot root, int count, string firstName, string? reason = null)
     {

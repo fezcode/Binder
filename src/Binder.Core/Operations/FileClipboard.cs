@@ -13,8 +13,25 @@ public static class FileClipboard
     private const int DROPEFFECT_COPY = 1, DROPEFFECT_MOVE = 2, DROPEFFECT_LINK = 4;
     private static readonly uint PreferredDropEffect = RegisterClipboardFormatW("Preferred DropEffect");
 
+    // Server items (sftp://…) can't go on the Windows clipboard: no other program could use them. Binder keeps them
+    // itself, valid until anything else is put on the clipboard (its sequence number moves on).
+    private static (IReadOnlyList<string> Paths, bool Cut)? remote;
+    private static uint remoteSequence;
+
+    private static (IReadOnlyList<string> Paths, bool Cut)? CurrentRemote =>
+        remote is { } r && GetClipboardSequenceNumber() == remoteSequence ? r : null;
+
     public static bool SetFiles(IReadOnlyList<string> paths, bool cut)
     {
+        if (paths.Any(Places.Location.IsRemote))
+        {
+            // The Windows clipboard is emptied, so an older copy can't be pasted elsewhere by mistake.
+            if (!WithClipboard(empty: true, () => true)) return false;
+            remote = (paths.ToList(), cut);
+            remoteSequence = GetClipboardSequenceNumber();
+            return true;
+        }
+        remote = null;
         // DROPFILES header (20 bytes) + double-null-terminated UTF-16 path list.
         var list = Encoding.Unicode.GetBytes(string.Join('\0', paths) + "\0\0");
         var drop = new byte[20 + list.Length];
@@ -26,10 +43,15 @@ public static class FileClipboard
             Put(CF_HDROP, drop) && Put(PreferredDropEffect, BitConverter.GetBytes(effect)));
     }
 
-    public static bool HasFiles() => IsClipboardFormatAvailable(CF_HDROP);
+    public static bool HasFiles() => CurrentRemote is not null || IsClipboardFormatAvailable(CF_HDROP);
+
+    /// <summary>Files on the Windows clipboard itself (what other programs see).</summary>
+    public static bool HasWindowsFiles() => IsClipboardFormatAvailable(CF_HDROP);
 
     public static (IReadOnlyList<string> Paths, bool Cut)? GetFiles()
     {
+        if (CurrentRemote is { } r) return r;
+        remote = null;
         (IReadOnlyList<string>, bool)? result = null;
         WithClipboard(empty: false, () =>
         {
@@ -58,7 +80,11 @@ public static class FileClipboard
     }
 
     /// <summary>Empties the clipboard (after a cut-paste, as Explorer does).</summary>
-    public static void Clear() => WithClipboard(empty: true, () => true);
+    public static void Clear()
+    {
+        remote = null;
+        WithClipboard(empty: true, () => true);
+    }
 
     internal static string? GetTextForTests()
     {
@@ -120,6 +146,7 @@ public static class FileClipboard
     [DllImport("user32.dll")] private static extern nint SetClipboardData(uint format, nint mem);
     [DllImport("user32.dll")] private static extern nint GetClipboardData(uint format);
     [DllImport("user32.dll")] private static extern bool IsClipboardFormatAvailable(uint format);
+    [DllImport("user32.dll")] private static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterClipboardFormatW(string name);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern nint CreateWindowExW(uint exStyle, string cls, string name, uint style, int x, int y, int w, int h, nint parent, nint menu, nint instance, nint param);

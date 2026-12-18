@@ -18,6 +18,7 @@ public static class RemoteTransfer
     public const string PartSuffix = ".binderpart";
     private const int Buffer = 256 * 1024;
     private const long ReportEvery = 1024 * 1024;
+    private const long ReportAfterMs = 500; // a slow link still shows signs of life (the stall warning waits for 10 s)
 
     /// <param name="sources">Local paths or sftp:// locations.</param>
     /// <param name="destination">A local folder or an sftp:// folder.</param>
@@ -92,6 +93,8 @@ public static class RemoteTransfer
         private readonly Dictionary<bool, Resolution> applyToAll = [];
         private long totalBytes, doneBytes, lastReported = long.MinValue;
         private int totalFiles, doneFiles;
+        private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        private long lastReportedAt;
 
         public void Fail(string path, string message) => Failures.Add(new OpFailure(path, message));
 
@@ -352,8 +355,10 @@ public static class RemoteTransfer
         private void Report(string? name, bool force)
         {
             if (progress is null) return;
-            if (!force && doneBytes - lastReported < ReportEvery) return;
+            long now = clock.ElapsedMilliseconds;
+            if (!force && doneBytes - lastReported < ReportEvery && now - lastReportedAt < ReportAfterMs) return;
             lastReported = doneBytes;
+            lastReportedAt = now;
             progress.Report(new OpProgress(doneBytes, totalBytes, doneFiles, totalFiles, name));
         }
     }

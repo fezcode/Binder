@@ -46,6 +46,26 @@ public sealed partial class MainWindow
             Add(menu, "Delete Permanently", "", () => Fire(() => operations.DeleteRecycledAsync(paths)), "Delete");
             return menu;
         }
+        if (CurrentKind == LocationKind.Remote)
+        {
+            // Only what works on a server: no shell verbs, tags, Quick Actions or properties (they need local files).
+            Add(menu, "Open", "", OpenSelection);
+            if (single && selected[0].Entry.IsFolder)
+            {
+                Add(menu, "Open in New Tab", "\uE8A7", () => OpenTab(selected[0].Entry.Path));
+                Add(menu, "Open in New Window", "\uE737", () => App.Current.OpenWindow(selected[0].Entry.Path));
+            }
+            menu.Items.Add(new MenuFlyoutSeparator());
+            Add(menu, "Copy", "\uE8C8", () => CopySelection(cut: false), "Ctrl+C");
+            Add(menu, "Cut", "\uE8C6", () => CopySelection(cut: true), "Ctrl+X");
+            if (canPaste && single && selected[0].Entry.IsFolder) Add(menu, "Paste into Folder", "\uE77F", () => Fire(() => PasteAsync(intoSelectedFolder: true)), "Ctrl+V");
+            Add(menu, "Duplicate", "\uF413", () => Fire(() => DuplicateAsync()), "Ctrl+D");
+            if (single) Add(menu, "Rename", "\uE8AC", BeginRenameSelection, "F2");
+            Add(menu, "Delete…", "\uE74D", () => Fire(() => DeleteSelectionAsync(permanent: true)), "Delete");
+            menu.Items.Add(new MenuFlyoutSeparator());
+            Add(menu, "Copy Path", "\uE8C8", CopySelectedPaths);
+            return menu;
+        }
         if (CurrentKind == LocationKind.Zip)
         {
             Add(menu, "Open", "", OpenSelection);
@@ -111,6 +131,15 @@ public sealed partial class MainWindow
             case LocationKind.Search:
                 Add(menu, "Save Search…", "\uE721", () => _ = SaveSearchAsync());
                 Add(menu, "Refresh", "\uE72C", Reload, "F5");
+                return menu;
+            case LocationKind.Remote:
+                Add(menu, "New Folder", "\uE8F4", () => Fire(() => NewItemAsync(folderItem: true)), "Ctrl+Shift+N");
+                if (FileClipboard.HasFiles()) Add(menu, "Paste", "\uE77F", () => Fire(() => PasteAsync(intoSelectedFolder: false)), "Ctrl+V");
+                Add(menu, "Refresh", "\uE72C", Reload, "F5");
+                menu.Items.Add(new MenuFlyoutSeparator());
+                if (tree.Folder is { } serverFolder) Add(menu, "Open in New Window", "\uE737", () => App.Current.OpenWindow(serverFolder));
+                if (tree.Folder is { } at && Binder.Core.Remote.RemoteLocation.Parse(at) is { } server)
+                    Add(menu, "Disconnect", "\uE8CD", () => { _ = RemoteGate.DisconnectAsync(server); ShowBanner($"Disconnected from {server.Host}."); });
                 return menu;
             case not LocationKind.Folder:
                 Add(menu, "Refresh", "", Reload, "F5");

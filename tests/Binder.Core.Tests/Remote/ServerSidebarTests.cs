@@ -74,3 +74,32 @@ public class RemoteParentTests
         Assert.Null(Binder.Core.Model.Locations.ChildToward("sftp://me@h/a", "sftp://you@h/a/b"));
     }
 }
+
+public class RemoteDropRulesTests
+{
+    private const string A = "sftp://me@h/srv/a.txt";
+
+    [Fact]
+    public void Drop_RemoteToLocal_Copies_ShiftMoves()
+    {
+        Assert.Equal(Binder.Core.Operations.TransferKind.Copy, Binder.Core.Operations.DropRules.ChooseKind(false, false, [A], @"C:\Users"));
+        Assert.Equal(Binder.Core.Operations.TransferKind.Move, Binder.Core.Operations.DropRules.ChooseKind(false, true, [A], @"C:\Users"));
+        Assert.Equal(Binder.Core.Operations.TransferKind.Copy, Binder.Core.Operations.DropRules.ChooseKind(false, false, [@"C:\x.txt"], "sftp://me@h/srv"));
+    }
+
+    [Fact]
+    public void Drop_SameServer_Moves_OtherServerCopies()
+    {
+        Assert.Equal(Binder.Core.Operations.TransferKind.Move, Binder.Core.Operations.DropRules.ChooseKind(false, false, [A], "sftp://me@h/other"));
+        Assert.Equal(Binder.Core.Operations.TransferKind.Copy, Binder.Core.Operations.DropRules.ChooseKind(false, false, [A], "sftp://me@elsewhere/other"));
+        Assert.Equal(Binder.Core.Operations.TransferKind.Copy, Binder.Core.Operations.DropRules.ChooseKind(false, false, [A], "sftp://you@h/other"));
+    }
+
+    [Fact]
+    public void Drop_BackIntoItsServerFolder_DoesNothing()
+    {
+        Assert.True(Binder.Core.Operations.DropRules.IsNoOp([A], "sftp://me@h/srv"));
+        Assert.False(Binder.Core.Operations.DropRules.IsNoOp([A], "sftp://me@h/other"));
+        Assert.False(Binder.Core.Operations.DropRules.IsNoOp([A], "sftp://you@h/srv"));
+    }
+}

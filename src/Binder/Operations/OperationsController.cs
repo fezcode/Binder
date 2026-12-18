@@ -34,7 +34,7 @@ internal interface IOperationsHost
 /// shows progress after 400 ms, reports failures, records undo, then refreshes and selects the results.
 /// One operation at a time; later requests wait their turn.
 /// </summary>
-internal sealed class OperationsController(IOperationsHost host) : IClashResolver
+internal sealed partial class OperationsController(IOperationsHost host) : IClashResolver
 {
     private readonly SemaphoreSlim oneAtATime = new(1, 1);
     private readonly UndoHistory history = new();
@@ -56,6 +56,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     internal bool Prompting { get; private set; }
 
     public Task CopyOrMoveAsync(TransferKind kind, IReadOnlyList<string> sources, string destination) =>
+        sources.Any(Location.IsRemote) || Location.IsRemote(destination) ? RemoteTransferAsync(kind, sources, destination) :
         RunAsync(kind == TransferKind.Copy ? "Copying" : "Moving", watch: true, subject: OperationText.Subject(sources), measure: sources,
             route: $"from {Place(Parents(sources).FirstOrDefault())} to {Place(destination)}", touched: [destination, .. Parents(sources)], work: async (progress, ct) =>
         {
@@ -71,7 +72,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     public Task DuplicateAsync(IReadOnlyList<string> paths)
     {
         // Copying into the items' own folder makes "name - Copy" items (the planner never asks).
-        var byFolder = paths.GroupBy(p => Path.GetDirectoryName(p.TrimEnd('\\'))!, StringComparer.OrdinalIgnoreCase).ToList();
+        var byFolder = paths.GroupBy(p => Binder.Core.Model.Locations.ParentOf(p) ?? "", StringComparer.OrdinalIgnoreCase).ToList();
         return byFolder.Count == 1 ? CopyOrMoveAsync(TransferKind.Copy, paths, byFolder[0].Key) : Task.CompletedTask;
     }
 
@@ -163,6 +164,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     /// <returns>The new path, or null if the name was rejected or the rename failed.</returns>
     public async Task<string?> RenameAsync(string path, string newName)
     {
+        if (Binder.Core.Remote.RemoteLocation.Parse(path) is { } remoteItem) return await RemoteRenameAsync(remoteItem, newName);
         string folder = Path.GetDirectoryName(path.TrimEnd('\\'))!;
         string current = Path.GetFileName(path.TrimEnd('\\'));
         if (newName == current) return path;
@@ -183,6 +185,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     /// <returns>The new item's path (the app starts inline rename on it).</returns>
     public async Task<string?> NewItemAsync(string folder, bool folderItem)
     {
+        if (Binder.Core.Remote.RemoteLocation.Parse(folder) is { } remoteFolder) return folderItem ? await RemoteNewFolderAsync(remoteFolder) : null;
         string name = folderItem
             ? Names.NewItemName("New folder", "", n => Path.Exists(Path.Combine(folder, n)))
             : Names.NewItemName("New Text Document", ".txt", n => Path.Exists(Path.Combine(folder, n)));
@@ -352,7 +355,7 @@ internal sealed class OperationsController(IOperationsHost host) : IClashResolve
     // ---- plumbing ----------------------------------------------------------------------------------
 
     private static IEnumerable<string> Parents(IEnumerable<string> paths) =>
-        paths.Select(p => Path.GetDirectoryName(p.TrimEnd('\\'))).OfType<string>();
+        paths.Select(Binder.Core.Model.Locations.ParentOf).OfType<string>(); // folders and server folders alike
 
     /// <summary>A folder as a person names it: “Series”, or “D:\” for a drive.</summary>
     private static string Place(string? folder) =>

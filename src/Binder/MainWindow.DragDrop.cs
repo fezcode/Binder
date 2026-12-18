@@ -24,9 +24,10 @@ public sealed partial class MainWindow
     {
         if (MarqueeBusy) { e.Cancel = true; return; } // a press outside icon and name draws a selection box instead
         var paths = e.Items.OfType<RowVm>().Where(r => !r.IsNote).Select(r => r.Entry.Path).ToList();
-        if (paths.Count == 0 || CurrentKind is not (LocationKind.Folder or LocationKind.Search or LocationKind.Recents or LocationKind.Tag)) { e.Cancel = true; return; }
+        if (paths.Count == 0 || CurrentKind is not (LocationKind.Folder or LocationKind.Search or LocationKind.Recents or LocationKind.Tag or LocationKind.Remote)) { e.Cancel = true; return; }
         e.Data.Properties[InternalFormat] = string.Join('\n', paths); // fast path for drops inside Binder
         e.Data.RequestedOperation = DataPackageOperation.Copy | DataPackageOperation.Move;
+        if (CurrentKind == LocationKind.Remote) return; // server items can only be dropped inside Binder (no files to offer other apps)
         // Other apps get real StorageItems, created only if they actually ask for them.
         e.Data.SetDataProvider(StandardDataFormats.StorageItems, async request =>
         {

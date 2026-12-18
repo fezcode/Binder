@@ -82,6 +82,7 @@ public sealed partial class MainWindow
 
     internal async Task ShowGetInfoAsync(RowVm vm)
     {
+        if (Location.IsRemote(vm.Entry.Path)) { ShowBanner("Get Info isn't available for items on servers."); return; }
         if (infoOpen) return;
         infoOpen = true;
         try

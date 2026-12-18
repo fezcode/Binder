@@ -10,7 +10,7 @@ public static class DropRules
         if (ctrl) return TransferKind.Copy;
         if (shift) return TransferKind.Move;
         if (sources.Count == 0) return TransferKind.Copy;
-        bool sameDrive = sources.All(s => string.Equals(Path.GetPathRoot(s), Path.GetPathRoot(target), StringComparison.OrdinalIgnoreCase));
+        bool sameDrive = sources.All(s => string.Equals(Store(s), Store(target), StringComparison.OrdinalIgnoreCase));
         return sameDrive ? TransferKind.Move : TransferKind.Copy;
     }
 
@@ -27,9 +27,18 @@ public static class DropRules
         return (kind, kind == TransferKind.Move);
     }
 
+    /// <summary>Where a move is a rename: a drive root, or a server (one SFTP connection: user, host and port).</summary>
+    private static string? Store(string path) =>
+        Remote.RemoteLocation.Parse(path) is { } r ? "sftp:" + r.Server : Path.GetPathRoot(path);
+
     /// <summary>Dropping items back into the folder they came from (or a folder onto itself) does nothing.</summary>
     public static bool IsNoOp(IReadOnlyList<string> sources, string target)
     {
+        if (Remote.RemoteLocation.Parse(target) is { } t2)
+        {
+            string here = t2.Format();
+            return sources.Count > 0 && sources.All(s => Remote.RemoteLocation.Parse(s) is { } r && (r.Parent?.Format() == here || r.Format() == here));
+        }
         string t = target.TrimEnd('\\');
         return sources.Count > 0 && sources.All(s =>
             string.Equals(Path.GetDirectoryName(s.TrimEnd('\\')), t, StringComparison.OrdinalIgnoreCase)

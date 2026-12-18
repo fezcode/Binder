@@ -45,7 +45,7 @@ public sealed partial class MainWindow
     /// </summary>
     private bool CanModifySelection(string action)
     {
-        if (CurrentKind is LocationKind.Folder or LocationKind.Search or LocationKind.Recents or LocationKind.Tag) return true;
+        if (CurrentKind is LocationKind.Folder or LocationKind.Search or LocationKind.Recents or LocationKind.Tag or LocationKind.Remote) return true;
         ShowBanner($"{action} isn't available here.");
         return false;
     }
@@ -87,6 +87,7 @@ public sealed partial class MainWindow
         {
             case LocationKind.Recycle: return operations.DeleteRecycledAsync(paths); // already in the bin: delete permanently
             case LocationKind.Zip: ShowBanner("Items inside an archive can't be deleted here."); return Task.CompletedTask;
+            case LocationKind.Remote: return operations.DeleteRemoteAsync(paths); // permanent either way: servers have no bin
             case LocationKind.Folder or LocationKind.Search or LocationKind.Recents or LocationKind.Tag: return operations.DeleteAsync(paths, permanent);
             default: ShowBanner("These items can't be deleted here."); return Task.CompletedTask;
         }
@@ -103,6 +104,7 @@ public sealed partial class MainWindow
 
     private void ShowProperties(string path)
     {
+        if (Location.IsRemote(path)) { ShowBanner("Properties aren't available for items on servers."); return; }
         if (!SHObjectProperties(WindowNative.GetWindowHandle(this), 0x2 /* SHOP_FILEPATH */, path, null))
             ShowBanner($"Couldn't show properties for “{Path.GetFileName(path)}”.");
     }

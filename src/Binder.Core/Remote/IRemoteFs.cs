@@ -27,6 +27,11 @@ public interface IRemoteFs : IAsyncDisposable
     Task<Stream> OpenReadAsync(string path, CancellationToken ct);
     /// <summary>Creates a new file; fails when anything (a file, a link) is already there.</summary>
     Task<Stream> CreateAsync(string path, CancellationToken ct);
+    /// <summary>
+    /// Writes <paramref name="source"/> to a new file (exclusive create, like <see cref="CreateAsync"/>) with requests kept
+    /// in flight, much faster than writing a stream. <paramref name="progress"/> gets the bytes sent so far.
+    /// </summary>
+    Task UploadAsync(Stream source, string path, Action<long> progress, CancellationToken ct);
     /// <summary>Fails when <paramref name="to"/> exists.</summary>
     Task RenameAsync(string from, string to, CancellationToken ct);
     /// <summary>A file, or a link itself (never what it points to).</summary>

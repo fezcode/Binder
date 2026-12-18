@@ -29,7 +29,15 @@ public sealed partial class MainWindow
         // contain a line break, which once split one dragged name into two paths).
         e.Data.Properties[InternalFormat] = string.Join('\0', paths);
         e.Data.RequestedOperation = DataPackageOperation.Copy | DataPackageOperation.Move;
-        if (CurrentKind == LocationKind.Remote) return; // server items can only be dropped inside Binder (no files to offer other apps)
+        if (paths.All(Location.IsRemote))
+        {
+            // Server files go to other apps as streamed files: downloaded only when dropped, straight into the target.
+            // Copy only (the server keeps them); folders aren't offered.
+            e.Data.RequestedOperation = DataPackageOperation.Copy;
+            OfferServerFiles(e.Data, e.Items.OfType<RowVm>().Where(r => !r.IsNote && !r.Entry.IsFolder).Select(r => r.Entry).ToList());
+            return;
+        }
+        if (paths.Any(Location.IsRemote)) return;
         // Other apps get real StorageItems, created only if they actually ask for them.
         e.Data.SetDataProvider(StandardDataFormats.StorageItems, async request =>
         {
@@ -147,7 +155,8 @@ public sealed partial class MainWindow
             return;
         }
         var (kind, reportMove) = Decide(e, SourcesFast(e), target);
-        e.AcceptedOperation = reportMove ? DataPackageOperation.Move : DataPackageOperation.Copy;
+        // A drag that offers Copy only (server files) still moves inside Binder: Binder does it, the cursor says Copy.
+        e.AcceptedOperation = reportMove && e.DataView.RequestedOperation.HasFlag(DataPackageOperation.Move) ? DataPackageOperation.Move : DataPackageOperation.Copy;
         e.DragUIOverride.Caption = (kind == TransferKind.Copy ? "Copy to " : "Move to ") + FolderName(target);
         e.DragUIOverride.IsCaptionVisible = true;
     }

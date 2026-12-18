@@ -105,8 +105,21 @@ Spec `docs/superpowers/specs/2026-12-18-binder-servers-design.md`. A server plac
   Mark-of-the-Web. Server deletes are permanent (danger modal). No Undo for server actions. Opening a server file
   downloads a read-only copy to `%TEMP%\Binder\Remote`.
 - Icons for `sftp://` rows come from the extension (`IconProvider.ShellPath`): the shell never parses a server address.
+- **~/.ssh/config and ssh-agent.** `SshConfig` reads Host blocks (HostName, User, Port, IdentityFile; `Match`/`Include`
+  not followed); aliases join the sidebar's Servers and `sftp://alias/` connects where the config says (known_hosts is
+  checked for the real host). `SshAgent` speaks the agent protocol to `\\.\pipe\openssh-ssh-agent` (SSH.NET has none):
+  agent keys are tried first and sign inside the agent through a custom `DigitalSignature`. Tests use a fake agent pipe.
+- **Uploads** use SSH.NET's pipelined `UploadFileAsync` with `canOverride: false` (exclusive create): 200 MB over loopback
+  took ~1 s, against 4.7 s writing a stream and 2.6 s for `scp.exe` (measured 2026-12-18). Downloads stream (~1 s).
+- **Search** on a server walks it over SFTP (`RemoteSearch`: names, kind/date/size filters, no contents; 5000 folders).
+  **Quick Look** fetches a file up to 50 MB when asked (`RemoteGate.FetchCopyAsync`). **Thumbnails** of server pictures are
+  opt-in (`ServerThumbnails`, off: drawing one downloads it, up to 10 MB, cached by path, date and size).
+- **Opening** a server file gives an editable copy (`RemoteEdit`, watched by `MainWindow.RemoteEdits`): each save is
+  uploaded; a server copy that changed since is never overwritten without asking (replace, save as a copy, don't save).
+- **Dragging out**: server files are offered to other apps as streamed `StorageFile`s (downloaded when dropped; copy only,
+  folders not offered). Drags of server items offer Copy only; moves inside Binder still happen (Binder does them).
 - Tests: `SftpIntegrationTests` run only with `BINDER_TEST_SFTP=1` and Docker (an `atmoz/sftp` container on
-  127.0.0.1:2222 that the fixture starts and removes). Without input: `BINDER_TEST_DIALOG=servers|servereditor|remotecopy|serversoff`
+  127.0.0.1:2222 that the fixture starts and removes). Without input: `BINDER_TEST_DIALOG=servers|servereditor|remotecopy|serversoff|remoteedit`
   (`remotecopy` copies `BINDER_TEST_FILE` to the server folder `BINDER_TEST_DEST`).
 
 ## Operations never fail or wait in silence

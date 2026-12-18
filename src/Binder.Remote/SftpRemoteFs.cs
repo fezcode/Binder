@@ -42,6 +42,19 @@ internal sealed class SftpRemoteFs(SftpClient client, string server) : IRemoteFs
     public Task<Stream> CreateAsync(string path, CancellationToken ct) =>
         Wrap(path, async () => (Stream)new GuardedStream(await client.OpenAsync(path, FileMode.CreateNew, FileAccess.Write, ct), this, path));
 
+    public Task UploadAsync(Stream source, string path, Action<long> progress, CancellationToken ct) => Wrap(path, async () =>
+    {
+        // canOverride false: exclusive create, so nothing at that name (a file, a planted link) is written through.
+        await client.UploadFileAsync(source, path, false, new UploadProgress(progress), ct);
+        return 0;
+    });
+
+    /// <summary>Reports straight away on the uploading thread (Progress&lt;T&gt; would post to a context).</summary>
+    private sealed class UploadProgress(Action<long> progress) : IProgress<UploadFileProgressReport>
+    {
+        public void Report(UploadFileProgressReport value) => progress((long)value.TotalBytesUploaded);
+    }
+
     public Task RenameAsync(string from, string to, CancellationToken ct) => Wrap(from, async () =>
     {
         await EnsureNotLinkAsync(from, ct);

@@ -109,6 +109,24 @@ public sealed class FakeRemoteFs : IRemoteFs
         return Task.FromResult<Stream>(new WriteStream(node));
     }
 
+    public async Task UploadAsync(Stream source, string path, Action<long> progress, CancellationToken ct)
+    {
+        Check("upload", path);
+        if (!nodes.TryGetValue(Parent(path), out var p) || !p.IsFolder) throw new RemoteMissingException($"No such folder: {Parent(path)}");
+        if (nodes.ContainsKey(path) && ExclusiveCreate) throw new RemoteException($"Already exists: {path}");
+        var node = nodes[path] = new Node();
+        var data = new MemoryStream();
+        var buffer = new byte[256 * 1024];
+        int n;
+        while ((n = await source.ReadAsync(buffer, ct)) > 0)
+        {
+            data.Write(buffer, 0, n);
+            node.Data = data.ToArray();
+            progress(data.Length);
+            ct.ThrowIfCancellationRequested();
+        }
+    }
+
     public Task RenameAsync(string from, string to, CancellationToken ct)
     {
         Check("rename", from);

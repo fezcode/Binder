@@ -321,6 +321,22 @@ public static class RemoteTransfer
             try
             {
                 await using (var input = await node.Source.OpenReadAsync(ct))
+                if (part is RemoteSpot server)
+                {
+                    // To a server: the library's upload keeps requests in flight (several times faster than a stream).
+                    wrote = true;
+                    long sent = 0;
+                    Report(node.Info.Name, force: true);
+                    await server.Fs.UploadAsync(input, server.Location.Path, total =>
+                    {
+                        doneBytes += total - sent;
+                        copied += total - sent;
+                        sent = total;
+                        Report(node.Info.Name, force: false);
+                    }, ct);
+                    ct.ThrowIfCancellationRequested();
+                }
+                else
                 {
                     wrote = true;
                     await using var output = await part.CreateAsync(ct);

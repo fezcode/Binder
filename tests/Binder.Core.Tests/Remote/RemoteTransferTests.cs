@@ -376,6 +376,20 @@ public class RemoteTransferTests
         Assert.Contains("link", Assert.Single(r.Result.Failures).Message);
     }
 
+    [Fact] // #17: uploads use the library's pipelined upload (3.6x faster than writing a stream)
+    public async Task Uploads_UseThePipelinedUpload_WithProgress()
+    {
+        using var t = new TempTree();
+        string file = t.File("big.bin", 2_500_000);
+        var fs = new FakeRemoteFs().Folder("/up");
+        var rec = new Recorder();
+        await Run(TransferKind.Copy, [file], $"{Me}/up", Open(fs), progress: rec);
+        Assert.Contains(fs.Calls, c => c == "upload /up/big.bin.binderpart");
+        Assert.DoesNotContain(fs.Calls, c => c == "create /up/big.bin.binderpart");
+        Assert.Equal(File.ReadAllBytes(file), fs.Data("/up/big.bin"));
+        Assert.Contains(rec.Reports, p => p.DoneWork is > 0 and < 2_500_000);
+    }
+
     [Fact]
     public async Task Progress_ReportsBytesAndItems()
     {

@@ -81,6 +81,16 @@ public sealed partial class MainWindow : Window
                     case "clash": await Binder.Operations.Dialogs.AskClashAsync(Root.XamlRoot, new Binder.Core.Operations.Clash(@"C:\Windows\notepad.exe", @"C:\Windows\System32\notepad.exe", false)); break;
                     case "about": await ShowAboutAsync(); break;
                     case "servers": ShowSettings("servers"); break;
+                    case "remoteedit":
+                        // Opens the server file BINDER_TEST_DEST for editing, then "saves" a change to the copy 3 s later.
+                        if (Environment.GetEnvironmentVariable("BINDER_TEST_DEST") is { Length: > 0 } editPath
+                            && await operations.OpenForEditAsync(editPath) is { } opened)
+                        {
+                            WatchRemoteEdit(opened);
+                            await Task.Delay(3000);
+                            await File.AppendAllTextAsync(opened.LocalFile, " edited by Binder test");
+                        }
+                        break;
                     case "serversoff":
                         // Servers turned off while this window shows a server folder (as Settings > Servers does it).
                         await Task.Delay(6000);

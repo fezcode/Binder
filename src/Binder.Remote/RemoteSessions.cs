@@ -209,6 +209,7 @@ public sealed class RemoteSessions(IRemoteConnector connector, Func<IRemotePromp
         public Task<RemoteItem?> StatAsync(string path, CancellationToken ct) => s.UseAsync(fs => fs.StatAsync(path, ct), ct);
         public Task<Stream> OpenReadAsync(string path, CancellationToken ct) => s.UseAsync(fs => fs.OpenReadAsync(path, ct), ct);
         public Task<Stream> CreateAsync(string path, CancellationToken ct) => s.UseAsync(fs => fs.CreateAsync(path, ct), ct);
+        public Task UploadAsync(Stream source, string path, Action<long> progress, CancellationToken ct) => s.UseAsync(async fs => { await fs.UploadAsync(source, path, progress, ct); return 0; }, ct);
         public Task RenameAsync(string from, string to, CancellationToken ct) => s.UseAsync(async fs => { await fs.RenameAsync(from, to, ct); return 0; }, ct);
         public Task DeleteFileAsync(string path, CancellationToken ct) => s.UseAsync(async fs => { await fs.DeleteFileAsync(path, ct); return 0; }, ct);
         public Task DeleteFolderAsync(string path, CancellationToken ct) => s.UseAsync(async fs => { await fs.DeleteFolderAsync(path, ct); return 0; }, ct);

@@ -28,12 +28,15 @@ internal sealed class Modal
     private readonly double width;
     private InputNonClientPointerSource? nonClient;
     private bool shown, closed;
+    private ForwardClicks? forward;
 
     /// <summary>The main action's button; null for a modal that can only be closed.</summary>
     public Button? Accept { get; init; }
     /// <summary>What takes the keyboard when the modal opens.</summary>
     public Control? First { get; set; }
     public bool Accepted { get; private set; }
+    /// <summary>The window's title (taskbar, Alt+Tab): "title - Binder".</summary>
+    public string? Title { get; init; }
     /// <summary>False: a window beside its Binder window, not over it (the operation details). That window keeps
     /// taking input, and other modals don't wait for this one.</summary>
     public bool Blocking { get; init; } = true;
@@ -156,12 +159,11 @@ internal sealed class Modal
             window.AppWindow.SetPresenter(presenter);
             window.ExtendsContentIntoTitleBar = true;
             window.AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Collapsed;
-            // Kept out of Alt+Tab. Windows does this through the taskbar, and it fails ("Not implemented") while the
-            // taskbar is hidden or replaced (a menubar app, say): the modal must still open. Being owned, it has no
-            // taskbar button either way.
-            try { window.AppWindow.IsShownInSwitchers = false; }
-            catch (Exception ex) when (ex is NotImplementedException or System.Runtime.InteropServices.COMException) { }
-            window.Title = "Binder";
+            // A window of its own, not owned by its Binder window: it has a taskbar button and an Alt+Tab entry, other
+            // windows can cover it, and it moves to any monitor or desktop on its own.
+            window.Title = Title is { Length: > 0 } t && t != "Binder" ? t + " - Binder" : "Binder";
+            try { window.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Binder.ico")); }
+            catch (Exception ex) when (ex is IOException or System.Runtime.InteropServices.COMException or ArgumentException) { }
             int round = 2; // DWMWCP_ROUND
             DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));
             nonClient = InputNonClientPointerSource.GetForWindowId(window.AppWindow.Id);
@@ -173,12 +175,15 @@ internal sealed class Modal
             window.AppWindow.ResizeClient(size);
             if (owner is not null)
             {
-                // Owned: stays above its Binder window and goes with it; that window takes no input meanwhile.
-                SetWindowLongPtr(hwnd, -8 /* GWLP_HWNDPARENT */, ownerHwnd);
+                // Opens over its Binder window, which takes no input meanwhile (a click on it brings this forward).
                 var at = owner.AppWindow.Position;
                 var outer = owner.AppWindow.Size;
                 window.AppWindow.Move(new PointInt32(at.X + (outer.Width - size.Width) / 2, at.Y + Math.Max(40, (outer.Height - size.Height) / 2 - 40)));
-                if (Blocking) EnableWindow(ownerHwnd, false);
+                if (Blocking)
+                {
+                    EnableWindow(ownerHwnd, false);
+                    forward = new ForwardClicks(ownerHwnd, () => window.DispatcherQueue.TryEnqueue(Nudge));
+                }
             }
             shown = true;
             window.Activate();
@@ -194,6 +199,35 @@ internal sealed class Modal
         if (shown && !closed) window.Activate();
     }
 
+    /// <summary>Its locked Binder window was clicked: like Windows' own dialogs, it comes forward, blinks and beeps.</summary>
+    internal void Nudge()
+    {
+        if (!shown || closed) return;
+        window.Activate();
+        MessageBeep(0 /* MB_OK: the default beep */);
+        var flash = new FLASHWINFO { cbSize = (uint)Marshal.SizeOf<FLASHWINFO>(), hwnd = Handle, dwFlags = 1 /* FLASHW_CAPTION */, uCount = 3, dwTimeout = 70 };
+        FlashWindowEx(ref flash);
+        // The frame flash is faint with a collapsed title bar: the content blinks too.
+        if (blinking) return;
+        blinking = true;
+        int step = 0;
+        var timer = window.DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(70);
+        timer.Tick += (t, _) =>
+        {
+            step++;
+            root.Opacity = step % 2 == 1 ? 0.55 : 1;
+            if (step >= 6 || closed) { root.Opacity = 1; t.Stop(); blinking = false; }
+        };
+        timer.Start();
+    }
+    private bool blinking;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FLASHWINFO { public uint cbSize; public nint hwnd; public uint dwFlags, uCount, dwTimeout; }
+    [DllImport("user32.dll")] private static extern bool FlashWindowEx(ref FLASHWINFO info);
+    [DllImport("user32.dll")] private static extern bool MessageBeep(uint type);
+
     /// <summary>Answers the modal and closes it.</summary>
     public void Close(bool accepted)
     {
@@ -208,6 +242,8 @@ internal sealed class Modal
         if (closed) return;
         closed = true;
         nonClient = null;
+        forward?.Dispose();
+        forward = null;
         if (owner is not null && Blocking)
         {
             nint ownerHwnd = WindowNative.GetWindowHandle(owner);
@@ -218,9 +254,49 @@ internal sealed class Modal
     }
 
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(nint window, uint attribute, ref int value, int size);
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern nint SetWindowLongPtr(nint hwnd, int index, nint value);
     [DllImport("user32.dll")] private static extern bool EnableWindow(nint hwnd, bool enable);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint hwnd);
+}
+
+/// <summary>
+/// While a modal locks its Binder window: a click on that (disabled) window, or the window being activated from the
+/// taskbar or Alt+Tab, brings the modal forward. Windows does this itself only for an owned modal, and Binder's are not
+/// owned. A disabled window's click arrives as WM_SETCURSOR with HTERROR and the button-down message.
+/// </summary>
+internal sealed class ForwardClicks : IDisposable
+{
+    private static nuint nextId = 0xB1D0;
+    private readonly nint hwnd;
+    private readonly nuint id = nextId++;
+    private readonly SubclassProc proc; // kept alive: Windows calls it
+    private readonly Action bringForward;
+    private bool removed;
+
+    public ForwardClicks(nint hwnd, Action bringForward)
+    {
+        this.hwnd = hwnd;
+        this.bringForward = bringForward;
+        proc = Proc;
+        SetWindowSubclass(hwnd, proc, id, 0);
+    }
+
+    private nint Proc(nint h, uint msg, nint wParam, nint lParam, nuint _, nuint __)
+    {
+        if (Binder.Core.Shell.LockedWindowInput.IsAttempt(msg, wParam, lParam)) bringForward();
+        return DefSubclassProc(h, msg, wParam, lParam);
+    }
+
+    public void Dispose()
+    {
+        if (removed) return;
+        removed = true;
+        RemoveWindowSubclass(hwnd, proc, id);
+    }
+
+    private delegate nint SubclassProc(nint hwnd, uint msg, nint wParam, nint lParam, nuint id, nuint data);
+    [DllImport("comctl32.dll")] private static extern bool SetWindowSubclass(nint hwnd, SubclassProc proc, nuint id, nuint data);
+    [DllImport("comctl32.dll")] private static extern bool RemoveWindowSubclass(nint hwnd, SubclassProc proc, nuint id);
+    [DllImport("comctl32.dll")] private static extern nint DefSubclassProc(nint hwnd, uint msg, nint wParam, nint lParam);
 }
 
 /// <summary>
@@ -322,6 +398,7 @@ internal static class Dialogs
         if (acceptButton is not null) buttons.Children.Add(acceptButton);
         var modal = new Modal(root, Header(title, message, glyph, alarm ?? danger), body, buttons, width) // alarm: a red badge without a red button
         {
+            Title = title,
             Accept = acceptButton,
             First = focus ?? (danger || acceptButton is null ? cancelButton : acceptButton),
         };

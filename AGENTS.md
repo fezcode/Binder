@@ -260,13 +260,17 @@ holding a lock the reading loop or the UI thread needs.
 ## Modals
 
 Every dialog is a `Modal` from `Operations/Dialogs.cs` (`Dialogs.Create`: icon badge, title, message, pill buttons;
-a danger modal starts on Cancel): a small window of its own, owned by its Binder window (`GWLP_HWNDPARENT`), which
-is disabled with `EnableWindow` until the modal is answered and re-enabled *before* the modal closes. It drags by
+a danger modal starts on Cancel): a window of its own, *not* owned by its Binder window (the user wants to move it
+anywhere, cover it, find it in the taskbar and Alt+Tab as "title - Binder"). It opens centred over that window, which
+is disabled with `EnableWindow` until the modal is answered and re-enabled *before* the modal closes. Since Windows
+only brings an *owned* modal forward, `ForwardClicks` subclasses the locked window: a click on it (`WM_SETCURSOR` with
+`HTERROR`) or activating it (`LockedWindowInput`, Core) calls `Modal.Nudge`, which brings the modal forward, beeps
+(`MessageBeep`) and blinks it (frame flash plus a content blink: the frame flash is faint with no title bar). It drags by
 its top strip and title (non-client `Caption` rects) and carries the user's window buttons in close-only form
 (`WindowButtons.CloseOnly` / `CaptionButtons.CloseOnly`). Its size follows its content by measuring the real frame
 (`Modal.Fit`): `ResizeClient` is wrong for a collapsed title bar. Pill buttons set their own PointerOver/Pressed
 brushes; the stock hover hid the label. `Dialogs.IsOpen` also stops the window's key handler, Quick Look and
-menubar commands. Hiding it from Alt+Tab (`IsShownInSwitchers`) goes through the taskbar and throws "Not implemented" when another program's window of class `Shell_TrayWnd` sits in front of Explorer's (Hisashi's tray stand-in): it is best-effort, the modal must still open. Never use `ContentDialog`. A second modal on one window waits for the first. For a look without
+menubar commands. Never use `ContentDialog`. A second modal on one window waits for the first. For a look without
 sending keys, a `BINDER_INSTANCE` test run takes `BINDER_TEST_DIALOG=delete|clash|pattern|about` (and the operation ones above).
 
 Sizes (`SizeFormatter`) are decimal like Finder unless Settings > General > Sizes is Binary (`BinderSettings.BinarySizes`,

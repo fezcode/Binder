@@ -158,6 +158,9 @@ public sealed partial class MainWindow
         LoadLargeIcon(vm);
     }
 
+    private static readonly HashSet<string> RemoteThumbnailTypes = new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".heic", ".tif", ".tiff" };
+    private static readonly SemaphoreSlim RemoteThumbnailSlots = new(2, 2);
+
     private void LoadLargeIcon(RowVm vm)
     {
         if (vm.LargeIconRequested) return;
@@ -173,6 +176,17 @@ public sealed partial class MainWindow
             if (vm.Discarded) return;
             if (vm.LargeIcon is null) vm.LargeIcon = IconImages.ToImageSource(icon);
             if (Location.KindOf(path) == LocationKind.Zip) return;
+            if (Location.IsRemote(path))
+            {
+                // Server pictures only when the user turned it on: drawing one means downloading it.
+                if (!settings.ServerThumbnails || !RemoteThumbnailTypes.Contains(Path.GetExtension(path)) || vm.Entry.Size is not (> 0 and <= 10_000_000)) return;
+                await RemoteThumbnailSlots.WaitAsync();
+                string? local;
+                try { local = vm.Discarded ? null : await RemoteGate.FetchCopyAsync(path, $"{path}|{vm.Entry.Modified.Ticks}|{vm.Entry.Size}", default); }
+                finally { RemoteThumbnailSlots.Release(); }
+                if (local is null || vm.Discarded) return;
+                path = local;
+            }
             if (await Thumbnails.GetThumbnailOnlyAsync(path, pixels, () => !vm.Discarded) is { } thumb && !vm.Discarded)
                 vm.LargeIcon = IconImages.ToImageSource(thumb);
         }

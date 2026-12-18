@@ -29,17 +29,23 @@ public sealed class FakeAgent : IDisposable
             p.WaitForExit();
         }
         key = new PrivateKeyFile(KeyFile);
+        next = NewPipe(); // listening before the constructor returns: a client never arrives too early
         _ = Task.Run(ServeAsync);
     }
 
     public byte[] PublicBlob => Convert.FromBase64String(File.ReadAllText(KeyFile + ".pub").Split(' ')[1]);
 
+    private NamedPipeServerStream next;
+
+    private NamedPipeServerStream NewPipe() =>
+        new(PipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+
     private async Task ServeAsync()
     {
         while (!stop.IsCancellationRequested)
         {
-            var pipe = new NamedPipeServerStream(PipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-            try { await pipe.WaitForConnectionAsync(stop.Token); }
+            var pipe = next;
+            try { await pipe.WaitForConnectionAsync(stop.Token); next = NewPipe(); }
             catch (OperationCanceledException) { pipe.Dispose(); return; }
             _ = Task.Run(async () => { using (pipe) await AnswerAsync(pipe); });
         }

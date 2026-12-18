@@ -46,7 +46,7 @@ public sealed partial class MainWindow
             Add(menu, "Delete Permanently", "", () => Fire(() => operations.DeleteRecycledAsync(paths)), "Delete");
             return menu;
         }
-        if (CurrentKind == LocationKind.Remote)
+        if (CurrentKind == LocationKind.Remote || selected.All(r => Location.IsRemote(r.Entry.Path))) // a server folder, or server search results
         {
             // Only what works on a server: no shell verbs, tags, Quick Actions or properties (they need local files).
             Add(menu, "Open", "", OpenSelection);

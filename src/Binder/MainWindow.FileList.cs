@@ -329,7 +329,11 @@ public sealed partial class MainWindow
         UpdateStatus();
         try
         {
-            await foreach (var batch in FileSearch.RunAsync(search.Folder, search.Query, settings.ShowHidden, token))
+            // A server folder is searched by walking it over SFTP (names, kind/date/size filters; not contents).
+            var batches = Binder.Core.Remote.RemoteLocation.Parse(search.Folder) is { } server
+                ? RemoteGate.SearchAsync(server, SearchQuery.Parse(search.Query, DateTime.Now), settings.ShowHidden, token)
+                : FileSearch.RunAsync(search.Folder, search.Query, settings.ShowHidden, token);
+            await foreach (var batch in batches)
             {
                 if (!loads.IsCurrent(token)) return;
                 hits.AddRange(batch.Hits);
@@ -338,7 +342,7 @@ public sealed partial class MainWindow
             }
         }
         catch (OperationCanceledException) { return; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ShowBanner($"Search stopped: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Binder.Core.Remote.RemoteException) { ShowBanner($"Search stopped: {e.Message}"); }
         finally
         {
             if (loads.IsCurrent(token))
@@ -689,10 +693,13 @@ public sealed partial class MainWindow
         }
         if (Location.IsRemote(path))
         {
-            // A read-only copy in a temporary folder: changes are not sent back to the server.
+            // An editable copy in a temporary folder: each save goes back to the server (asking first if it changed there).
             Fire(async () =>
             {
-                if (await operations.DownloadForOpenAsync(path) is { } local && Launcher.Open(local) is { } remoteError) ShowBanner(remoteError);
+                if (await operations.OpenForEditAsync(path) is not { } edit) return;
+                WatchRemoteEdit(edit);
+                if (Launcher.Open(edit.LocalFile) is { } remoteError) ShowBanner(remoteError);
+                else ShowBanner($"Editing a copy of “{edit.Remote.Name}”: saving it updates the server.");
             });
             return;
         }

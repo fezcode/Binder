@@ -143,13 +143,20 @@ public sealed partial class MainWindow
         async Task Load()
         {
             FrameworkElement? view = null;
-            if (!entry.IsFolder && !inZip)
+            string? path = inZip ? null : entry.Path;
+            // A server file is fetched only now, because the user asked to look at it, and only when it's small.
+            if (Location.IsRemote(entry.Path) && !entry.IsFolder && entry.Size is <= 50_000_000)
             {
-                if (ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase)) view = PdfView(entry.Path, version);
-                else if (QuickLookPictures.Contains(ext)) view = await PictureView(entry.Path);
-                else if (QuickLookMedia.Contains(ext)) view = MediaView(entry.Path);
-                else if (entry.Size is < 50_000_000 && await Task.Run(() => TextPreview.Read(entry.Path, QuickLookTextBytes)) is { } text) view = TextView(text);
-                else if (await Thumbnails.GetThumbnailOnlyAsync(entry.Path, 1024, () => version == previewVersion) is { } thumb) view = ThumbnailView(thumb, vm);
+                path = await RemoteGate.FetchCopyAsync(entry.Path, null, default);
+                if (version != previewVersion) return;
+            }
+            if (!entry.IsFolder && path is not null)
+            {
+                if (ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase)) view = PdfView(path, version);
+                else if (QuickLookPictures.Contains(ext)) view = await PictureView(path);
+                else if (QuickLookMedia.Contains(ext)) view = MediaView(path);
+                else if (entry.Size is < 50_000_000 && await Task.Run(() => TextPreview.Read(path, QuickLookTextBytes)) is { } text) view = TextView(text);
+                else if (await Thumbnails.GetThumbnailOnlyAsync(path, 1024, () => version == previewVersion) is { } thumb) view = ThumbnailView(thumb, vm);
             }
             if (version != previewVersion) return;
             view ??= await InfoView(vm);

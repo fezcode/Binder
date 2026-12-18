@@ -910,7 +910,9 @@ public sealed partial class MainWindow
             FillList();
         }
         page.Children.Add(Group(null,
-            Row("Use servers", "When off, Binder loads no SSH code and makes no connections. Your saved servers are kept.", toggle)));
+            Row("Use servers", "When off, Binder loads no SSH code and makes no connections. Your saved servers are kept.", toggle),
+            Row("Show thumbnails of pictures on servers", "Binder downloads each picture (up to 10 MB) to draw it, in Icons and Gallery views. Off: pictures show their type's icon.",
+                Switch(settings.ServerThumbnails, on => { settings.ServerThumbnails = on; SaveSettings(); }))));
 
         void FillList()
         {

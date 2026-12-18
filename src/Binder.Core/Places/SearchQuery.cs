@@ -85,6 +85,16 @@ public sealed record SearchQuery(
         return true;
     }
 
+    /// <summary>The same filters for an item known only by its listing (a server's): name, folder or not, local time, size.</summary>
+    public bool Matches(string name, bool isFolder, DateTime modifiedLocal, long size)
+    {
+        if (FilesOnly && isFolder) return false;
+        if ((FoldersOnly || Extensions.Count > 0) && !((FoldersOnly && isFolder) || (!isFolder && Extensions.Count > 0 && HasExtension(name)))) return false;
+        if ((ModifiedAfter is not null || ModifiedBefore is not null) && (modifiedLocal < ModifiedAfter || modifiedLocal >= ModifiedBefore)) return false;
+        if ((MinSize is not null || MaxSize is not null) && (isFolder || size < MinSize || size > MaxSize)) return false;
+        return true;
+    }
+
     private bool HasExtension(string name)
     {
         string ext = Path.GetExtension(name);

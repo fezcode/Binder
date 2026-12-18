@@ -122,6 +122,42 @@ internal static class RemoteGate
         }
     }
 
+    /// <summary>Search inside a server folder (see <see cref="RemoteSearch"/>).</summary>
+    public static async IAsyncEnumerable<Binder.Core.Places.SearchBatch> SearchAsync(RemoteLocation folder, Binder.Core.Places.SearchQuery query, bool showHidden,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        var fs = await OpenAsync(folder, ct);
+        await foreach (var batch in RemoteSearch.RunAsync(fs, folder, query, showHidden, Kinds, RemoteSearch.DefaultMaxFolders, ct))
+            yield return batch;
+    }
+
+    /// <summary>
+    /// A local copy of a server file for a preview or a thumbnail, without an operation row: in <paramref name="cacheKey"/>'s
+    /// folder under the temporary root (reused when it is already there), else a fresh folder. Null when it couldn't be fetched.
+    /// </summary>
+    public static async Task<string?> FetchCopyAsync(string remoteFile, string? cacheKey, CancellationToken ct)
+    {
+        if (!On || RemoteLocation.Parse(remoteFile) is not { } where) return null;
+        string folder = Path.Combine(RemoteTemp.Root, cacheKey is null ? Path.GetRandomFileName().Replace(".", "")[..8]
+            : "thumbs-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(cacheKey)))[..16]);
+        string expected = Path.Combine(folder, where.Name);
+        if (cacheKey is not null && File.Exists(expected)) return expected;
+        Directory.CreateDirectory(folder);
+        try
+        {
+            using var hold = Hold(where);
+            var result = await RemoteTransfer.RunAsync(Binder.Core.Operations.TransferKind.Copy, [remoteFile], folder, OpenAsync, new NeverAsked(), null, ct);
+            return result.Result.Done is [var done] ? done.To : null;
+        }
+        catch (Exception e) when (e is RemoteException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private sealed class NeverAsked : Binder.Core.Operations.IClashResolver
+    {
+        public Task<(Binder.Core.Operations.Resolution Choice, bool ApplyToAll)> ResolveAsync(Binder.Core.Operations.Clash clash, CancellationToken ct) =>
+            Task.FromResult((Binder.Core.Operations.Resolution.Skip, true));
+    }
+
     /// <summary>Saved servers, then hosts named in ~/.ssh/config that aren't saved (opened by their alias).</summary>
     public static IReadOnlyList<ServerEntry> AllServers()
     {

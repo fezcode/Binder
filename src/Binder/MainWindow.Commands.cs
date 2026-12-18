@@ -83,6 +83,8 @@ public sealed partial class MainWindow
     {
         var paths = SelectedPaths();
         if (paths.Count == 0) return Task.CompletedTask;
+        if (paths.All(Location.IsRemote)) return operations.DeleteRemoteAsync(paths); // also from server search results: permanent
+        if (paths.Any(Location.IsRemote)) { ShowBanner("Delete items on a server and on this PC separately."); return Task.CompletedTask; }
         switch (CurrentKind)
         {
             case LocationKind.Recycle: return operations.DeleteRecycledAsync(paths); // already in the bin: delete permanently

@@ -138,6 +138,8 @@ public sealed class BinderSettings
     }
     /// <summary>Servers (SFTP) are on. Off by default: while off, Binder loads no SSH code and makes no connections.</summary>
     public bool ServersEnabled { get; set; }
+    /// <summary>Thumbnails for pictures on servers: Binder downloads them (up to 10 MB each) to draw them. Off by default.</summary>
+    public bool ServerThumbnails { get; set; }
     /// <summary>Saved servers (Settings > Servers), kept while Servers are off. No secrets.</summary>
     public List<Remote.ServerEntry> Servers { get; set; } = [];
 

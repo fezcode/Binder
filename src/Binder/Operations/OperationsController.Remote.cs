@@ -119,13 +119,16 @@ internal sealed partial class OperationsController
         return created;
     }
 
-    /// <summary>Downloads a server file into a fresh temporary folder (as an operation, with progress) and returns the
-    /// local copy, read-only: changes to it are not sent back.</summary>
-    public async Task<string?> DownloadForOpenAsync(string remoteFile)
+    /// <summary>
+    /// Downloads a server file into a fresh temporary folder (as an operation, with progress) for opening, and returns
+    /// what's needed to send saves back (<see cref="RemoteEdit"/>): the copy is the user's to edit.
+    /// </summary>
+    public async Task<RemoteEdit?> OpenForEditAsync(string remoteFile)
     {
+        if (RemoteLocation.Parse(remoteFile) is not { } where) return null;
         string folder = Path.Combine(RemoteTemp.Root, Path.GetRandomFileName().Replace(".", "")[..8]);
         Directory.CreateDirectory(folder);
-        string? local = null;
+        RemoteEdit? edit = null;
         await RunAsync("Downloading", watch: true, subject: OperationText.Subject([remoteFile]), touched: [], work: async (progress, ct) =>
         {
             if (!RemoteGate.On) { Fail("Servers are turned off", ServersOff); return []; }
@@ -136,16 +139,39 @@ internal sealed partial class OperationsController
                 {
                     var result = await Task.Run(() => RemoteTransfer.RunAsync(TransferKind.Copy, [remoteFile], folder, RemoteGate.OpenAsync, this, progress, token), token);
                     Report(result.Result, "downloaded");
-                    if (result.Result.Done is [var done])
-                    {
-                        local = done.To;
-                        File.SetAttributes(local, File.GetAttributes(local) | FileAttributes.ReadOnly);
-                    }
+                    if (result.Result.Done is [var done] && await (await RemoteGate.OpenAsync(where, token)).StatAsync(where.Path, token) is { } now)
+                        edit = new RemoteEdit(where, done.To, now.Modified, now.Size);
                 }
                 catch (Exception e) when (e is not OperationCanceledException) { Fail("Couldn't download", e.Message); }
                 return [];
             }
         });
-        return local;
+        return edit;
+    }
+
+    /// <summary>Sends a saved edit back. When the server's copy changed since it was opened, asks what to do.</summary>
+    public async Task SaveRemoteEditAsync(RemoteEdit edit, RemoteEditMode mode = RemoteEditMode.IfUnchanged)
+    {
+        var outcome = RemoteEditResult.NothingToDo;
+        string id = edit.Remote.Format();
+        await RunAsync("Saving to server", subject: OperationText.Subject([id]), touched: Parents([id]), work: async (_, ct) =>
+        {
+            if (!RemoteGate.On) { Fail("Servers are turned off", ServersOff + " Your edit is kept in " + edit.LocalFile); return []; }
+            var (scope, token) = BeginRemote([id], ct);
+            using (scope)
+            {
+                try
+                {
+                    var fs = await RemoteGate.OpenAsync(edit.Remote, token);
+                    var (result, message) = await Task.Run(() => edit.UploadAsync(fs, mode, token), token);
+                    outcome = result;
+                    if (result == RemoteEditResult.Failed) Fail($"Couldn't save “{edit.Remote.Name}” to the server", (message ?? "") + " Your edit is kept in " + edit.LocalFile + "; saving again tries again.");
+                    return result == RemoteEditResult.Uploaded ? [id] : [];
+                }
+                catch (Exception e) when (e is not OperationCanceledException) { Fail($"Couldn't save “{edit.Remote.Name}” to the server", e.Message); return []; }
+            }
+        });
+        if (outcome == RemoteEditResult.ServerChanged && await Dialogs.AskRemoteEditConflictAsync(host.XamlRoot, edit.Remote.Name, edit.Remote.Host) is { } choice)
+            await SaveRemoteEditAsync(edit, choice);
     }
 }

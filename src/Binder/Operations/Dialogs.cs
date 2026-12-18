@@ -398,6 +398,29 @@ internal static class Dialogs
             $"Windows hasn't reported any progress for {seconds} seconds{(string.IsNullOrEmpty(item) ? "" : $" on “{item}”")}. A very large folder, a slow or disconnected drive, or a program holding a file can cause this. This closes by itself if it gets going again.",
             glyph: "\uE916", danger: true, accept: "Cancel Operation", cancel: "Keep Waiting", width: 460, alarm: false);
 
+    /// <summary>A saved edit of a server file whose server copy changed meanwhile. Null = don't save it now.</summary>
+    public static async Task<Binder.Core.Remote.RemoteEditMode?> AskRemoteEditConflictAsync(XamlRoot root, string name, string host)
+    {
+        Binder.Core.Remote.RemoteEditMode? answer = null;
+        Modal? modal = null;
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        Button Add(string text, Binder.Core.Remote.RemoteEditMode? mode, bool primary, bool danger = false)
+        {
+            var b = ActionButton(text, primary, danger);
+            b.Click += (_, _) => { answer = mode; modal!.Close(mode is not null); };
+            buttons.Children.Add(b);
+            return b;
+        }
+        var skip = Add("Don't Save", null, false);
+        Add("Save as a Copy", Binder.Core.Remote.RemoteEditMode.AsCopy, true);
+        Add("Replace It", Binder.Core.Remote.RemoteEditMode.Replace, false, danger: true);
+        modal = new Modal(root, Header($"“{name}” changed on {host} since you opened it",
+            "Replace it with your version (the server's changes are lost), save yours beside it, or don't save now. Your edit stays in the local copy either way.",
+            "\uE7BA", danger: false), null, buttons, 520) { First = skip };
+        await modal.ShowAsync();
+        return answer;
+    }
+
     /// <summary>Deleting on a server is always permanent (servers have no Recycle Bin). True = delete.</summary>
     public static Task<bool> ConfirmRemoteDeleteAsync(XamlRoot root, int count, string firstName, string host)
     {

@@ -198,7 +198,7 @@ public sealed partial class MainWindow
                 next = chain[i];
             }
         }
-        columnLast = NewColumn();
+        columnLast = NewColumn(active: true);
         columnLast.SelectionMode = ListViewSelectionMode.Extended;
         columnLast.SelectionChanged += FileListSelectionChanged;
         columnLast.SelectionChanged += (_, _) => UpdateColumnPreview();
@@ -270,7 +270,32 @@ public sealed partial class MainWindow
         }
     }
 
-    private static ListView NewColumn() => new() { Padding = new Thickness(4, 0, 4, 4), ItemContainerTransitions = [] };
+    /// <summary>
+    /// A column's list, with Binder's selection instead of the stock one: the current folder's column shows its
+    /// selection as the accent pill with <c>SelectedText</c>; an ancestor column marks the open folder in grey with
+    /// ordinary text (Finder's inactive selection). The brushes are the shared theme brushes, so they follow theme
+    /// and accent changes.
+    /// </summary>
+    private static ListView NewColumn(bool active)
+    {
+        var list = new ListView { Padding = new Thickness(4, 0, 4, 4), ItemContainerTransitions = [] };
+        object Res(string key) => Application.Current.Resources[key];
+        var fill = Res(active ? "AccentBrush" : "TileSelected");
+        var text = Res(active ? "SelectedText" : "PrimaryText");
+        list.Resources["ListViewItemBackgroundSelected"] = fill;
+        list.Resources["ListViewItemBackgroundSelectedPointerOver"] = fill;
+        list.Resources["ListViewItemBackgroundSelectedPressed"] = fill;
+        list.Resources["ListViewItemBackgroundPointerOver"] = Res("RowHover");
+        list.Resources["ListViewItemBackgroundPressed"] = Res("RowHover");
+        list.Resources["ListViewItemForeground"] = Res("PrimaryText");
+        list.Resources["ListViewItemForegroundPointerOver"] = Res("PrimaryText");
+        list.Resources["ListViewItemForegroundSelected"] = text;
+        list.Resources["ListViewItemForegroundSelectedPointerOver"] = text;
+        list.Resources["ListViewItemForegroundSelectedPressed"] = text;
+        list.Resources["ListViewItemSelectionIndicatorVisualEnabled"] = false;
+        list.Resources["ListViewItemCornerRadius"] = new CornerRadius(7);
+        return list;
+    }
 
     /// <summary>
     /// A column card: the folder's name on top (full path in the tooltip), the list below, and a grip on the
@@ -330,7 +355,7 @@ public sealed partial class MainWindow
 
     private ListView AncestorColumn(string folder, string highlighted)
     {
-        var column = NewColumn();
+        var column = NewColumn(active: false);
         column.SelectionMode = ListViewSelectionMode.Single;
         column.ItemTemplate = ColumnTemplate();
         column.ContainerContentChanging += SmallIconContainerContentChanging;

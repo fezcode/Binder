@@ -241,9 +241,18 @@ public sealed partial class RowVm : INotifyPropertyChanged
     public IReadOnlyList<Binder.Core.Polish.TagColor> TagList { get; set; } = [];
     public bool TagsRequested { get; set; }
 
-    /// <summary>The tile pill in the Icons view: accent when selected, grey on hover.</summary>
+    /// <summary>The icon box in the Icons view and the Gallery strip: grey when selected (coloured icons stay clear on it,
+    /// as in Finder), lighter grey on hover.</summary>
     public Brush TileBackground => (Brush)Application.Current.Resources[
-        isSelected ? "AccentBrush" : isHovered ? "RowHover" : "TransparentBrush"];
+        isSelected ? "TileSelected" : isHovered ? "RowHover" : "TransparentBrush"];
+
+    /// <summary>The Gallery strip's selected thumbnail is also outlined with the accent (it has no name below it).</summary>
+    public Brush TileOutline => (Brush)Application.Current.Resources[isSelected ? "AccentBrush" : "TransparentBrush"];
+
+    /// <summary>A tile's name sits on the window background: the accent pill and its text colour only when selected,
+    /// so the name stays readable with every accent and theme.</summary>
+    public Brush NameBackground => (Brush)Application.Current.Resources[isSelected ? "AccentBrush" : "TransparentBrush"];
+    public Brush NameBrush => (Brush)Application.Current.Resources[isSelected ? "SelectedText" : "PrimaryText"];
 
     private bool isRenaming, isCut;
 
@@ -282,7 +291,7 @@ public sealed partial class RowVm : INotifyPropertyChanged
     public bool IsSelected
     {
         get => isSelected;
-        set { if (isSelected != value) { isSelected = value; Raise(nameof(DetailBrush)); Raise(nameof(RowBackground)); Raise(nameof(TileBackground)); } }
+        set { if (isSelected != value) { isSelected = value; Raise(nameof(DetailBrush)); Raise(nameof(RowBackground)); Raise(nameof(TileBackground)); Raise(nameof(TileOutline)); Raise(nameof(NameBackground)); Raise(nameof(NameBrush)); } }
     }
 
     public bool IsHovered

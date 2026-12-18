@@ -28,6 +28,18 @@ public class ThemeTests
     }
 
     [Fact]
+    public void SelectedTile_StandsOutFromHover_AndKeepsTextReadable()
+    {
+        foreach (var palette in new[] { ThemePalette.Dark, ThemePalette.Light })
+        {
+            // The Icons view's selected icon box: clearly not the hover grey, and never the accent (coloured icons on it).
+            Assert.True(Contrast(palette["TileSelected"], palette["RowHover"]) >= 1.15, "selected tile vs hover");
+            Assert.True(Contrast(palette["PrimaryText"], palette["TileSelected"]) >= 4.5, "text on the selected tile");
+        }
+        Assert.Equal(ContrastRole.Highlight, ThemePalette.HighContrastRoles["TileSelected"]);
+    }
+
+    [Fact]
     public void Text_ContrastsWithContent_InBothThemes()
     {
         foreach (var palette in new[] { ThemePalette.Dark, ThemePalette.Light })

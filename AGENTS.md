@@ -167,7 +167,12 @@ Binder's own brushes (`Theme/BinderTheme.xaml`) are shared app-wide and recolour
 `ThemePalette` (Core) when the theme changes, so every key there needs a dark and a light colour (a
 test checks the keys match). Don't hard-code panel colours in XAML or code: add a brush key. The acrylic
 backdrop is updated in place (`BinderBackdrop.Update`); replacing `SystemBackdrop` repeatedly crashed.
-Every key also needs a `ThemePalette.HighContrastRoles` entry: under a Windows high-contrast theme the
+Selection colours, in every view: text on the accent uses `SelectedText` (dark on a light accent), and only text
+that sits *on* the accent may use it. Details rows and the current Columns column put the name on the accent pill;
+an Icons tile has a grey `TileSelected` box behind the icon and the accent pill only behind its name (`NameBackground`
+/ `NameBrush`), and the Gallery strip outlines its box with the accent; ancestor columns mark their open folder in grey.
+The stock item brushes (selected/pressed/pointer-over foregrounds, GridView's inner selection border) are all
+overridden: left alone they drew white text on a light accent or grey boxes round every tile. Every key also needs a `ThemePalette.HighContrastRoles` entry: under a Windows high-contrast theme the
 brushes take system contrast colours. Don't subscribe to `AccessibilitySettings.HighContrastChanged`
 (unpackaged apps crash at start); `UISettings.ColorValuesChanged` fires for it.
 

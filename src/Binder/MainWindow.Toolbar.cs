@@ -115,7 +115,12 @@ public sealed partial class MainWindow
         else if (e.Key == VirtualKey.Enter)
         {
             e.Handled = true;
-            if (Locations.TryLocate(GoToBox.Text) is { } target)
+            if (Binder.Core.Remote.RemoteLocation.Parse(GoToBox.Text.Trim()) is { } server)
+            {
+                EndGoTo();
+                NavigateTo(server.Format()); // a server address; reading it says so if Servers are off
+            }
+            else if (Locations.TryLocate(GoToBox.Text) is { } target)
             {
                 EndGoTo();
                 NavigateTo(target.Folder, select: target.Select); // a file's path opens its folder with the file selected

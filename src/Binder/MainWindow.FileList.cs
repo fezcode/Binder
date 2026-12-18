@@ -19,7 +19,9 @@ public sealed partial class MainWindow
     private readonly FolderReader reader = new(new KindProvider());
     private LocationReader? places;
     /// <summary>Reads any location: real folders, ZIP archives, and the virtual places.</summary>
-    private LocationReader Places => places ??= new LocationReader(reader);
+    private LocationReader Places => places ??= new LocationReader(reader) { Remote = RemoteGate.ReadAsync };
+    /// <summary>Keeps the connection to the server this window shows open.</summary>
+    private IDisposable? serverHold;
     private bool searching;
     private readonly ExpandableTree tree = new();
     private readonly LatestOnly loads = new();
@@ -243,6 +245,9 @@ public sealed partial class MainWindow
         var token = loads.Begin();
         loadingFolder = folder; // view, sort and grouping changes made while it loads belong to it
         var kind = Location.KindOf(folder);
+        var lastHold = serverHold;
+        serverHold = kind == LocationKind.Remote && RemoteGate.On && Binder.Core.Remote.RemoteLocation.Parse(folder) is { } server ? RemoteGate.Hold(server) : null;
+        lastHold?.Dispose();
         ReadResult result;
         try { result = await Places.ReadAsync(folder, settings.ShowHidden, token); }
         catch (OperationCanceledException) { return; }

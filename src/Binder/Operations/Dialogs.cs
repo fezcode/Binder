@@ -87,7 +87,7 @@ internal sealed class Modal
             if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; Close(false); }
             // Enter in a text box is the main action (a focused button answers Enter itself).
             else if (e.Key == Windows.System.VirtualKey.Enter && Accept is { IsEnabled: true }
-                     && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root.XamlRoot) is TextBox { AcceptsReturn: false })
+                     && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root.XamlRoot) is TextBox { AcceptsReturn: false } or PasswordBox)
             { e.Handled = true; Close(true); }
         };
         column.SizeChanged += (_, _) => { if (shown) Fit(); UpdateRegions(); };

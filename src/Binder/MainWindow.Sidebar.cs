@@ -32,6 +32,7 @@ public sealed partial class MainWindow
         SidebarIcon.RecycleBin => "\uE74D",
         SidebarIcon.Pinned => "\uE718",
         SidebarIcon.Search => "\uE721",
+        SidebarIcon.Server => "\uE774", // globe: a machine elsewhere
         _ => "\uE8B7", // folder
     };
 
@@ -74,6 +75,13 @@ public sealed partial class MainWindow
             Add(menu, "Remove Saved Search", "", () => { list.RemoveAt(at); SaveList(); });
             if (at > 0) Add(menu, "Move Up", "", () => { (list[at - 1], list[at]) = (list[at], list[at - 1]); SaveList(); });
             if (at < list.Count - 1) Add(menu, "Move Down", "", () => { (list[at + 1], list[at]) = (list[at], list[at + 1]); SaveList(); });
+        }
+        else if (section == "Servers")
+        {
+            if (ServerFor(item) is not { } server) return;
+            Add(menu, "Edit…", "\uE70F", () => ShowSettings("servers"));
+            Add(menu, "Disconnect", "\uE8CD", () => _ = RemoteGate.DisconnectAsync(Binder.Core.Settings.BinderSettings.RootOf(server)));
+            Add(menu, "Remove Server", "", () => _ = RemoveServerAsync(server));
         }
         else if (section is "Favorites" or "Pinned")
         {
@@ -162,13 +170,15 @@ public sealed partial class MainWindow
         var pinned = settings.Pinned.ToList();
         var hidden = settings.HiddenSidebarItems.ToList();
         var saved = settings.SavedSearches.ToList();
+        var servers = RemoteGate.On ? settings.Servers.ToList() : null; // null: no Servers section at all
         try
         {
             var (signature, sections) = await Task.Run(() =>
             {
                 var drives = DriveInfo.GetDrives();
-                string sig = string.Join("|", drives.Select(d => d.Name + (d.IsReady ? "+" : "-")));
-                return (sig, SidebarModel.Build(drives, favorites, pinned, hidden, saved));
+                string sig = string.Join("|", drives.Select(d => d.Name + (d.IsReady ? "+" : "-")))
+                    + "|servers:" + (servers is null ? "off" : string.Join(",", servers.Select(SidebarModel.ServerPath)));
+                return (sig, SidebarModel.Build(drives, favorites, pinned, hidden, saved, servers));
             });
             if (windowClosed || signature == drivesSignature) return;
             drivesSignature = signature;
@@ -232,7 +242,8 @@ public sealed partial class MainWindow
                 };
                 if (item.Tag is null) ToolTipService.SetToolTip(button, item.Path);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, item.Tag is null ? item.Title : item.Title + " tag");
-                button.Click += (_, _) => NavigateTo(item.Path);
+                if (item.Icon == SidebarIcon.Server) button.Click += (_, _) => OpenServer(item);
+                else button.Click += (_, _) => NavigateTo(item.Path);
                 if (Location.IsWritable(item.Path)) AttachDropTarget(button, () => item.Path);
                 string sectionTitle = section.Title;
                 button.RightTapped += (_, e) => SidebarMenu(button, item, sectionTitle, e);

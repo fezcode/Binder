@@ -25,7 +25,7 @@ public sealed partial class MainWindow
         string? target = ActiveList.SelectedItem is RowVm { IsNote: false } vm ? vm.Entry.Path : null;
         var kind = Location.KindOf(folder);
         IReadOnlyList<Crumb> crumbs;
-        if (Location.IsVirtual(folder) && (target is null || kind == LocationKind.Recycle))
+        if (Location.IsVirtual(folder) && kind != LocationKind.Remote && (target is null || kind == LocationKind.Recycle))
         {
             // A virtual place is one segment; a recycled item's real ($Recycle.Bin) path is never shown.
             crumbs = [new Crumb(Location.Title(folder), folder, false)];
@@ -34,7 +34,7 @@ public sealed partial class MainWindow
         else
         {
             // Inside search results or Recents, a selected item shows where it really lives.
-            string parent = target is null ? folder : Path.GetDirectoryName(target) ?? folder;
+            string parent = target is null || kind == LocationKind.Remote ? folder : Path.GetDirectoryName(target) ?? folder;
             crumbs = Breadcrumb.Build(parent, target, DriveTitleFor);
         }
 

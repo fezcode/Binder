@@ -6,7 +6,7 @@ namespace Binder.Core.Sidebar;
 public enum SidebarIcon
 {
     Applications, Desktop, Documents, Downloads, Cloud, Home, Drive, RemovableDrive,
-    Recents, Shared, ThisPc, Network, RecycleBin, Folder, Pinned, Tag, Search,
+    Recents, Shared, ThisPc, Network, RecycleBin, Folder, Pinned, Tag, Search, Server,
 }
 
 /// <param name="Tag">For a Tags entry: its colour.</param>
@@ -28,21 +28,26 @@ public static class SidebarModel
         [KnownFolders.Programs, KnownFolders.Desktop, KnownFolders.Documents, KnownFolders.Downloads];
 
     public static IReadOnlyList<SidebarSection> Build(IEnumerable<DriveInfo> drives, IReadOnlyList<string>? favorites,
-        IReadOnlyList<string>? pinned = null, IReadOnlyCollection<string>? hidden = null, IReadOnlyList<SavedSearch>? saved = null) =>
-        Build(drives.Select(ToSpec), favorites, pinned, hidden, saved);
+        IReadOnlyList<string>? pinned = null, IReadOnlyCollection<string>? hidden = null, IReadOnlyList<SavedSearch>? saved = null,
+        IReadOnlyList<Remote.ServerEntry>? servers = null) =>
+        Build(drives.Select(ToSpec), favorites, pinned, hidden, saved, servers);
 
     /// <param name="favorites">The user's favorites in order (null = defaults). Folders that no longer exist are left out.</param>
     /// <param name="pinned">Pinned folders in order (shown in their own section when there are any).</param>
     /// <param name="hidden">Paths of built-in entries (Recents, drives, tags…) the user turned off.</param>
+    /// <param name="servers">Saved servers, or null while Servers are off (no section at all).</param>
     public static IReadOnlyList<SidebarSection> Build(IEnumerable<DriveSpec> drives, IReadOnlyList<string>? favorites,
-        IReadOnlyList<string>? pinned = null, IReadOnlyCollection<string>? hidden = null, IReadOnlyList<SavedSearch>? saved = null)
+        IReadOnlyList<string>? pinned = null, IReadOnlyCollection<string>? hidden = null, IReadOnlyList<SavedSearch>? saved = null,
+        IReadOnlyList<Remote.ServerEntry>? servers = null)
     {
         var off = new HashSet<string>(hidden ?? [], StringComparer.OrdinalIgnoreCase);
         var all = BuildAll(drives, favorites, pinned).ToList();
         // Saved searches go just before Tags; they're the user's own, so never hidden.
         all.Insert(all.Count - 1, new SidebarSection("Saved Searches", (saved ?? []).Select(s => new SidebarItem(s.Name, s.Location, SidebarIcon.Search)).ToList()));
+        // Servers follow Locations; they're the user's own too.
+        all.Insert(all.FindIndex(s => s.Title == "Locations") + 1, new SidebarSection("Servers", (servers ?? []).Select(s => new SidebarItem(s.Name, ServerPath(s), SidebarIcon.Server)).ToList()));
         return all
-            .Select(s => s.Title is "Favorites" or "Pinned" or "Saved Searches" ? s : s with { Items = s.Items.Where(i => !off.Contains(i.Path)).ToList() })
+            .Select(s => s.Title is "Favorites" or "Pinned" or "Saved Searches" or "Servers" ? s : s with { Items = s.Items.Where(i => !off.Contains(i.Path)).ToList() })
             .Where(s => s.Items.Count > 0)
             .ToList();
     }
@@ -83,6 +88,14 @@ public static class SidebarModel
 
         return [top, new SidebarSection("Pinned", pins), new SidebarSection("Favorites", favs),
             new SidebarSection("Locations", locations), new SidebarSection("Tags", tags)];
+    }
+
+    /// <summary>Where a saved server's sidebar entry goes: its start folder, else its root (the window then opens the login folder).</summary>
+    public static string ServerPath(Remote.ServerEntry s)
+    {
+        var root = Settings.BinderSettings.RootOf(s);
+        return s.StartPath is { Length: > 0 } start && Remote.RemoteLocation.Parse(root.Format().TrimEnd('/') + "/" + start.TrimStart('/')) is { } at
+            ? at.Format() : root.Format();
     }
 
     private static bool Same(string a, string b) => string.Equals(a.TrimEnd('\\'), b.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);

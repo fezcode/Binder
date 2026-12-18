@@ -35,6 +35,7 @@ public sealed partial class MainWindow
             // Search the folder on screen; when already showing results, search the same folder again.
             string? folder = tree.Folder is { } f && Location.ParseSearch(f) is { } previous ? previous.Folder : TargetFolder(preferSelectedFolder: false);
             if (folder is null) { ShowBanner("Open a folder to search in it."); return; }
+            if (Location.IsRemote(folder)) { ShowBanner("Search isn't available on servers."); return; }
             if (tree.Folder is { } current && Location.KindOf(current) != LocationKind.Search) searchReturn = current;
             NavigateTo(Location.Search(folder, query));
         }

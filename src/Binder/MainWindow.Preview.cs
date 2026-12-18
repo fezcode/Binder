@@ -126,7 +126,7 @@ public sealed partial class MainWindow
     {
         int version = ++previewVersion;
         var entry = vm.Entry;
-        previewPath = Location.KindOf(entry.Path) == LocationKind.Zip ? null : entry.Path;
+        previewPath = Location.KindOf(entry.Path) is LocationKind.Zip or LocationKind.Remote ? null : entry.Path; // a server file is never read for a preview
         PreviewTitle.Text = entry.Name;
         PreviewSubtitle.Text = entry.IsFolder ? vm.KindText : $"{vm.KindText} · {vm.SizeText}";
         PreviewSmallIcon.Source = vm.Icon;

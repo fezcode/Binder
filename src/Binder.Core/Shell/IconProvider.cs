@@ -25,6 +25,7 @@ public sealed class IconProvider
     /// <summary>Safe to call from the UI thread: all disk and shell work happens on the shell workers.</summary>
     public async Task<IconImage> GetAsync(string path, bool isFolder, int sizePx)
     {
+        path = ShellPath(path, isFolder);
         // A folder's key needs a disk check (desktop.ini), so it is worked out on a worker too.
         string key = (isFolder ? await Workers.RunAsync(() => CacheKey(path, true)) : CacheKey(path, false)) + "|" + sizePx;
         var task = cache.GetOrAdd(key, _ => Workers.RunAsync(() => LoadWithRetry(path, isFolder, sizePx)));
@@ -46,6 +47,12 @@ public sealed class IconProvider
     internal static Task<IconImage?> LoadThumbnailAsync(string path, int size, Func<bool>? wanted = null, bool iconFallback = true) => ThumbnailWorkers.RunAsync(() =>
     {
         if (wanted?.Invoke() == false) return null;
+        if (Places.Location.IsRemote(path))
+        {
+            if (!iconFallback) return null; // a server file's content is never fetched for a picture
+            var typeIcon = LoadWithRetry(ShellPath(path, false), false, Math.Min(size, 256));
+            return IsBlank(typeIcon) ? null : typeIcon;
+        }
         try
         {
             SHCreateItemFromParsingName(path, 0, ref FactoryId, out var factory);
@@ -71,6 +78,7 @@ public sealed class IconProvider
     /// <summary>The item's icon only (never reads file content).</summary>
     internal static Task<IconImage?> LoadIconOnlyAsync(string path, int size) => Workers.RunAsync(() =>
     {
+        path = ShellPath(path, false);
         var icon = LoadWithRetry(path, Directory.Exists(path), Math.Min(size, 256));
         return IsBlank(icon) ? null : icon;
     });
@@ -134,6 +142,14 @@ public sealed class IconProvider
         for (int i = 3; i < icon.Bgra.Length; i += 4) if (icon.Bgra[i] != 0) return false;
         return true;
     }
+
+    /// <summary>
+    /// The path to give the shell: a server item (sftp://…) becomes a made-up local name with its extension, so it gets
+    /// its type's icon and the shell never parses a server address (which could start a URL handler).
+    /// </summary>
+    public static string ShellPath(string path, bool isFolder) =>
+        !Places.Location.IsRemote(path) ? path
+        : Path.Combine(Path.GetTempPath(), isFolder ? "binder-remote-folder" : "binder-remote-item" + Path.GetExtension(path.TrimEnd('/')));
 
     private static string CacheKey(string path, bool isFolder)
     {

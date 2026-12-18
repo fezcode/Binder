@@ -107,7 +107,7 @@ public sealed partial class MainWindow
 
     private void GoUp()
     {
-        if (tree.Folder is { } f && Path.GetDirectoryName(f) is { } parent) NavigateTo(parent);
+        if (tree.Folder is { } f && Binder.Core.Model.Locations.ParentOf(f) is { } parent) NavigateTo(parent);
     }
 
     private void FileListPreviewKeyDown(object sender, KeyRoutedEventArgs e)

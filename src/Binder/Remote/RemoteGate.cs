@@ -1,0 +1,79 @@
+using System.Runtime.CompilerServices;
+using Binder.Core.Model;
+using Binder.Core.Remote;
+using Binder.Core.Shell;
+using Binder.Remote;
+
+namespace Binder;
+
+/// <summary>
+/// The app's only way into Binder.Remote (and so SSH.NET). Every member that touches a Binder.Remote type is
+/// <see cref="MethodImplOptions.NoInlining"/> and the sessions are kept as <see cref="object"/>, so .NET loads neither
+/// assembly until one of those members runs, and they run only while Servers are on.
+/// </summary>
+internal static class RemoteGate
+{
+    public static bool On => App.Settings.ServersEnabled;
+
+    private static object? sessions;
+    private static readonly KindProvider Kinds = new();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static RemoteSessions Sessions()
+    {
+        if (!On) throw new RemoteException("Servers are turned off. Turn them on in Settings > Servers.");
+        return (RemoteSessions)(sessions ??= new RemoteSessions(new SftpConnector(new KnownHosts(KnownHosts.DefaultFile)),
+            () => new RemotePrompts(App.Current.ActiveWindow), TimeSpan.FromMinutes(10)));
+    }
+
+    /// <summary>The shared connection to the server <paramref name="where"/> is on (signing in if needed, off the UI thread).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static Task<IRemoteFs> OpenAsync(RemoteLocation where, CancellationToken ct)
+    {
+        var s = Sessions();
+        var saved = App.Settings.FindServer(where);
+        return Task.Run(() => s.GetAsync(where, saved, ct), ct);
+    }
+
+    /// <summary>Keeps the server's connection open while a window shows it or an operation uses it.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static IDisposable Hold(RemoteLocation where) =>
+        On ? Sessions().Hold(RemoteSessions.KeyOf(where, App.Settings.FindServer(where))) : new Nothing();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static Task DisconnectAsync(RemoteLocation where) =>
+        sessions is RemoteSessions s ? s.DisconnectAsync(RemoteSessions.KeyOf(where, App.Settings.FindServer(where))) : Task.CompletedTask;
+
+    /// <summary>Closes every connection and forgets the sessions (Servers turned off).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static async Task TurnOffAsync()
+    {
+        if (sessions is not RemoteSessions s) return;
+        sessions = null;
+        await s.CloseAllAsync();
+    }
+
+    /// <summary>A server folder for the list. Failures (and a cancelled sign-in) become the folder's message.</summary>
+    public static async Task<ReadResult> ReadAsync(RemoteLocation where, bool showHidden, CancellationToken ct)
+    {
+        if (!On) return ReadResult.Failed("Servers are turned off. Turn them on in Settings > Servers.");
+        try
+        {
+            var fs = await OpenAsync(where, ct);
+            return await RemoteReader.ReadAsync(fs, where, showHidden, Kinds, ct);
+        }
+        catch (RemoteException e) { return ReadResult.Failed(e.Message); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return ReadResult.Failed("Signing in was cancelled."); }
+    }
+
+    /// <summary>The folder a saved server's sidebar entry opens: its start folder, else the login folder.</summary>
+    public static async Task<string?> StartFolderAsync(ServerEntry server, CancellationToken ct)
+    {
+        string path = Binder.Core.Sidebar.SidebarModel.ServerPath(server);
+        if (server.StartPath is { Length: > 0 } || RemoteLocation.Parse(path) is not { } root) return path;
+        var fs = await OpenAsync(root, ct);
+        return (root with { Path = "/" }).Format().TrimEnd('/') + (fs.HomePath.StartsWith('/') ? fs.HomePath : "/" + fs.HomePath);
+    }
+
+    private sealed class Nothing : IDisposable { public void Dispose() { } }
+}

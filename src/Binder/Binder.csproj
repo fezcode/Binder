@@ -33,6 +33,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Binder.Core\Binder.Core.csproj" />
+    <ProjectReference Include="..\Binder.Remote\Binder.Remote.csproj" />
   </ItemGroup>
   <Target Name="IncludeCompiledWinUIResources" AfterTargets="ComputeFilesToPublish">
     <ItemGroup>

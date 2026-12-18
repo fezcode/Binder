@@ -189,7 +189,7 @@ public sealed partial class MainWindow
         if (Location.IsWritable(folder))
         {
             var chain = new List<string>();
-            for (string? p = Path.GetDirectoryName(folder.TrimEnd('\\')); p is not null && chain.Count < 2; p = Path.GetDirectoryName(p.TrimEnd('\\')))
+            for (string? p = Locations.ParentOf(folder); p is not null && chain.Count < 2; p = Locations.ParentOf(p))
                 chain.Insert(0, p);
             string next = folder;
             for (int i = chain.Count - 1; i >= 0; i--)

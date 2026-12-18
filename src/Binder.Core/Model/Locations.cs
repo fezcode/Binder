@@ -13,6 +13,13 @@ public static class Locations
     public static string? ChildToward(string arrived, string? left)
     {
         if (left is null || arrived.StartsWith("binder:", StringComparison.OrdinalIgnoreCase)) return null;
+        if (Remote.RemoteLocation.Parse(arrived) is { } here)
+        {
+            if (Remote.RemoteLocation.Parse(left) is not { } from || from.Server != here.Server) return null;
+            string prefix = here.Path == "/" ? "/" : here.Path + "/";
+            if (!from.Path.StartsWith(prefix, StringComparison.Ordinal) || from.Path.Length <= prefix.Length) return null;
+            return here.Child(from.Path[prefix.Length..].Split('/')[0]).Format();
+        }
         string parent = arrived.TrimEnd('\\') + "\\";
         if (left.Length <= parent.Length || !left.StartsWith(parent, StringComparison.OrdinalIgnoreCase)) return null;
         int end = left.IndexOf('\\', parent.Length);
@@ -31,6 +38,10 @@ public static class Locations
     }
 
     /// <summary>Turns typed text ("%TEMP%", "\"C:\\Windows\"", "C:") into an existing full folder path, or null.</summary>
+    /// <summary>The folder above a folder or server folder; null at a drive or server root.</summary>
+    public static string? ParentOf(string location) =>
+        Remote.RemoteLocation.Parse(location) is { } remote ? remote.Parent?.Format() : Path.GetDirectoryName(location.TrimEnd('\\'));
+
     public static string? TryNormalize(string userInput) =>
         FullPath(userInput) is { } s && Directory.Exists(s) ? s : null;
 

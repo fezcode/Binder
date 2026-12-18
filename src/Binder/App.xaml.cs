@@ -182,6 +182,15 @@ public partial class App : Application
     /// <summary>The Binder window showing this XAML root (a modal is owned by it), if it is still open.</summary>
     internal MainWindow? WindowFor(XamlRoot root) => windows.FirstOrDefault(w => w.Content?.XamlRoot == root);
 
+    /// <summary>Servers were turned on/off or the saved list changed: every window updates its sidebar.</summary>
+    internal void ServersChanged()
+    {
+        foreach (var w in windows.ToList()) w.OnServersChanged();
+    }
+
+    /// <summary>The window the user last used (where a server's sign-in questions appear).</summary>
+    internal MainWindow? ActiveWindow => activeWindow ?? windows.LastOrDefault();
+
     internal void ApplyTheme()
     {
         MainWindow.ApplyPalette(Settings);

@@ -43,9 +43,12 @@ public sealed class SftpConnector(KnownHosts hosts, string? sshFolder = null) : 
         {
             return await ConnectAsync(where, server, new ConnectionInfo(where.Host, where.Port, user, [.. methods]), prompts, ct);
         }
-        catch (SshAuthenticationException e) when (!cancelled && e.Message.Contains("password", StringComparison.OrdinalIgnoreCase))
+        catch (SshAuthenticationException) when (!cancelled)
         {
-            // The server takes plain passwords and nothing else worked: ask (every time; nothing is kept).
+            // Keys and keyboard-interactive failed. A server that takes plain passwords says so when asked which
+            // methods it accepts (the failure itself often names only the last method tried).
+            if (!await AcceptsPasswordAsync(where, user, prompts, ct))
+                throw new RemoteException($"{server} refused every sign-in method Binder tried (keys{(keys.Count == 0 ? ": none found" : "")}, password).");
             string? password = await prompts.AskSecretAsync(server, $"Password for {server}", echo: false);
             if (password is null) throw new OperationCanceledException();
             var info = new ConnectionInfo(where.Host, where.Port, user, new PasswordAuthenticationMethod(user, password));
@@ -55,8 +58,23 @@ public sealed class SftpConnector(KnownHosts hosts, string? sshFolder = null) : 
         }
         catch (SshAuthenticationException)
         {
-            if (cancelled) throw new OperationCanceledException();
-            throw new RemoteException($"{server} refused every sign-in method Binder tried (keys{(keys.Count == 0 ? ": none found" : "")}, password).");
+            throw new OperationCanceledException();
+        }
+    }
+
+    /// <summary>Asks the server which sign-in methods it accepts (a "none" sign-in, which it refuses with the list).</summary>
+    private async Task<bool> AcceptsPasswordAsync(RemoteLocation where, string user, IRemotePrompts prompts, CancellationToken ct)
+    {
+        try
+        {
+            await using var fs = await ConnectAsync(where, $"{user}@{where.Host}", new ConnectionInfo(where.Host, where.Port, user, new NoneAuthenticationMethod(user)), prompts, ct);
+            return false; // signed in with no credentials at all: nothing to ask
+        }
+        catch (SshAuthenticationException e)
+        {
+            int open = e.Message.LastIndexOf('('), close = e.Message.LastIndexOf(')');
+            // No list to read: ask anyway (the worst case is a password prompt the server then refuses).
+            return open < 0 || close < open || e.Message[(open + 1)..close].Split(',').Any(m => m.Trim() == "password");
         }
     }
 

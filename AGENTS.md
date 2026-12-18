@@ -76,6 +76,39 @@ behind it. To look at it without input: start a `BINDER_INSTANCE` test Binder wi
   (HKCU\Control Panel\Desktop) so Windows doesn't re-save a JPEG at 85 %, then `SPI_SETDESKWALLPAPER`; the fit stays
   the user's. Tests never set the real wallpaper or that key.
 
+## Servers (SFTP)
+
+Spec `docs/superpowers/specs/2026-12-18-binder-servers-design.md`. A server place is `sftp://user@host:port/path`
+(`RemoteLocation`, `LocationKind.Remote`; `LocationKind.Server` stays SMB `\\host`).
+
+- **The switch.** `BinderSettings.ServersEnabled`, off by default. All SSH code is in `src/Binder.Remote` (the only
+  project referencing SSH.NET); the app reaches it only through `RemoteGate`, whose members touching Binder.Remote types
+  are `NoInlining` and whose sessions are stored as `object`, so with Servers off neither `Binder.Remote.dll` nor
+  `Renci.SshNet.dll` is loaded (check: the process's module list). Keep it that way: never put a Binder.Remote type in a
+  field, signature or lambda outside `RemoteGate`.
+- **SSH.NET >= 2026.0.1, SFTP only.** `RemoteGuardTests` fail on an older version, on any `ScpClient`/`SshClient`/
+  `RunCommand`/shell use in `src`, or on SSH.NET referenced elsewhere.
+- **Links.** SSH.NET runs `realpath` before delete/rename/set-time (`GetCanonicalPath`), and servers resolve links there,
+  so acting on a link acts on its target. Binder never deletes, renames, replaces or moves a link on a server
+  (`SpotInfo.IsLink`, `RemoteActions`), and `SftpRemoteFs` refuses any such path that doesn't resolve to itself.
+- **Identity.** `KnownHosts` reads and appends the user's real `~/.ssh/known_hosts` (`BINDER_TEST_KNOWN_HOSTS` for test
+  runs). Unknown host: ask (`RemotePrompts`, or inline in the server editor: a second modal would wait for the first);
+  changed or revoked: refuse, no override.
+- **Secrets are never kept**: passwords, passphrases and keyboard-interactive answers are asked at every sign-in.
+  `RemoteSessions` shares one connection per server (browsing and operations), held while a window shows it or an
+  operation runs, closed after 10 minutes idle; a dropped connection reconnects once.
+- **Names.** Every remote path is parent + validated name (`RemoteNames`); a local write target must resolve directly
+  inside the destination (`RemoteNames.LocalTarget`); Windows-invalid names are skipped and reported.
+- **Transfers** (`RemoteTransfer`, Core, tested against `FakeRemoteFs`) are the documented exception to "everything
+  through IFileOperation": streams to `name.binderpart`, renamed into place; clashes asked up front like
+  `ConflictPlanner`; a move from this PC recycles the local originals through `ShellFileOperation`; downloads get
+  Mark-of-the-Web. Server deletes are permanent (danger modal). No Undo for server actions. Opening a server file
+  downloads a read-only copy to `%TEMP%\Binder\Remote`.
+- Icons for `sftp://` rows come from the extension (`IconProvider.ShellPath`): the shell never parses a server address.
+- Tests: `SftpIntegrationTests` run only with `BINDER_TEST_SFTP=1` and Docker (an `atmoz/sftp` container on
+  127.0.0.1:2222 that the fixture starts and removes). Without input: `BINDER_TEST_DIALOG=servers|servereditor|remotecopy|serversoff`
+  (`remotecopy` copies `BINDER_TEST_FILE` to the server folder `BINDER_TEST_DEST`).
+
 ## Operations never fail or wait in silence
 
 `OperationsController` runs one operation at a time (a second one says it is waiting). What an operation couldn't do

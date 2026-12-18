@@ -86,6 +86,7 @@ public sealed partial class MainWindow
         }
         int immersiveDark = dark ? 1 : 0;
         DwmSetWindowAttribute(WindowNative.GetWindowHandle(this), 20, ref immersiveDark, sizeof(int)); // DWMWA_USE_IMMERSIVE_DARK_MODE
+        ApplyPrefsTheme();
     }
 
     private static Windows.UI.Color Parse(string hex)

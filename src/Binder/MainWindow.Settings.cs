@@ -17,7 +17,8 @@ using Windows.System;
 namespace Binder;
 
 /// <summary>
-/// Settings (⋯ menu, Ctrl+,): a sheet over the window laid out like the classic macOS System Preferences: a header
+/// Settings (⋯ menu, Ctrl+,): a window of its own (not owned by its Binder window: it moves, hides and stacks like any
+/// window and has a taskbar button), laid out like the classic macOS System Preferences: a header
 /// with back/forward, Show All and search; Binder's own band (About, Replace Explorer); and a grid of panes. Every
 /// change applies at once and is saved; there is no OK/Cancel.
 /// </summary>
@@ -60,8 +61,9 @@ public sealed partial class MainWindow
 
     private static IEnumerable<PrefPane> AllPanes => BinderPanes.Concat(PaneRows.SelectMany(r => r));
 
-    private Grid? prefsHost;
-    private Border? prefsCard;
+    private Window? prefsWindow;
+    private Grid? prefsCard;
+    private Microsoft.UI.Input.InputNonClientPointerSource? prefsNonClient;
     private ScrollViewer? prefsBody;
     private TextBlock? prefsTitle;
     private TextBox? prefsSearch;
@@ -70,7 +72,13 @@ public sealed partial class MainWindow
     private int prefsAt = -1;
     private readonly List<(PrefPane Pane, FrameworkElement Tile)> prefsTiles = [];
 
-    private bool PrefsOpen => prefsHost is not null;
+    private bool PrefsOpen => prefsWindow is not null;
+
+    /// <summary>This window's Settings window while it is open (modals opened from Settings sit over it).</summary>
+    internal Window? PrefsWindow => prefsWindow;
+
+    /// <summary>Where Settings' own modals go: over the Settings window.</summary>
+    private XamlRoot PrefsRoot => prefsCard?.XamlRoot ?? Root.XamlRoot;
 
     private void SettingsClick(object sender, RoutedEventArgs e) => ShowSettings();
 
@@ -90,24 +98,31 @@ public sealed partial class MainWindow
     /// <summary>Opens Settings at <paramref name="pane"/> (or Show All); already open, it just goes there.</summary>
     internal void ShowSettings(string? pane = null)
     {
-        if (!PrefsOpen) BuildPrefsSheet();
+        bool fresh = !PrefsOpen;
+        if (fresh) BuildPrefsWindow();
         if (pane is null) PrefsGo("home"); else PrefsGo(pane);
-        prefsCard?.Focus(FocusState.Programmatic);
+        prefsWindow!.Activate();
+        if (fresh) prefsCard?.Focus(FocusState.Programmatic);
     }
 
     private void ClosePrefs()
     {
-        if (prefsHost is null) return;
-        if (prefsCard is not null) passthrough.Remove(prefsCard);
-        Root.Children.Remove(prefsHost);
-        prefsHost = null;
+        if (prefsWindow is not { } w) return;
+        PrefsClosed();
+        w.Close();
+    }
+
+    /// <summary>The Settings window is going (its close button, Esc, or Alt+F4): forget it and save.</summary>
+    private void PrefsClosed()
+    {
+        if (prefsWindow is null) return;
+        prefsWindow = null;
         prefsCard = null;
+        prefsNonClient = null;
         prefsTiles.Clear();
         prefsHistory.Clear();
         prefsAt = -1;
         SaveSettings();
-        UpdateRegions();
-        ActiveList.Focus(FocusState.Programmatic);
     }
 
     /// <summary>Keys while Settings is open: Esc closes, Ctrl+, closes, Alt+arrows go back and forward. True when handled;
@@ -124,27 +139,10 @@ public sealed partial class MainWindow
 
     // ---- The sheet ---------------------------------------------------------------------------------------------
 
-    private void BuildPrefsSheet()
+    private void BuildPrefsWindow()
     {
-        var host = new Grid { Background = Res("PrefsScrim") };
-        Grid.SetColumnSpan(host, Math.Max(1, Root.ColumnDefinitions.Count));
-        Grid.SetRowSpan(host, Math.Max(1, Root.RowDefinitions.Count));
-        host.Tapped += (_, e) => { if (e.OriginalSource == host) ClosePrefs(); }; // a click beside the sheet closes it
-
-        var card = new Border
-        {
-            Background = Res("PrefsBackground"), BorderBrush = Res("PopupBorder"), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(14), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-            Translation = new System.Numerics.Vector3(0, 0, 48), Shadow = new ThemeShadow(), IsTabStop = true,
-        };
-        void Size()
-        {
-            card.Width = Math.Max(420, Math.Min(820, Root.ActualWidth - 48));
-            card.MaxHeight = Math.Max(360, Math.Min(700, Root.ActualHeight - 48)); // fits its content, as System Preferences does
-        }
-        Size();
-        Root.SizeChanged += (_, _) => { if (prefsHost == host) { Size(); UpdateRegions(); } };
-
+        var window = new Window { Title = "Settings - Binder" };
+        var card = new Grid { Background = Res("PrefsBackground"), IsTabStop = true };
         var layout = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() { Height = new GridLength(1, GridUnitType.Star) } } };
 
         // Header: traffic lights · ‹ › · Show All · title · search
@@ -211,14 +209,82 @@ public sealed partial class MainWindow
         Grid.SetRow(prefsBody, 2);
         layout.Children.Add(prefsBody);
 
-        card.Child = new Border { CornerRadius = new CornerRadius(14), Child = layout }; // clips the bands to the corners
-        host.Children.Add(card);
-        Root.Children.Add(host);
-        prefsHost = host;
+        card.Children.Add(layout);
+        card.PreviewKeyDown += (_, e) =>
+        {
+            bool ctrl = IsDown(VirtualKey.Control), alt = IsDown(VirtualKey.Menu);
+            if (PrefsKey(e.Key, ctrl, alt)) e.Handled = true;
+        };
+        window.Content = card;
+        prefsWindow = window;
         prefsCard = card;
-        passthrough.Add(card); // the toolbar strip under the sheet must not drag the window
-        card.SizeChanged += (_, _) => UpdateRegions();
+        ApplyPrefsTheme();
+
+        var presenter = Microsoft.UI.Windowing.OverlappedPresenter.Create();
+        presenter.IsMaximizable = presenter.IsMinimizable = true;
+        window.AppWindow.SetPresenter(presenter);
+        window.ExtendsContentIntoTitleBar = true;
+        window.AppWindow.TitleBar.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Collapsed;
+        try { window.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Binder.ico")); }
+        catch (Exception ex) when (ex is IOException or COMException or ArgumentException) { }
+        int round = 2; // DWMWCP_ROUND
+        DwmSetWindowAttribute(WinRT.Interop.WindowNative.GetWindowHandle(window), 33, ref round, sizeof(int));
+
+        // The header drags the window; its buttons and search box take clicks.
+        prefsNonClient = Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(window.AppWindow.Id);
+        void Regions()
+        {
+            if (prefsNonClient is not { } nc || header.XamlRoot is null) return;
+            double scale = header.XamlRoot.RasterizationScale;
+            Windows.Graphics.RectInt32 Px(FrameworkElement e)
+            {
+                var r = e.TransformToVisual(card).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+                return new((int)Math.Round(r.X * scale), (int)Math.Round(r.Y * scale), (int)Math.Round(r.Width * scale), (int)Math.Round(r.Height * scale));
+            }
+            nc.SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Caption, [Px(header)]);
+            nc.SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, [Px(lights), Px(prefsBack!), Px(prefsForward!), Px(all), Px(prefsSearch!)]);
+        }
+        header.SizeChanged += (_, _) => Regions();
+        card.SizeChanged += (_, _) => Regions();
+
+        // Opens centred over its Binder window, at the size of the old sheet.
+        double s = Root.XamlRoot?.RasterizationScale ?? 1;
+        var size = new Windows.Graphics.SizeInt32((int)(820 * s), (int)(700 * s));
+        var at = AppWindow.Position;
+        var outer = AppWindow.Size;
+        window.AppWindow.Resize(size);
+        window.AppWindow.Move(new Windows.Graphics.PointInt32(at.X + (outer.Width - size.Width) / 2, at.Y + Math.Max(0, (outer.Height - size.Height) / 2)));
+
+        window.Closed += (_, _) => { if (prefsWindow == window) PrefsClosed(); };
+        if (!prefsFollowsWindow)
+        {
+            prefsFollowsWindow = true;
+            Closed += (_, _) => prefsWindow?.Close(); // Settings goes with its Binder window
+        }
     }
+
+    private bool prefsFollowsWindow;
+
+    /// <summary>Keeps the Settings window looking as the sheet did: this window's theme, a dark/light frame, and the
+    /// sheet's thin border drawn by the frame itself (DWMWA_BORDER_COLOR) round Windows' rounded corners.</summary>
+    internal void ApplyPrefsTheme()
+    {
+        if (prefsWindow is not { } w || prefsCard is not { } card) return;
+        card.RequestedTheme = Root.RequestedTheme;
+        nint hwnd = WinRT.Interop.WindowNative.GetWindowHandle(w);
+        int dark = card.ActualTheme == ElementTheme.Dark || (card.ActualTheme == ElementTheme.Default && IsDarkTheme(settings)) ? 1 : 0;
+        DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int)); // DWMWA_USE_IMMERSIVE_DARK_MODE
+        if (Res("PopupBorder") is SolidColorBrush border)
+        {
+            var c = border.Color;
+            // COLORREF is 0x00BBGGRR; the brush's alpha is mixed onto the sheet's background.
+            var bg = (Res("PrefsBackground") as SolidColorBrush)?.Color ?? c;
+            byte Mix(byte f, byte b) => (byte)((f * c.A + b * (255 - c.A)) / 255);
+            int colorRef = Mix(c.R, bg.R) | Mix(c.G, bg.G) << 8 | Mix(c.B, bg.B) << 16;
+            DwmSetWindowAttribute(hwnd, 34, ref colorRef, sizeof(int)); // DWMWA_BORDER_COLOR
+        }
+    }
+
 
     private Button HeaderButton(string glyph, string name)
     {
@@ -262,6 +328,24 @@ public sealed partial class MainWindow
         if (prefsBack is not null) prefsBack.IsEnabled = prefsAt > 0;
         if (prefsForward is not null) prefsForward.IsEnabled = prefsAt < prefsHistory.Count - 1;
         if (pane is null) PrefsFilter();
+        FitPrefs();
+    }
+
+    /// <summary>Like the sheet it was, the window's height follows the page (360 to 700), its width stays the user's.</summary>
+    private void FitPrefs()
+    {
+        if (prefsWindow is not { } w || prefsCard is not { } card || card.Children.FirstOrDefault() is not FrameworkElement layout) return;
+        card.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (prefsWindow != w || card.XamlRoot is null) return;
+            double scale = card.XamlRoot.RasterizationScale;
+            var client = w.AppWindow.ClientSize;
+            layout.Measure(new Windows.Foundation.Size(client.Width / scale, double.PositiveInfinity));
+            double dip = Math.Clamp(layout.DesiredSize.Height, 360, 700);
+            int frame = w.AppWindow.Size.Height - client.Height;
+            int height = (int)Math.Ceiling(dip * scale) + frame;
+            if (Math.Abs(height - w.AppWindow.Size.Height) > 1) w.AppWindow.Resize(new Windows.Graphics.SizeInt32(w.AppWindow.Size.Width, height));
+        });
     }
 
     private IEnumerable<PrefPane> PrefsMatches(string query)
@@ -790,7 +874,7 @@ public sealed partial class MainWindow
         }
 
         var open = PrefButton("Open Network");
-        open.Click += (_, _) => { ClosePrefs(); NavigateTo(Location.Network); };
+        open.Click += (_, _) => { ClosePrefs(); NavigateTo(Location.Network); Activate(); };
         page.Children.Add(Group("Sidebar",
             Row("Show Network in the sidebar", "Computers and shares on your network.", Switch(!hidden.Contains(Location.Network), on => Show(Location.Network, on))),
             Row("Browse the network", null, open)));
@@ -900,7 +984,7 @@ public sealed partial class MainWindow
         {
             if (!on && RemoteGate.Busy)
             {
-                bool stop = await Binder.Operations.Dialogs.Create(Root.XamlRoot, "Stop the transfer and turn off Servers?",
+                bool stop = await Binder.Operations.Dialogs.Create(PrefsRoot, "Stop the transfer and turn off Servers?",
                     "A copy or move with a server is still running. Turning Servers off stops it; what was already done stays done.",
                     glyph: "\uE7BA", danger: true, accept: "Stop and Turn Off").ShowAsync();
                 if (!stop) { reverting = true; toggle!.IsOn = true; reverting = false; return; }
@@ -925,7 +1009,7 @@ public sealed partial class MainWindow
                 var edit = PrefButton("Edit…");
                 edit.Click += async (_, _) =>
                 {
-                    if (await ServerEditor.EditAsync(Root.XamlRoot, server) is not { } changed) return;
+                    if (await ServerEditor.EditAsync(PrefsRoot, server) is not { } changed) return;
                     await RemoteGate.DisconnectAsync(Binder.Core.Settings.BinderSettings.RootOf(server));
                     settings.Servers = [.. settings.Servers.Select(s => s == server ? changed : s)];
                     SaveSettings();
@@ -948,7 +1032,7 @@ public sealed partial class MainWindow
             var add = PrefButton("Add Server…");
             add.Click += async (_, _) =>
             {
-                if (await ServerEditor.EditAsync(Root.XamlRoot, null) is not { } added) return;
+                if (await ServerEditor.EditAsync(PrefsRoot, null) is not { } added) return;
                 settings.Servers = [.. settings.Servers, added];
                 SaveSettings();
                 App.Current.ServersChanged();

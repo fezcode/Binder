@@ -51,7 +51,7 @@ internal sealed class Modal
         this.ownerRoot = ownerRoot;
         this.header = header;
         this.width = width;
-        owner = App.Current.WindowFor(ownerRoot);
+        owner = App.Current.OwnerFor(ownerRoot);
         var settings = App.Settings;
         var res = Application.Current.Resources;
 

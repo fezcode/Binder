@@ -277,6 +277,11 @@ Sizes (`SizeFormatter`) are decimal like Finder unless Settings > General > Size
 `SizeFormatter.Binary`): 1 KB = 1024 bytes, labelled KB/GB as Explorer does, free space cut (not rounded) to two decimals,
 so This PC matches Explorer. Tests pass `binary:` explicitly and never set the static.
 
+Settings is a window of its own too (`MainWindow.Settings.cs`, `prefsWindow`; one per Binder window, closed with it), not owned
+and not locking anything. It keeps the sheet's look: the same card, header and Mac-style buttons, the frame's border coloured
+`PopupBorder` (`DWMWA_BORDER_COLOR`), the window's theme (`ApplyPrefsTheme`), and a height that follows the page (360-700,
+`FitPrefs`). Its header is the drag region; modals opened from it use `PrefsRoot` and sit over it (`App.OwnerFor`).
+
 Typing letters (`TypeAhead`, Settings > General): a repeated letter with no such name cycles to the next match;
 `TypeAheadMode.FirstLetter` makes every key a first-letter jump.
 

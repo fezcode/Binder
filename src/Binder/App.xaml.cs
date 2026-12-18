@@ -188,6 +188,10 @@ public partial class App : Application
     /// <summary>The Binder window showing this XAML root (a modal is owned by it), if it is still open.</summary>
     internal MainWindow? WindowFor(XamlRoot root) => windows.FirstOrDefault(w => w.Content?.XamlRoot == root);
 
+    /// <summary>The window a modal shown on this XAML root sits over: a Binder window or one's Settings window.</summary>
+    internal Window? OwnerFor(XamlRoot root) =>
+        (Window?)WindowFor(root) ?? windows.Select(w => w.PrefsWindow).FirstOrDefault(p => p?.Content?.XamlRoot == root);
+
     /// <summary>Servers were turned on/off or the saved list changed: every window updates its sidebar.</summary>
     internal void ServersChanged()
     {

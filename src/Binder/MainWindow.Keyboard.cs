@@ -22,7 +22,7 @@ public sealed partial class MainWindow
         f5.Invoked += (_, e) =>
         {
             e.Handled = true;
-            if (!Binder.Operations.Dialogs.IsOpen(Root.XamlRoot) && !PrefsOpen) Reload();
+            if (!Binder.Operations.Dialogs.IsOpen(Root.XamlRoot)) Reload();
         };
         Root.KeyboardAccelerators.Add(f5);
         Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
@@ -45,7 +45,6 @@ public sealed partial class MainWindow
         // A modal over the window owns the keyboard: no Quick Look, no shortcuts, no type-ahead behind it.
         if (Binder.Operations.Dialogs.IsOpen(Root.XamlRoot)) return;
         bool alt = IsDown(VirtualKey.Menu), ctrl = IsDown(VirtualKey.Control), shift = IsDown(VirtualKey.Shift);
-        if (PrefsOpen) { if (PrefsKey(e.Key, ctrl, alt)) e.Handled = true; return; } // Settings is a sheet over everything
         if (PreviewOpen) { if (PreviewKey(e.Key, ctrl)) e.Handled = true; return; } // Quick Look keeps the keys (copying selected text)
         if (e.Key == VirtualKey.Space && !ctrl && !alt && !TextBoxFocused && (DateTime.UtcNow - typeAheadAt).TotalSeconds > 1) { TogglePreview(); e.Handled = true; return; }
         switch (e.Key)

@@ -161,8 +161,9 @@ public static class RemoteTransfer
             }
 
             bool onDisk = existing.TryGetValue(name, out var there);
-            bool bothFolders = onDisk && info.IsFolder && there!.IsFolder;
-            bool canReplace = onDisk && info.IsFolder == there!.IsFolder;
+            bool linkThere = onDisk && there!.IsLink && folder.IsRemote; // never replaced or merged into: see SpotInfo.IsLink
+            bool bothFolders = onDisk && !linkThere && info.IsFolder && there!.IsFolder;
+            bool canReplace = onDisk && !linkThere && info.IsFolder == there!.IsFolder;
             var choice = await AskAsync(new Clash(source.Id, target.Id, bothFolders, canReplace));
             if (!canReplace && choice is Resolution.Replace or Resolution.Merge) choice = Resolution.KeepBoth;
             switch (choice)
@@ -277,6 +278,7 @@ public static class RemoteTransfer
         {
             if (RenameMove(node))
             {
+                if (node.Info.IsLink && node.Source.IsRemote) { Fail(node.Source.Id, SpotInfo.LinkLeft(node.Info.Name)); return false; }
                 try
                 {
                     if (node.Overwrite) await node.Target.DeleteFileAsync(ct);
@@ -334,6 +336,7 @@ public static class RemoteTransfer
             Report(node.Info.Name, force: true);
             if (kind == TransferKind.Move && node.Source.IsRemote)
             {
+                if (node.Info.IsLink) { Fail(node.Source.Id, SpotInfo.LinkLeft(node.Info.Name)); return false; }
                 try { await node.Source.DeleteFileAsync(ct); }
                 catch (Exception e) when (IsItemError(e)) { Fail(node.Source.Id, Message(e)); return false; }
             }

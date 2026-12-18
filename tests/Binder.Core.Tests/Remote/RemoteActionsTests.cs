@@ -7,14 +7,36 @@ public class RemoteActionsTests
     private static RemoteLocation L(string path) => RemoteLocation.Parse("sftp://me@h" + path)!;
 
     [Fact]
-    public async Task Delete_RecursesAndRemovesLinksAsLinks()
+    public async Task Delete_Recurses()
     {
-        var fs = new FakeRemoteFs().File("/keep/precious", 3).File("/srv/d/a", 1).File("/srv/d/e/b", 1).Link("/srv/d/tokeep", "/keep").File("/srv/f", 1);
+        var fs = new FakeRemoteFs().File("/srv/d/a", 1).File("/srv/d/e/b", 1).File("/srv/f", 1);
         var r = await RemoteActions.DeleteAsync(fs, [L("/srv/d"), L("/srv/f")], null, default);
         Assert.Empty(r.Failures);
         Assert.False(fs.Exists("/srv/d") || fs.Exists("/srv/f"));
-        Assert.True(fs.Exists("/keep/precious"));
         Assert.Equal(2, r.Done.Count);
+    }
+
+    [Fact]
+    public async Task Delete_NeverTouchesLinks_AndReportsThem()
+    {
+        // SFTP libraries resolve a link before deleting it, so deleting "the link" could delete what it points to.
+        var fs = new FakeRemoteFs().File("/keep/precious", 3).File("/srv/d/a", 1).Link("/srv/d/tofolder", "/keep").Link("/srv/d/tofile", "/keep/precious").Link("/srv/top", "/keep/precious");
+        var r = await RemoteActions.DeleteAsync(fs, [L("/srv/d"), L("/srv/top")], null, default);
+        Assert.True(fs.Exists("/keep/precious") && fs.Exists("/srv/d/tofile") && fs.Exists("/srv/d/tofolder") && fs.Exists("/srv/top"));
+        Assert.False(fs.Exists("/srv/d/a"));
+        Assert.DoesNotContain(fs.Calls, c => c.StartsWith("delete /srv/d/to") || c == "delete /srv/top" || c.StartsWith("rmdir /srv/d"));
+        Assert.Equal(3, r.Failures.Count(f => f.Message.Contains("link")));
+        Assert.Empty(r.Done);
+    }
+
+    [Fact]
+    public async Task Rename_RefusesLinks()
+    {
+        var fs = new FakeRemoteFs().File("/t", 1).Link("/srv/l", "/t");
+        var r = await RemoteActions.RenameAsync(fs, L("/srv/l"), "m", default);
+        Assert.Contains("link", Assert.Single(r.Failures).Message);
+        Assert.True(fs.Exists("/srv/l"));
+        Assert.DoesNotContain(fs.Calls, c => c.StartsWith("rename"));
     }
 
     [Fact]

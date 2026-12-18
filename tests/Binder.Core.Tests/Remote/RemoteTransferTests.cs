@@ -258,6 +258,35 @@ public class RemoteTransferTests
     }
 
     [Fact]
+    public async Task Move_OfALink_CopiesButNeverDeletesOrRenamesIt()
+    {
+        using var t = new TempTree();
+        var fs = new FakeRemoteFs().File("/real.txt", 4).Link("/srv/l", "/real.txt").Folder("/srv/other");
+        var down = await Run(TransferKind.Move, [$"{Me}/srv/l"], t.Root, Open(fs));
+        Assert.Equal(4, new FileInfo(Path.Combine(t.Root, "l")).Length);
+        Assert.True(fs.Exists("/srv/l") && fs.Exists("/real.txt"));
+        Assert.Contains("link", Assert.Single(down.Result.Failures).Message);
+
+        var within = await Run(TransferKind.Move, [$"{Me}/srv/l"], $"{Me}/srv/other", Open(fs));
+        Assert.True(fs.Exists("/srv/l") && fs.Exists("/real.txt"));
+        Assert.DoesNotContain(fs.Calls, c => c.StartsWith("rename /srv/l") || c.StartsWith("delete /srv/l"));
+        Assert.Contains("link", Assert.Single(within.Result.Failures).Message);
+    }
+
+    [Fact]
+    public async Task Replace_OverALink_IsNeverOffered()
+    {
+        using var t = new TempTree();
+        string file = t.File("r.txt", 3);
+        var fs = new FakeRemoteFs().File("/precious", 9).Link("/srv/r.txt", "/precious");
+        var answers = new Answers(Resolution.Replace);
+        await Run(TransferKind.Copy, [file], $"{Me}/srv", Open(fs), answers);
+        Assert.False(answers.Asked.Single().CanReplace);
+        Assert.Equal(9, fs.Data("/precious").Length);
+        Assert.Equal(3, fs.Data("/srv/r (2).txt").Length);
+    }
+
+    [Fact]
     public async Task Progress_ReportsBytesAndItems()
     {
         using var t = new TempTree();

@@ -1,0 +1,192 @@
+using Binder.Core.Remote;
+
+namespace Binder.Remote;
+
+/// <summary>
+/// One signed-in connection per server, shared by browsing and operations, so a server that needs a password asks once
+/// per connection rather than once per action. A connection closes after <c>idle</c> with no holds (no window showing
+/// the server, no operation using it); a dropped connection reconnects once per call, then fails.
+/// </summary>
+public sealed class RemoteSessions(IRemoteConnector connector, Func<IRemotePrompts> prompts, TimeSpan idle, Func<Exception, bool>? isDrop = null) : IAsyncDisposable
+{
+    private readonly Func<Exception, bool> isDrop = isDrop ?? (e => e is RemoteDroppedException);
+    private readonly IRemoteConnector connector = connector;
+    private readonly Func<IRemotePrompts> prompts = prompts;
+    private readonly TimeSpan idle = idle;
+    private readonly Dictionary<string, Session> sessions = new(StringComparer.Ordinal);
+    private readonly Lock gate = new();
+
+    /// <summary>The session key for a place: <c>user@host[:port]</c> with the effective user name.</summary>
+    public static string KeyOf(RemoteLocation where, ServerEntry? saved) =>
+        (where with { User = where.User ?? saved?.User ?? Environment.UserName }).Server;
+
+    public Task<IRemoteFs> GetAsync(RemoteLocation where, ServerEntry? saved, CancellationToken ct)
+    {
+        Session s;
+        lock (gate)
+        {
+            string key = KeyOf(where, saved);
+            if (!sessions.TryGetValue(key, out s!)) sessions[key] = s = new Session(this, key, where, saved);
+        }
+        s.Remember(where, saved);
+        return s.GetAsync(ct);
+    }
+
+    /// <summary>Keeps the server's connection open (a window shows it, an operation uses it) until disposed.</summary>
+    public IDisposable Hold(string key)
+    {
+        Session s;
+        lock (gate)
+        {
+            if (!sessions.TryGetValue(key, out s!)) sessions[key] = s = new Session(this, key, null, null);
+        }
+        return s.Hold();
+    }
+
+    public async Task DisconnectAsync(string key)
+    {
+        Session? s;
+        lock (gate) s = sessions.GetValueOrDefault(key);
+        if (s is not null) await s.CloseAsync();
+    }
+
+    public async Task CloseAllAsync()
+    {
+        List<Session> all;
+        lock (gate) all = [.. sessions.Values];
+        foreach (var s in all) await s.CloseAsync();
+    }
+
+    public ValueTask DisposeAsync() => new(CloseAllAsync());
+
+    private sealed class Session(RemoteSessions owner, string key, RemoteLocation? where, ServerEntry? saved)
+    {
+        private readonly Lock gate = new();
+        private Task<IRemoteFs>? connecting;
+        private int holds;
+        private DateTime lastUse = DateTime.UtcNow;
+        private Timer? timer;
+        private RemoteLocation? where = where;
+        private ServerEntry? saved = saved;
+
+        public async Task<IRemoteFs> GetAsync(CancellationToken ct)
+        {
+            await CurrentAsync(ct);
+            return new SessionFs(this);
+        }
+
+        public void Remember(RemoteLocation w, ServerEntry? s) { lock (gate) { where ??= w; saved ??= s; } }
+
+        /// <summary>The live connection, opening it if needed (concurrent callers share one sign-in).</summary>
+        public Task<IRemoteFs> CurrentAsync(CancellationToken ct)
+        {
+            lock (gate)
+            {
+                Touch();
+                if (connecting is { IsFaulted: false, IsCanceled: false }) return connecting;
+                if (where is null) throw new RemoteException($"Binder doesn't know how to reach {key}.");
+                return connecting = owner.connector.OpenAsync(where, saved, owner.prompts(), CancellationToken.None).WaitAsync(ct);
+            }
+        }
+
+        /// <summary>Drops the connection that just failed (only if it is still the current one) and opens a new one.</summary>
+        public async Task<IRemoteFs> ReconnectAsync(IRemoteFs failed, CancellationToken ct)
+        {
+            Task<IRemoteFs>? old = null;
+            lock (gate)
+            {
+                if (connecting is { IsCompletedSuccessfully: true } c && ReferenceEquals(c.Result, failed)) { old = connecting; connecting = null; }
+            }
+            if (old is not null) await SafeDisposeAsync(old.Result);
+            return await CurrentAsync(ct);
+        }
+
+        public async Task<T> UseAsync<T>(Func<IRemoteFs, Task<T>> action, CancellationToken ct)
+        {
+            var fs = await CurrentAsync(ct);
+            try { return await action(fs); }
+            catch (Exception e) when (owner.isDrop(e) && e is not OperationCanceledException)
+            {
+                fs = await ReconnectAsync(fs, ct);
+                try { return await action(fs); }
+                catch (Exception again) when (owner.isDrop(again))
+                {
+                    throw new RemoteException($"The connection to {key} was lost.", again);
+                }
+            }
+            finally { lock (gate) Touch(); }
+        }
+
+        public IDisposable Hold()
+        {
+            lock (gate) { holds++; Touch(); }
+            return new Release(this);
+        }
+
+        private sealed class Release(Session s) : IDisposable
+        {
+            private int done;
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref done, 1) == 1) return;
+                lock (s.gate) { s.holds--; s.Touch(); }
+            }
+        }
+
+        /// <summary>Records use and (re)arms the idle timer. Call under the lock.</summary>
+        private void Touch()
+        {
+            lastUse = DateTime.UtcNow;
+            timer ??= new Timer(_ => _ = IdleCheckAsync());
+            timer.Change(owner.idle, Timeout.InfiniteTimeSpan);
+        }
+
+        private async Task IdleCheckAsync()
+        {
+            Task<IRemoteFs>? toClose = null;
+            lock (gate)
+            {
+                if (holds > 0 || connecting is null) return;
+                var left = owner.idle - (DateTime.UtcNow - lastUse);
+                if (left > TimeSpan.Zero) { timer?.Change(left, Timeout.InfiniteTimeSpan); return; }
+                toClose = connecting;
+                connecting = null;
+            }
+            if (toClose is { IsCompletedSuccessfully: true }) await SafeDisposeAsync(toClose.Result);
+        }
+
+        public async Task CloseAsync()
+        {
+            Task<IRemoteFs>? toClose;
+            lock (gate) { toClose = connecting; connecting = null; }
+            if (toClose is not null)
+            {
+                try { await SafeDisposeAsync(await toClose); }
+                catch (Exception) { /* it never connected */ }
+            }
+        }
+
+        private static async Task SafeDisposeAsync(IRemoteFs fs)
+        {
+            try { await fs.DisposeAsync(); }
+            catch (Exception) { /* closing a dead connection */ }
+        }
+    }
+
+    /// <summary>What callers hold: every call goes to the live connection, reconnecting once if it dropped.</summary>
+    private sealed class SessionFs(Session s) : IRemoteFs
+    {
+        public string HomePath => s.CurrentAsync(CancellationToken.None).Result.HomePath;
+        public Task<IReadOnlyList<RemoteItem>> ListAsync(string path, CancellationToken ct) => s.UseAsync(fs => fs.ListAsync(path, ct), ct);
+        public Task<RemoteItem?> StatAsync(string path, CancellationToken ct) => s.UseAsync(fs => fs.StatAsync(path, ct), ct);
+        public Task<Stream> OpenReadAsync(string path, CancellationToken ct) => s.UseAsync(fs => fs.OpenReadAsync(path, ct), ct);
+        public Task<Stream> CreateAsync(string path, CancellationToken ct) => s.UseAsync(fs => fs.CreateAsync(path, ct), ct);
+        public Task RenameAsync(string from, string to, CancellationToken ct) => s.UseAsync(async fs => { await fs.RenameAsync(from, to, ct); return 0; }, ct);
+        public Task DeleteFileAsync(string path, CancellationToken ct) => s.UseAsync(async fs => { await fs.DeleteFileAsync(path, ct); return 0; }, ct);
+        public Task DeleteFolderAsync(string path, CancellationToken ct) => s.UseAsync(async fs => { await fs.DeleteFolderAsync(path, ct); return 0; }, ct);
+        public Task CreateFolderAsync(string path, CancellationToken ct) => s.UseAsync(async fs => { await fs.CreateFolderAsync(path, ct); return 0; }, ct);
+        public Task SetModifiedAsync(string path, DateTime modifiedUtc, CancellationToken ct) => s.UseAsync(async fs => { await fs.SetModifiedAsync(path, modifiedUtc, ct); return 0; }, ct);
+        /// <summary>The session owns the connection.</summary>
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}

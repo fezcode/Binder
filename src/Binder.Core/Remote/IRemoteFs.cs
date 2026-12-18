@@ -6,6 +6,9 @@ public sealed record RemoteItem(string Name, bool IsFolder, bool IsLink, long Si
 /// <summary>What Binder shows the user when something on a server fails; the message is plain text for a person.</summary>
 public class RemoteException(string message, Exception? inner = null) : Exception(message, inner);
 
+/// <summary>The connection itself was lost (the session reconnects once on this).</summary>
+public sealed class RemoteDroppedException(string message, Exception? inner = null) : RemoteException(message, inner);
+
 /// <summary>The file or folder isn't there (a folder read then shows "not found", not an error).</summary>
 public sealed class RemoteMissingException(string message, Exception? inner = null) : RemoteException(message, inner);
 

@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Binder.Core/Binder.Core.csproj" />
     <Project Path="src/Binder/Binder.csproj" />
+    <Project Path="src/Binder.Remote/Binder.Remote.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Binder.Core.Tests/Binder.Core.Tests.csproj" />

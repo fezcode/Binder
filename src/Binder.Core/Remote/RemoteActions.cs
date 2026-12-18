@@ -20,6 +20,7 @@ public static class RemoteActions
             try { info = await spot.InfoAsync(ct); }
             catch (RemoteException e) { failures.Add(new OpFailure(item.Format(), e.Message)); continue; }
             if (info is null) { failures.Add(new OpFailure(item.Format(), "It's no longer there.")); continue; }
+            if (info.IsLink) { failures.Add(new OpFailure(item.Format(), SpotInfo.LinkLeft(item.Name))); count++; continue; }
             if (await DeleteOneAsync(fs, item, info.IsFolder && !info.FolderLink, failures, ct)) done.Add((item.Format(), ""));
             count++;
         }
@@ -42,7 +43,13 @@ public static class RemoteActions
                     all = false;
                     continue;
                 }
-                if (!await DeleteOneAsync(fs, item.Child(child.Name), child.IsFolder && !child.IsLink, failures, ct)) all = false;
+                if (child.IsLink)
+                {
+                    failures.Add(new OpFailure(item.Child(child.Name).Format(), SpotInfo.LinkLeft(child.Name)));
+                    all = false;
+                    continue;
+                }
+                if (!await DeleteOneAsync(fs, item.Child(child.Name), child.IsFolder, failures, ct)) all = false;
             }
             if (!all) return false;
             await fs.DeleteFolderAsync(item.Path, ct);
@@ -63,6 +70,7 @@ public static class RemoteActions
         var target = parent.Child(newName);
         try
         {
+            if (await new RemoteSpot(item, fs).InfoAsync(ct) is { IsLink: true }) return Failed(item, SpotInfo.LinkLeft(item.Name));
             if (newName != item.Name && await fs.StatAsync(target.Path, ct) is not null)
                 return Failed(item, $"There's already an item named “{newName}” here.");
             await fs.RenameAsync(item.Path, target.Path, ct);

@@ -2,7 +2,12 @@ namespace Binder.Core.Remote;
 
 /// <summary>What a transfer needs to know about an item on either side.</summary>
 /// <param name="FolderLink">A link to a folder: never followed.</param>
-internal sealed record SpotInfo(string Name, bool IsFolder, bool FolderLink, long Size, DateTime ModifiedUtc);
+/// <param name="IsLink">Any link. A link on a server is never deleted, renamed or replaced: SFTP libraries resolve the
+/// path first, so the change would land on what the link points to.</param>
+internal sealed record SpotInfo(string Name, bool IsFolder, bool FolderLink, long Size, DateTime ModifiedUtc, bool IsLink = false)
+{
+    public static string LinkLeft(string name) => $"“{name}” is a link. Binder leaves links on servers alone: changing one could change what it points to.";
+}
 
 /// <summary>
 /// A place a transfer reads from or writes to: a local path or a path on a server. Children are only ever made from
@@ -59,8 +64,8 @@ internal sealed class LocalSpot(string path) : Spot
     private static SpotInfo Info(FileSystemInfo i)
     {
         bool folder = i is DirectoryInfo;
-        bool link = folder && i.Attributes.HasFlag(FileAttributes.ReparsePoint);
-        return new SpotInfo(i.Name, folder, link, i is FileInfo f ? f.Length : 0, i.LastWriteTimeUtc);
+        bool reparse = i.Attributes.HasFlag(FileAttributes.ReparsePoint);
+        return new SpotInfo(i.Name, folder, folder && reparse, i is FileInfo f ? f.Length : 0, i.LastWriteTimeUtc, reparse);
     }
 
     public override Task<SpotInfo?> InfoAsync(CancellationToken ct) => Task.FromResult<SpotInfo?>(
@@ -133,7 +138,7 @@ internal sealed class RemoteSpot(RemoteLocation location, IRemoteFs fs) : Spot
             try { target = await Fs.StatAsync(Location.Path == "/" ? "/" + item.Name : Location.Path + "/" + item.Name, ct); }
             catch (RemoteException) { }
         }
-        return new SpotInfo(item.Name, target?.IsFolder ?? false, target?.IsFolder ?? false, target?.Size ?? 0, target?.Modified ?? item.Modified);
+        return new SpotInfo(item.Name, target?.IsFolder ?? false, target?.IsFolder ?? false, target?.Size ?? 0, target?.Modified ?? item.Modified, IsLink: true);
     }
 
     public override async Task<IReadOnlyList<SpotInfo>> ListAsync(CancellationToken ct)

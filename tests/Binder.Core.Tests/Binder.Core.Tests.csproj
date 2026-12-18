@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Binder.Core\Binder.Core.csproj" />
+    <ProjectReference Include="..\..\src\Binder.Remote\Binder.Remote.csproj" />
   </ItemGroup>
 
   <ItemGroup>

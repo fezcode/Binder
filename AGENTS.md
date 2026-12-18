@@ -32,6 +32,9 @@ folders are writable (paste, drop, new item). Recycle Bin rows use the `$R` data
 
 A file's path (typed in the address bar, given at start, or "Show in Folder") opens the folder holding it with the
 file selected: `Locations.TryLocate`, then `NavigateTo(folder, select: file)`. A `.zip` opens like a folder.
+A window with no folder of its own (a new window, the tray, Win+E) opens `BinderSettings.StartFolder`: the last folder
+when "Reopen the last folder" is on, else `HomeFolder` (Settings > General > New windows open in; may be `binder:thispc`),
+else the user's home, whichever first still exists.
 
 This PC is a page, not a list (`MainWindow.Drives.cs`, `DriveUsage` in Core): a card per drive with a `RingGauge`
 coloured by `DriveMood`, a bar of all drives, "what the free space holds" lines and a Recycle Bin card

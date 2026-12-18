@@ -112,10 +112,17 @@ public sealed class BinderSettings
 
     /// <summary>
     /// Where a window with no folder of its own opens: the last folder when <see cref="ReopenLastFolder"/> is on and
-    /// it is still <paramref name="usable"/>, else <paramref name="home"/>.
+    /// it is still <paramref name="usable"/>, else <see cref="HomeFolder"/> if usable, else <paramref name="home"/>.
     /// </summary>
     public string StartFolder(string home, Func<string, bool> usable) =>
-        ReopenLastFolder && LastFolder is { } last && usable(last) ? last : home;
+        ReopenLastFolder && LastFolder is { } last && usable(last) ? last
+        : HomeFolder is { } chosen && usable(chosen) ? chosen : home;
+
+    /// <summary>
+    /// The folder new windows (and Win+E) open, chosen in Settings > General; null = the user's home folder.
+    /// May be a virtual place such as <c>binder:thispc</c>.
+    /// </summary>
+    public string? HomeFolder { get; set; }
 
     /// <summary>Records the folder a window now shows, only while <see cref="ReopenLastFolder"/> is on: off, nothing is kept.</summary>
     public void NoteFolder(string folder)

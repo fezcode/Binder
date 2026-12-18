@@ -68,4 +68,30 @@ public class StartFolderTests
         Assert.True(s.ReopenLastFolder);
         Assert.Equal(Last, s.LastFolder);
     }
+
+    [Fact]
+    public void AChosenHomeFolder_IsWhereNewWindowsOpen_WhileItIsStillThere()
+    {
+        var s = new BinderSettings { HomeFolder = @"E:\Projects" };
+        Assert.Equal(@"E:\Projects", s.StartFolder(Home, _ => true));
+        Assert.Equal(Home, s.StartFolder(Home, _ => false));
+        Assert.Equal("binder:thispc", new BinderSettings { HomeFolder = "binder:thispc" }.StartFolder(Home, _ => true));
+    }
+
+    [Fact]
+    public void ReopeningTheLastFolder_WinsOverTheChosenHome_AndFallsBackToIt()
+    {
+        var s = new BinderSettings { HomeFolder = @"E:\Projects", ReopenLastFolder = true, LastFolder = Last };
+        Assert.Equal(Last, s.StartFolder(Home, _ => true));
+        Assert.Equal(@"E:\Projects", s.StartFolder(Home, p => p != Last));
+    }
+
+    [Fact]
+    public void OldSettingsFiles_WithoutAHomeFolder_OpenTheUsersHome()
+    {
+        using var t = new TempTree();
+        string file = t.File("settings.json", 0);
+        new BinderSettings().Save(file);
+        Assert.Null(BinderSettings.Load(file).HomeFolder);
+    }
 }

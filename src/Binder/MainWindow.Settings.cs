@@ -43,7 +43,7 @@ public sealed partial class MainWindow
     private static readonly PrefPane[][] PaneRows =
     [
         [
-            new("general", "General", "\uE713", "#9A9AA0", "#636368", "general default view selection box drag preview pane reopen last folder start home new window restore", w => w.GeneralPane()),
+            new("general", "General", "\uE713", "#9A9AA0", "#636368", "general default view selection box drag preview pane reopen last folder start home new window restore win+e open in", w => w.GeneralPane()),
             new("appearance", "Appearance", "\uE790", "#C86DFF", "#8E3BD9", "appearance theme dark light system accent colour color transparency acrylic window buttons", w => w.AppearancePane()),
             new("sidebar", "Sidebar", "\uE90C", "#5AC8FA", "#1E8FD6", "sidebar edit favorites pinned locations drives tags recents shared hide show", w => w.SidebarPane()),
             new("views", "Views", "\uF0E2", "#64D2FF", "#0A84FF", "views list columns icons size folder sizes calculate", w => w.ViewsPane()),
@@ -444,7 +444,9 @@ public sealed partial class MainWindow
     {
         var page = Pane("general", "How folders open and how selecting works.");
         page.Children.Add(Group("Opening folders",
-            Row("Reopen the last folder", "A new Binder window opens where you left off. When this is off, it opens your home folder.",
+            Row("New windows open in", "Where a new Binder window and Win+E start. If the folder goes missing, your home folder opens.",
+                HomeFolderChoice()),
+            Row("Reopen the last folder", "A new Binder window opens where you left off instead of the folder above.",
                 Switch(settings.ReopenLastFolder, on => { settings.SetReopenLastFolder(on, CurrentKind == LocationKind.Search ? null : tree.Folder); SaveSettings(); })),
             Row("Default view", "For folders you haven't given a view of their own (Ctrl+1 to Ctrl+4 switch).",
                 Choice(Enum.GetNames<ViewMode>(), (int)settings.View, i =>
@@ -461,6 +463,59 @@ public sealed partial class MainWindow
             Row("Box select on items", "Start a selection box on top of items too, not only in empty space. Items can't be dragged while this is on (the button at the bottom right does the same).",
                 Switch(settings.BoxSelectOnItems, on => { settings.BoxSelectOnItems = on; SaveSettings(); ApplyBoxSelectOnItems(on); }))));
         return page;
+    }
+
+    /// <summary>Settings > General's "New windows open in": common places, a folder chosen before, and "Other Folder…".</summary>
+    private ComboBox HomeFolderChoice()
+    {
+        var box = new ComboBox { Width = 190 };
+        AutomationProperties.SetName(box, "New windows open in");
+        List<string?> targets = [];
+        bool filling = false;
+
+        void Fill()
+        {
+            filling = true;
+            var places = new List<(string? Path, string Name)>
+            {
+                (null, "Home"), (Location.ThisPc, "This PC"), (Binder.Core.Shell.KnownFolders.Desktop, "Desktop"),
+                (Binder.Core.Shell.KnownFolders.Documents, "Documents"), (Binder.Core.Shell.KnownFolders.Downloads, "Downloads"),
+            };
+            string? chosen = settings.HomeFolder;
+            if (chosen is not null && !places.Any(p => string.Equals(p.Path, chosen, StringComparison.OrdinalIgnoreCase)))
+                places.Add((chosen, Path.GetFileName(chosen.TrimEnd('\\')) is { Length: > 0 } n ? n : chosen));
+            targets = [.. places.Select(p => p.Path)];
+            box.ItemsSource = places.Select(p => p.Name).Append("Other Folder…").ToList();
+            box.SelectedIndex = Math.Max(0, targets.FindIndex(t => string.Equals(t, chosen, StringComparison.OrdinalIgnoreCase)));
+            ToolTipService.SetToolTip(box, chosen ?? Binder.Core.Shell.KnownFolders.Home);
+            filling = false;
+        }
+
+        box.SelectionChanged += async (_, _) =>
+        {
+            if (filling || box.SelectedIndex < 0) return;
+            if (box.SelectedIndex < targets.Count)
+            {
+                settings.HomeFolder = targets[box.SelectedIndex];
+                SaveSettings();
+                ToolTipService.SetToolTip(box, settings.HomeFolder ?? Binder.Core.Shell.KnownFolders.Home);
+                return;
+            }
+            var picker = new Windows.Storage.Pickers.FolderPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.ComputerFolder };
+            picker.FileTypeFilter.Add("*");
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            Windows.Storage.StorageFolder? folder = null;
+            try { folder = await picker.PickSingleFolderAsync(); }
+            catch (Exception e) when (e is COMException or UnauthorizedAccessException) { }
+            if (folder?.Path is { Length: > 0 } path)
+            {
+                settings.HomeFolder = path;
+                SaveSettings();
+            }
+            Fill();
+        };
+        Fill();
+        return box;
     }
 
     private UIElement AppearancePane()

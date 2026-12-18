@@ -25,7 +25,7 @@ public interface IRemoteFs : IAsyncDisposable
     /// <summary>Null when missing; follows links.</summary>
     Task<RemoteItem?> StatAsync(string path, CancellationToken ct);
     Task<Stream> OpenReadAsync(string path, CancellationToken ct);
-    /// <summary>Creates or truncates.</summary>
+    /// <summary>Creates a new file; fails when anything (a file, a link) is already there.</summary>
     Task<Stream> CreateAsync(string path, CancellationToken ct);
     /// <summary>Fails when <paramref name="to"/> exists.</summary>
     Task RenameAsync(string from, string to, CancellationToken ct);

@@ -25,7 +25,9 @@ public sealed partial class MainWindow
         if (MarqueeBusy) { e.Cancel = true; return; } // a press outside icon and name draws a selection box instead
         var paths = e.Items.OfType<RowVm>().Where(r => !r.IsNote).Select(r => r.Entry.Path).ToList();
         if (paths.Count == 0 || CurrentKind is not (LocationKind.Folder or LocationKind.Search or LocationKind.Recents or LocationKind.Tag or LocationKind.Remote)) { e.Cancel = true; return; }
-        e.Data.Properties[InternalFormat] = string.Join('\n', paths); // fast path for drops inside Binder
+        // Fast path for drops inside Binder. NUL separates the paths: no path can contain it (a server's file name can
+        // contain a line break, which once split one dragged name into two paths).
+        e.Data.Properties[InternalFormat] = string.Join('\0', paths);
         e.Data.RequestedOperation = DataPackageOperation.Copy | DataPackageOperation.Move;
         if (CurrentKind == LocationKind.Remote) return; // server items can only be dropped inside Binder (no files to offer other apps)
         // Other apps get real StorageItems, created only if they actually ask for them.
@@ -170,7 +172,7 @@ public sealed partial class MainWindow
 
     private static List<string> SourcesFast(DragEventArgs e) =>
         e.DataView.Properties.TryGetValue(InternalFormat, out var v) && v is string s
-            ? s.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList()
+            ? s.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToList()
             : [];
 
     private static (TransferKind Kind, bool ReportMove) Decide(DragEventArgs e, IReadOnlyList<string> knownSources, string target) =>

@@ -16,6 +16,11 @@ namespace Binder.Remote;
 public sealed class SftpConnector(KnownHosts hosts, string? sshFolder = null) : IRemoteConnector
 {
     public static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15), KeepAlive = TimeSpan.FromSeconds(30);
+    /// <summary>How long SSH.NET waits during key exchange and sign-in, which includes the user reading a fingerprint or
+    /// typing a password (reachability is checked separately with <see cref="ConnectTimeout"/>).</summary>
+    public static readonly TimeSpan SignInTimeout = TimeSpan.FromMinutes(5);
+    /// <summary>A request on a connection that silently stopped answering fails (and reconnects) after this.</summary>
+    public static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(60);
     private static readonly string[] DefaultKeys = ["id_ed25519", "id_ecdsa", "id_rsa"];
 
     public async Task<IRemoteFs> OpenAsync(RemoteLocation where, ServerEntry? saved, IRemotePrompts prompts, CancellationToken ct)
@@ -83,8 +88,10 @@ public sealed class SftpConnector(KnownHosts hosts, string? sshFolder = null) : 
 
     private async Task<IRemoteFs> ConnectAsync(RemoteLocation where, string server, ConnectionInfo info, IRemotePrompts prompts, CancellationToken ct)
     {
-        info.Timeout = ConnectTimeout;
-        var client = new SftpClient(info) { KeepAliveInterval = KeepAlive };
+        await EnsureReachableAsync(where, ct);
+        info.Timeout = SignInTimeout;
+        OnlyKnownKeyTypes(info, hosts.KnownTypes(where.Host, where.Port));
+        var client = new SftpClient(info) { KeepAliveInterval = KeepAlive, OperationTimeout = OperationTimeout };
         string? refused = null;
         client.HostKeyReceived += (_, e) =>
         {
@@ -132,6 +139,32 @@ public sealed class SftpConnector(KnownHosts hosts, string? sshFolder = null) : 
                 _ => e,
             };
         }
+    }
+
+    private static async Task EnsureReachableAsync(RemoteLocation where, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(ConnectTimeout);
+        try
+        {
+            using var tcp = new TcpClient();
+            await tcp.ConnectAsync(where.Host, where.Port, timeout.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new RemoteException($"Couldn't reach {where.Host}:{where.Port} (timed out)"); }
+        catch (SocketException e) { throw new RemoteException($"Couldn't reach {where.Host}:{where.Port} ({e.Message})", e); }
+    }
+
+    /// <summary>
+    /// For a host already in known_hosts, offer only the key types recorded for it, as OpenSSH prefers them: otherwise the
+    /// server could present another type and Binder could only refuse it as a changed identity.
+    /// </summary>
+    private static void OnlyKnownKeyTypes(ConnectionInfo info, IReadOnlyList<string> known)
+    {
+        if (known.Count == 0) return;
+        static string KeyTypeOf(string algorithm) => algorithm is "rsa-sha2-256" or "rsa-sha2-512" ? "ssh-rsa" : algorithm;
+        var drop = info.HostKeyAlgorithms.Keys.Where(a => !known.Contains(KeyTypeOf(a))).ToList();
+        if (drop.Count == info.HostKeyAlgorithms.Count) return; // nothing we know is supported here: the check refuses it
+        foreach (var a in drop) info.HostKeyAlgorithms.Remove(a);
     }
 
     /// <summary>The key type written inside the key blob ("ssh-ed25519", "ssh-rsa"…), as known_hosts records it.</summary>

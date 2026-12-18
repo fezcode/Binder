@@ -102,4 +102,47 @@ public class RemoteSessionsTests
         Assert.True(c.Made[0].Disposed);
         await s.CloseAllAsync();
     }
+
+    [Fact]
+    public async Task AfterCloseAll_NothingReconnects()
+    {
+        // Turning Servers off: a transfer unwinding afterwards (removing its part file) must not sign in again.
+        var c = new Connector();
+        var s = new RemoteSessions(c, () => new NoPrompts(), TimeSpan.FromMinutes(10));
+        var fs = await s.GetAsync(Where, null, default);
+        await s.CloseAllAsync();
+        await Assert.ThrowsAnyAsync<RemoteException>(() => fs.DeleteFileAsync("/x", CancellationToken.None));
+        Assert.Equal(1, c.Opens);
+    }
+
+    [Fact]
+    public async Task ACallerCancellingMidConnect_DoesNotSpoilTheConnectionForOthers()
+    {
+        var c = new Connector { Gate = new TaskCompletionSource() };
+        await using var s = new RemoteSessions(c, () => new NoPrompts(), TimeSpan.FromMinutes(10));
+        using var leaving = new CancellationTokenSource();
+        var first = s.GetAsync(Where, null, leaving.Token);
+        var second = s.GetAsync(Where, null, default);
+        leaving.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        c.Gate.SetResult();
+        await second;
+        await s.GetAsync(Where, null, default);
+        Assert.Equal(1, c.Opens);
+    }
+
+    [Fact]
+    public async Task AServerThatStaysGone_IsReconnectedOnce_NotForEveryItem()
+    {
+        var c = new Connector(n => n == 1 ? new FakeRemoteFs().FailOn("/a").FailOn("/b") : throw new RemoteException("Couldn't reach h:22"));
+        await using var s = new RemoteSessions(c, () => new NoPrompts(), TimeSpan.FromMinutes(10), isDrop: e => e is RemoteException);
+        var fs = await s.GetAsync(Where, null, default);
+        await Assert.ThrowsAnyAsync<RemoteException>(() => fs.ListAsync("/a", default));
+        await Assert.ThrowsAnyAsync<RemoteException>(() => fs.ListAsync("/b", default));
+        await Assert.ThrowsAnyAsync<RemoteException>(() => fs.ListAsync("/b", default));
+        Assert.Equal(2, c.Opens);
+        // A new request (opening the folder again) tries afresh.
+        await Assert.ThrowsAnyAsync<RemoteException>(() => s.GetAsync(Where, null, default));
+        Assert.Equal(3, c.Opens);
+    }
 }

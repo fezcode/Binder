@@ -151,7 +151,7 @@ public sealed partial class MainWindow : Window
             if (File.Exists(trimmed)) { startSelect = Path.GetFullPath(trimmed); return Path.GetDirectoryName(startSelect)!; }
             if (Binder.Core.Model.Locations.TryNormalize(trimmed) is { } dir) return dir;
         }
-        return settings.StartFolder(Binder.Core.Shell.KnownFolders.Home, last => Directory.Exists(last) || Binder.Core.Places.Location.IsVirtual(last));
+        return settings.StartFolder(Binder.Core.Shell.KnownFolders.Home, last => Directory.Exists(last) || (Binder.Core.Places.Location.IsVirtual(last) && (!Binder.Core.Places.Location.IsRemote(last) || RemoteGate.On)));
     }
 
     private void SaveSettings()

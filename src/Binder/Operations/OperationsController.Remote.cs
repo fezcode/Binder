@@ -35,11 +35,11 @@ internal sealed partial class OperationsController
             {
                 RemoteTransferResult result;
                 try { result = await Task.Run(() => RemoteTransfer.RunAsync(kind, sources, destination, RemoteGate.OpenAsync, this, progress, token), token); }
-                catch (RemoteException e) { Fail(kind == TransferKind.Copy ? "Couldn't copy" : "Couldn't move", e.Message); return []; }
+                catch (Exception e) when (e is not OperationCanceledException) { Fail(kind == TransferKind.Copy ? "Couldn't copy" : "Couldn't move", e.Message); if (e is not RemoteException) App.Log("remote transfer", e); return []; }
                 if (result.Refusal is { } refusal) { Fail(kind == TransferKind.Copy ? "This can't be copied here" : "This can't be moved here", refusal); return []; }
                 Report(result.Result, kind == TransferKind.Copy ? "copied" : "moved");
                 if (result.LocalSourcesToRecycle.Count > 0)
-                    Report(await ShellFileOperation.DeleteAsync(result.LocalSourcesToRecycle, permanent: false, null, token), "moved to the Recycle Bin");
+                    Report(await ShellFileOperation.DeleteAsync(result.LocalSourcesToRecycle, permanent: false, null, CancellationToken.None), "moved to the Recycle Bin"); // they all arrived: finish the move
                 return result.Result.Done.Select(d => d.To).ToList();
             }
         });
@@ -64,7 +64,7 @@ internal sealed partial class OperationsController
                         var fs = await RemoteGate.OpenAsync(server.First(), token);
                         Report(await Task.Run(() => RemoteActions.DeleteAsync(fs, server.ToList(), progress, token), token), "deleted");
                     }
-                    catch (RemoteException e) { Fail("Couldn't delete", e.Message); }
+                    catch (Exception e) when (e is not OperationCanceledException) { Fail("Couldn't delete", e.Message); }
                 }
                 return [];
             }
@@ -90,7 +90,7 @@ internal sealed partial class OperationsController
                     renamed = result.Done[0].To;
                     return [renamed];
                 }
-                catch (RemoteException e) { Fail("Couldn't rename", e.Message); return []; }
+                catch (Exception e) when (e is not OperationCanceledException) { Fail("Couldn't rename", e.Message); return []; }
             }
         });
         return renamed;
@@ -113,7 +113,7 @@ internal sealed partial class OperationsController
                     created = result.Done[0].To;
                     return [created];
                 }
-                catch (RemoteException e) { Fail("Couldn't create the folder", e.Message); return []; }
+                catch (Exception e) when (e is not OperationCanceledException) { Fail("Couldn't create the folder", e.Message); return []; }
             }
         });
         return created;
@@ -142,7 +142,7 @@ internal sealed partial class OperationsController
                         File.SetAttributes(local, File.GetAttributes(local) | FileAttributes.ReadOnly);
                     }
                 }
-                catch (RemoteException e) { Fail("Couldn't download", e.Message); }
+                catch (Exception e) when (e is not OperationCanceledException) { Fail("Couldn't download", e.Message); }
                 return [];
             }
         });

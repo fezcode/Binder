@@ -40,17 +40,25 @@ internal static class RemoteGate
     public static IDisposable Hold(RemoteLocation where) =>
         On ? Sessions().Hold(RemoteSessions.KeyOf(where, App.Settings.FindServer(where))) : new Nothing();
 
+    /// <summary>Nothing to do (and nothing loaded) when no connection was ever made.</summary>
+    public static Task DisconnectAsync(RemoteLocation where) => sessions is null ? Task.CompletedTask : DisconnectCore(where);
+
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static Task DisconnectAsync(RemoteLocation where) =>
+    private static Task DisconnectCore(RemoteLocation where) =>
         sessions is RemoteSessions s ? s.DisconnectAsync(RemoteSessions.KeyOf(where, App.Settings.FindServer(where))) : Task.CompletedTask;
 
     /// <summary>Closes every connection and forgets the sessions (Servers turned off).</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    public static async Task TurnOffAsync()
+    public static Task TurnOffAsync()
     {
         var stop = stopAll;
         stopAll = new CancellationTokenSource();
         stop.Cancel(); // running transfers stop (their part files are removed as they unwind)
+        return sessions is null ? Task.CompletedTask : CloseSessionsAsync();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task CloseSessionsAsync()
+    {
         if (sessions is not RemoteSessions s) return;
         sessions = null;
         await s.CloseAllAsync();

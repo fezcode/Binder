@@ -24,7 +24,9 @@ public sealed record RemoteLocation(string? User, string Host, int Port, string 
         {
             user = authority[..at];
             authority = authority[(at + 1)..];
-            if (user.Length == 0) return null;
+            // "user:password@host" is refused: Binder asks for passwords and never keeps them (an address is saved
+            // in history and settings).
+            if (user.Length == 0 || user.Contains(':')) return null;
         }
 
         string host;
@@ -57,8 +59,9 @@ public sealed record RemoteLocation(string? User, string Host, int Port, string 
     private static bool TryPort(string text, out int port) =>
         int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out port) && port is >= 1 and <= 65535;
 
-    /// <summary>A single remote name: not empty, not "." or "..", no "/" and no NUL.</summary>
-    internal static bool ValidName(string name) => name.Length > 0 && name is not ("." or "..") && name.IndexOfAny(['/', '\0']) < 0;
+    /// <summary>A single remote name: not empty, not "." or "..", no "/" and no control characters (a newline in a
+    /// name could otherwise split one path into two wherever Binder joins paths with line breaks).</summary>
+    internal static bool ValidName(string name) => name.Length > 0 && name is not ("." or "..") && name.IndexOf('/') < 0 && !name.Any(char.IsControl);
 
     private string HostPart => Host.Contains(':') ? $"[{Host}]" : Host;
 

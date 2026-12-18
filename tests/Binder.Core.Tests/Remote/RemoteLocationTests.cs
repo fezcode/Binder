@@ -33,6 +33,11 @@ public class RemoteLocationTests
     [InlineData(@"C:\x")]
     public void Parse_RefusesWhatIsNotAPlainServerPath(string text) => Assert.Null(RemoteLocation.Parse(text));
 
+    [Theory]
+    [InlineData("sftp://me:secret@h/x")]
+    [InlineData("sftp://me:@h/")]
+    public void Parse_RefusesPasswordsInTheAddress(string text) => Assert.Null(RemoteLocation.Parse(text));
+
     [Fact]
     public void Format_RoundTrips_AndOmitsPort22()
     {

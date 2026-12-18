@@ -59,11 +59,21 @@ public class KnownHostsTests
     }
 
     [Fact]
-    public void OtherKeyTypeOnly_IsUnknown()
+    public void OtherKeyTypeOnly_IsAChangedIdentity_NotAFirstContact()
     {
+        // A server we know (by another key type) must not be presented as one never seen.
         using var t = new TempTree();
         var k = With(t, $"alpha ecdsa-sha2-nistp256 {KeyB64}");
-        Assert.Equal(HostKeyStatus.Unknown, k.Check("alpha", 22, Ed, Key));
+        Assert.Equal(HostKeyStatus.Changed, k.Check("alpha", 22, Ed, Key));
+    }
+
+    [Fact]
+    public void KnownTypes_ListsWhatIsRecorded()
+    {
+        using var t = new TempTree();
+        var k = With(t, $"alpha ecdsa-sha2-nistp256 {KeyB64}", $"alpha {Ed} {KeyB64}", $"beta ssh-rsa {KeyB64}");
+        Assert.Equal(["ecdsa-sha2-nistp256", Ed], k.KnownTypes("alpha", 22).Order());
+        Assert.Empty(k.KnownTypes("gamma", 22));
     }
 
     [Fact]

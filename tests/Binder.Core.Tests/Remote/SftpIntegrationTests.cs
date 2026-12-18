@@ -65,10 +65,10 @@ public sealed class SftpServer : IDisposable
 
 public class SftpIntegrationTests(SftpServer server) : IClassFixture<SftpServer>
 {
-    private sealed class Prompts(bool trust = true, string? password = null) : IRemotePrompts
+    private sealed class Prompts(bool trust = true, string? password = null, int thinkMs = 0) : IRemotePrompts
     {
         public int Trusts, Changes, Secrets;
-        public Task<bool> TrustNewHostAsync(string host, int port, string keyType, string fingerprint) { Trusts++; return Task.FromResult(trust); }
+        public async Task<bool> TrustNewHostAsync(string host, int port, string keyType, string fingerprint) { Trusts++; await Task.Delay(thinkMs); return trust; }
         public Task HostChangedAsync(string host, int port, string keyType, string fingerprint) { Changes++; return Task.CompletedTask; }
         public Task<string?> AskSecretAsync(string s, string prompt, bool echo) { Secrets++; return Task.FromResult(password); }
     }
@@ -162,6 +162,31 @@ public class SftpIntegrationTests(SftpServer server) : IClassFixture<SftpServer>
         Assert.Contains((await RemoteActions.DeleteAsync(fs, [Upload.Child("link.txt")], null, default)).Failures, f => f.Message.Contains("link"));
         Assert.NotNull(await fs.StatAsync("/upload/precious.txt", default));
         await fs.DeleteFileAsync("/upload/precious.txt", default);
+    }
+
+    [SftpFact]
+    public async Task ReadingTheFingerprintSlowly_DoesNotTimeOut()
+    {
+        // Someone reading the fingerprint for 20 s: longer than the 15 s reachability limit.
+        var hosts = new KnownHosts(KnownHostsFile("kh-slow"));
+        await using var fs = await new SftpConnector(hosts, server.KeysFolder).OpenAsync(Upload, WithKey, new Prompts(thinkMs: 20_000), default);
+        Assert.Equal("/", fs.HomePath[..1]);
+    }
+
+    [SftpFact]
+    public async Task Create_NeverWritesThroughALinkAtThePartName()
+    {
+        var hosts = new KnownHosts(KnownHostsFile("kh-excl"));
+        await using var fs = await new SftpConnector(hosts, server.KeysFolder).OpenAsync(Upload, WithKey, new Prompts(), default);
+        await using (var w = await fs.CreateAsync("/upload/victim.txt", default)) w.Write([1, 2, 3]);
+        using (var raw = new Renci.SshNet.SftpClient("127.0.0.1", SftpServer.Port, "tester", "pass"))
+        {
+            raw.HostKeyReceived += (_, e) => e.CanTrust = true;
+            raw.Connect();
+            raw.SymbolicLink("/upload/victim.txt", "/upload/planted.binderpart");
+        }
+        await Assert.ThrowsAnyAsync<RemoteException>(() => fs.CreateAsync("/upload/planted.binderpart", default));
+        Assert.Equal(3, (await fs.StatAsync("/upload/victim.txt", default))!.Size);
     }
 
     private sealed class NoClash : IClashResolver

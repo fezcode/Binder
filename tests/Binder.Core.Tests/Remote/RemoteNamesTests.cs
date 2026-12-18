@@ -13,6 +13,13 @@ public class RemoteNamesTests
     public void Invalid_RemoteNames(string n) => Assert.False(RemoteNames.IsValid(n));
 
     [Theory]
+    [InlineData("report.pdf\nC:\\Users\\me\\.ssh")]
+    [InlineData("a\rb")]
+    [InlineData("tab\tname")]
+    [InlineData("bell\u0007")]
+    public void ControlCharacters_AreNeverValid(string n) => Assert.False(RemoteNames.IsValid(n));
+
+    [Theory]
     [InlineData("report.pdf")]
     [InlineData(".bashrc")]
     [InlineData("a:b")]

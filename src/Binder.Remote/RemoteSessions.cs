@@ -15,6 +15,8 @@ public sealed class RemoteSessions(IRemoteConnector connector, Func<IRemotePromp
     private readonly TimeSpan idle = idle;
     private readonly Dictionary<string, Session> sessions = new(StringComparer.Ordinal);
     private readonly Lock gate = new();
+    /// <summary>Set by <see cref="CloseAllAsync"/> (Servers turned off): nothing connects again.</summary>
+    private volatile bool closed;
 
     /// <summary>The session key for a place: <c>user@host[:port]</c> with the effective user name.</summary>
     public static string KeyOf(RemoteLocation where, ServerEntry? saved) =>
@@ -52,6 +54,7 @@ public sealed class RemoteSessions(IRemoteConnector connector, Func<IRemotePromp
 
     public async Task CloseAllAsync()
     {
+        closed = true;
         List<Session> all;
         lock (gate) all = [.. sessions.Values];
         foreach (var s in all) await s.CloseAsync();
@@ -63,6 +66,9 @@ public sealed class RemoteSessions(IRemoteConnector connector, Func<IRemotePromp
     {
         private readonly Lock gate = new();
         private Task<IRemoteFs>? connecting;
+        private CancellationTokenSource? connectCts;
+        /// <summary>A reconnect failed: calls fail at once until someone opens the server again (GetAsync).</summary>
+        private bool dead;
         private int holds;
         private DateTime lastUse = DateTime.UtcNow;
         private Timer? timer;
@@ -71,21 +77,33 @@ public sealed class RemoteSessions(IRemoteConnector connector, Func<IRemotePromp
 
         public async Task<IRemoteFs> GetAsync(CancellationToken ct)
         {
-            await CurrentAsync(ct);
+            await CurrentAsync(ct, fresh: true);
             return new SessionFs(this);
         }
 
         public void Remember(RemoteLocation w, ServerEntry? s) { lock (gate) { where ??= w; saved ??= s; } }
 
-        /// <summary>The live connection, opening it if needed (concurrent callers share one sign-in).</summary>
-        public Task<IRemoteFs> CurrentAsync(CancellationToken ct)
+        private string Lost => $"The connection to {key} was lost.";
+
+        /// <summary>
+        /// The live connection, opening it if needed. Concurrent callers share one sign-in, and the sign-in belongs to
+        /// the session (a caller giving up mid-connect leaves it running for the others; only closing cancels it).
+        /// </summary>
+        public Task<IRemoteFs> CurrentAsync(CancellationToken ct, bool fresh = false)
         {
             lock (gate)
             {
+                if (owner.closed) throw new RemoteException("Servers were turned off.");
+                if (fresh) dead = false;
+                else if (dead) throw new RemoteException(Lost);
                 Touch();
-                if (connecting is { IsFaulted: false, IsCanceled: false }) return connecting;
-                if (where is null) throw new RemoteException($"Binder doesn't know how to reach {key}.");
-                return connecting = owner.connector.OpenAsync(where, saved, owner.prompts(), CancellationToken.None).WaitAsync(ct);
+                if (connecting is not { IsFaulted: false, IsCanceled: false })
+                {
+                    if (where is null) throw new RemoteException($"Binder doesn't know how to reach {key}.");
+                    connectCts = new CancellationTokenSource();
+                    connecting = owner.connector.OpenAsync(where, saved, owner.prompts(), connectCts.Token);
+                }
+                return connecting.WaitAsync(ct);
             }
         }
 
@@ -107,11 +125,15 @@ public sealed class RemoteSessions(IRemoteConnector connector, Func<IRemotePromp
             try { return await action(fs); }
             catch (Exception e) when (owner.isDrop(e) && e is not OperationCanceledException)
             {
-                fs = await ReconnectAsync(fs, ct);
-                try { return await action(fs); }
-                catch (Exception again) when (owner.isDrop(again))
+                try
                 {
-                    throw new RemoteException($"The connection to {key} was lost.", again);
+                    fs = await ReconnectAsync(fs, ct);
+                    return await action(fs);
+                }
+                catch (Exception again) when (again is not OperationCanceledException && (owner.isDrop(again) || again is RemoteException))
+                {
+                    lock (gate) dead = true; // one reconnect per loss: the rest of an operation fails fast
+                    throw new RemoteException(Lost, again);
                 }
             }
             finally { lock (gate) Touch(); }
@@ -158,7 +180,13 @@ public sealed class RemoteSessions(IRemoteConnector connector, Func<IRemotePromp
         public async Task CloseAsync()
         {
             Task<IRemoteFs>? toClose;
-            lock (gate) { toClose = connecting; connecting = null; }
+            lock (gate)
+            {
+                toClose = connecting;
+                connecting = null;
+                connectCts?.Cancel(); // a sign-in still running stops (and its prompts with it)
+                connectCts = null;
+            }
             if (toClose is not null)
             {
                 try { await SafeDisposeAsync(await toClose); }
@@ -176,7 +204,7 @@ public sealed class RemoteSessions(IRemoteConnector connector, Func<IRemotePromp
     /// <summary>What callers hold: every call goes to the live connection, reconnecting once if it dropped.</summary>
     private sealed class SessionFs(Session s) : IRemoteFs
     {
-        public string HomePath => s.CurrentAsync(CancellationToken.None).Result.HomePath;
+        public string HomePath => s.CurrentAsync(CancellationToken.None).Result.HomePath; // GetAsync has connected already
         public Task<IReadOnlyList<RemoteItem>> ListAsync(string path, CancellationToken ct) => s.UseAsync(fs => fs.ListAsync(path, ct), ct);
         public Task<RemoteItem?> StatAsync(string path, CancellationToken ct) => s.UseAsync(fs => fs.StatAsync(path, ct), ct);
         public Task<Stream> OpenReadAsync(string path, CancellationToken ct) => s.UseAsync(fs => fs.OpenReadAsync(path, ct), ct);

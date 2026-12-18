@@ -28,7 +28,7 @@ public sealed class KnownHosts(string file)
     public HostKeyStatus Check(string host, int port, string keyType, byte[] key)
     {
         string name = LookupName(host, port);
-        bool sameTypeSeen = false, known = false;
+        bool hostSeen = false, known = false;
         foreach (var e in Read())
         {
             if (!HostsMatch(e.Hosts, name)) continue;
@@ -39,11 +39,18 @@ public sealed class KnownHosts(string file)
                 continue;
             }
             if (e.Marker is not null) continue; // @cert-authority and anything else we don't use
-            if (e.KeyType != keyType) continue;
-            sameTypeSeen = true;
+            // A host known by any key is not a first contact: a key of a type not on record is treated as a change.
+            hostSeen = true;
             if (keyMatches) known = true;
         }
-        return known ? HostKeyStatus.Known : sameTypeSeen ? HostKeyStatus.Changed : HostKeyStatus.Unknown;
+        return known ? HostKeyStatus.Known : hostSeen ? HostKeyStatus.Changed : HostKeyStatus.Unknown;
+    }
+
+    /// <summary>The key types recorded for this host (to ask a server only for a kind of key Binder can check).</summary>
+    public IReadOnlyList<string> KnownTypes(string host, int port)
+    {
+        string name = LookupName(host, port);
+        return Read().Where(e => e.Marker is null && HostsMatch(e.Hosts, name)).Select(e => e.KeyType).Distinct().ToList();
     }
 
     /// <summary>Appends an OpenSSH line for the host, creating the folder and file if needed.</summary>

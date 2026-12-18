@@ -78,7 +78,7 @@ internal sealed class LocalSpot(string path) : Spot
         Task.FromResult<Stream>(new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, useAsync: true));
 
     public override Task<Stream> CreateAsync(CancellationToken ct) =>
-        Task.FromResult<Stream>(new FileStream(Path, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true));
+        Task.FromResult<Stream>(new FileStream(Path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true)); // never over an existing file
 
     public override Task RenameToAsync(Spot target, CancellationToken ct)
     {
@@ -126,16 +126,17 @@ internal sealed class RemoteSpot(RemoteLocation location, IRemoteFs fs) : Spot
             return new SpotInfo("", true, false, 0, default);
         // The parent's listing tells links apart; a stat would follow them.
         var item = (await Fs.ListAsync(parent.Path, ct)).FirstOrDefault(i => i.Name == Location.Name);
-        return item is null ? null : await InfoOf(item, ct);
+        return item is null ? null : await InfoOf(parent, item, ct);
     }
 
-    private async Task<SpotInfo> InfoOf(RemoteItem item, CancellationToken ct)
+    /// <summary>An entry of <paramref name="folder"/>'s listing; a link is resolved to learn what it points to.</summary>
+    private async Task<SpotInfo> InfoOf(RemoteLocation folder, RemoteItem item, CancellationToken ct)
     {
         if (!item.IsLink) return new SpotInfo(item.Name, item.IsFolder, false, item.Size, item.Modified);
         RemoteItem? target = null;
         if (RemoteNames.IsValid(item.Name))
         {
-            try { target = await Fs.StatAsync(Location.Path == "/" ? "/" + item.Name : Location.Path + "/" + item.Name, ct); }
+            try { target = await Fs.StatAsync(folder.Child(item.Name).Path, ct); }
             catch (RemoteException) { }
         }
         return new SpotInfo(item.Name, target?.IsFolder ?? false, target?.IsFolder ?? false, target?.Size ?? 0, target?.Modified ?? item.Modified, IsLink: true);
@@ -145,7 +146,7 @@ internal sealed class RemoteSpot(RemoteLocation location, IRemoteFs fs) : Spot
     {
         var list = new List<SpotInfo>();
         foreach (var item in await Fs.ListAsync(Location.Path, ct))
-            list.Add(item.IsLink ? await new RemoteSpot(Location, Fs).InfoOf(item, ct) : new SpotInfo(item.Name, item.IsFolder, false, item.Size, item.Modified));
+            list.Add(item.IsLink ? await InfoOf(Location, item, ct) : new SpotInfo(item.Name, item.IsFolder, false, item.Size, item.Modified));
         return list;
     }
 

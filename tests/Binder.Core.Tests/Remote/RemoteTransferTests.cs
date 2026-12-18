@@ -298,6 +298,85 @@ public class RemoteTransferTests
     }
 
     [Fact]
+    public async Task MixedLocalAndServerSources_AreRefused()
+    {
+        using var t = new TempTree();
+        string local = t.File("secret.txt", 3);
+        var fs = new FakeRemoteFs().File("/srv/a", 1).Folder("/dst");
+        var r = await Run(TransferKind.Copy, [$"{Me}/srv/a", local], $"{Me}/dst", Open(fs));
+        Assert.NotNull(r.Refusal);
+        Assert.False(fs.Exists("/dst/secret.txt") || fs.Exists("/dst/a"));
+    }
+
+    [Fact]
+    public async Task Replace_OfCaseTwins_NeverOverwritesWhatThisRunCopied()
+    {
+        using var t = new TempTree();
+        t.File("a", 1);
+        var fs = new FakeRemoteFs().File("/srv/d/A", 2).File("/srv/d/a", 3);
+        var answers = new ApplyAll(Resolution.Replace);
+        string dest = t.Root;
+        var r = await Run(TransferKind.Move, [$"{Me}/srv/d/A", $"{Me}/srv/d/a"], dest, Open(fs), answers);
+        // Whatever was chosen, both server files' contents still exist somewhere.
+        var sizes = Directory.GetFiles(dest).Select(f => new FileInfo(f).Length).Concat(fs.AllPaths.Where(p => p.StartsWith("/srv/d/")).Select(p => (long)fs.Data(p).Length)).ToList();
+        Assert.Contains(2L, sizes);
+        Assert.Contains(3L, sizes);
+    }
+
+    private sealed class ApplyAll(Resolution r) : IClashResolver
+    {
+        public Task<(Resolution Choice, bool ApplyToAll)> ResolveAsync(Clash clash, CancellationToken ct) => Task.FromResult((r, true));
+    }
+
+    [Fact]
+    public async Task ADroppedStream_IsReported_AndLeavesNoPartFile()
+    {
+        using var t = new TempTree();
+        // A real SFTP stream throws SSH.NET's own exceptions when the connection dies, not IOException.
+        var fs = new FakeRemoteFs().File("/srv/x", 600_000).ThrowAfterBytes("/srv/x", 300_000, () => new InvalidOperationException("Client not connected.")).File("/srv/y", 5);
+        var r = await Run(TransferKind.Move, [$"{Me}/srv/x", $"{Me}/srv/y"], t.Root, Open(fs));
+        Assert.Equal($"{Me}/srv/x", Assert.Single(r.Result.Failures).Path);
+        Assert.Equal(["y"], Directory.GetFileSystemEntries(t.Root).Select(Path.GetFileName));
+        Assert.True(fs.Exists("/srv/x"));
+    }
+
+    [Fact]
+    public async Task Move_KeepsTheSource_WhenTheCopyIsShort()
+    {
+        using var t = new TempTree();
+        var fs = new FakeRemoteFs().File("/srv/x", 100).ReportSize("/srv/x", 5000); // the listing promised more than arrived
+        var r = await Run(TransferKind.Move, [$"{Me}/srv/x"], t.Root, Open(fs));
+        Assert.Single(r.Result.Failures);
+        Assert.True(fs.Exists("/srv/x"));
+        Assert.False(File.Exists(Path.Combine(t.Root, "x")));
+    }
+
+    [Fact]
+    public async Task AnExistingPartNamedFile_IsNeverTouched()
+    {
+        using var t = new TempTree();
+        string mine = t.File("x.binderpart", 7);
+        var fs = new FakeRemoteFs().File("/srv/x", 3).File("/dst/y.binderpart", 9).Folder("/dst");
+        await Run(TransferKind.Copy, [$"{Me}/srv/x"], t.Root, Open(fs));
+        Assert.Equal(7, new FileInfo(mine).Length);
+        Assert.Equal(3, new FileInfo(Path.Combine(t.Root, "x")).Length);
+        string up = t.File("y", 4);
+        await Run(TransferKind.Copy, [up], $"{Me}/dst", Open(fs));
+        Assert.Equal(9, fs.Data("/dst/y.binderpart").Length);
+        Assert.Equal(4, fs.Data("/dst/y").Length);
+    }
+
+    [Fact]
+    public async Task ASelectedLinkToAFolder_IsNotFollowed()
+    {
+        using var t = new TempTree();
+        var fs = new FakeRemoteFs().File("/elsewhere/secret", 3).Link("/srv/loop", "/elsewhere");
+        var r = await Run(TransferKind.Copy, [$"{Me}/srv/loop"], t.Root, Open(fs));
+        Assert.Empty(Directory.GetFileSystemEntries(t.Root));
+        Assert.Contains("link", Assert.Single(r.Result.Failures).Message);
+    }
+
+    [Fact]
     public async Task Progress_ReportsBytesAndItems()
     {
         using var t = new TempTree();

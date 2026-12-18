@@ -35,6 +35,8 @@ public static class RemoteTransfer
             return new RemoteSpot(where, fs);
         }
 
+        if (sources.Any(Places.Location.IsRemote) && !sources.All(Places.Location.IsRemote))
+            return new RemoteTransferResult(OpResult.Empty, [], "Items from this PC and items from a server can't be copied or moved together.");
         var dest = await SpotFor(destination);
         var run = new Run(kind, dest, resolver, progress, ct);
         var tops = new List<(Spot Spot, SpotInfo Info)>();
@@ -54,7 +56,9 @@ public static class RemoteTransfer
         return new RemoteTransferResult(new OpResult(false, run.Failures, run.Done), run.Recycle);
     }
 
-    internal static bool IsItemError(Exception e) => e is RemoteException or IOException or UnauthorizedAccessException;
+    /// <summary>Anything but cancellation fails just the item: a real SFTP stream throws the SSH library's own
+    /// exceptions when a connection dies, and those must still clean up and be reported.</summary>
+    internal static bool IsItemError(Exception e) => e is not (OperationCanceledException or OutOfMemoryException);
 
     internal static string Message(Exception e) => e switch
     {
@@ -73,6 +77,8 @@ public static class RemoteTransfer
     {
         public Spot DestFolder { get; } = destFolder;
         public bool Overwrite { get; } = overwrite;
+        /// <summary>The temporary name it is written under: one nothing else in the folder has.</summary>
+        public string PartName { get; init; } = target.Name + PartSuffix;
     }
 
     private sealed class FolderNode(Spot source, SpotInfo info, Spot target, bool isNew) : Node(source, info, target)
@@ -160,13 +166,16 @@ public static class RemoteTransfer
             if (!taken(name))
             {
                 claimed.Add(name);
-                return await NewAsync(source, info, target, folder);
+                return await NewAsync(source, info, target, folder, taken, claimed);
             }
 
             bool onDisk = existing.TryGetValue(name, out var there);
             bool linkThere = onDisk && there!.IsLink && folder.IsRemote; // never replaced or merged into: see SpotInfo.IsLink
-            bool bothFolders = onDisk && !linkThere && info.IsFolder && there!.IsFolder;
-            bool canReplace = onDisk && !linkThere && info.IsFolder == there!.IsFolder;
+            // Something this run already puts at that name (case twins into Windows) is never replaced: it would
+            // overwrite a copy made moments before, and on a move its source is already gone.
+            bool ours = claimed.Contains(name);
+            bool bothFolders = onDisk && !linkThere && !ours && info.IsFolder && there!.IsFolder;
+            bool canReplace = onDisk && !linkThere && !ours && info.IsFolder == there!.IsFolder;
             var choice = await AskAsync(new Clash(source.Id, target.Id, bothFolders, canReplace));
             if (!canReplace && choice is Resolution.Replace or Resolution.Merge) choice = Resolution.KeepBoth;
             switch (choice)
@@ -178,23 +187,33 @@ public static class RemoteTransfer
                     var otherTarget = folder.Child(other, out problem);
                     if (otherTarget is null) { Fail(source.Id, problem!); return (null, false); }
                     claimed.Add(other);
-                    return await NewAsync(source, info, otherTarget, folder);
+                    return await NewAsync(source, info, otherTarget, folder, taken, claimed);
                 case Resolution.Merge or Resolution.Replace when bothFolders:
+                    claimed.Add(name);
                     var merge = new FolderNode(source, info, target, isNew: false);
                     await PlanChildrenAsync(merge, exists: true);
                     return (merge, !merge.Incomplete);
                 default: // Replace: a file over a file
+                    claimed.Add(name);
                     AddFile(info);
-                    return (new FileNode(source, info, target, folder, overwrite: true), true);
+                    return (new FileNode(source, info, target, folder, overwrite: true) { PartName = PartName(name, taken, claimed) }, true);
             }
         }
 
-        private async Task<(Node, bool)> NewAsync(Spot source, SpotInfo info, Spot target, Spot folder)
+        private static string PartName(string name, Func<string, bool> taken, HashSet<string> claimed)
+        {
+            string part = name + PartSuffix;
+            for (int n = 2; taken(part); n++) part = $"{name}{PartSuffix}{n}";
+            claimed.Add(part);
+            return part;
+        }
+
+        private async Task<(Node, bool)> NewAsync(Spot source, SpotInfo info, Spot target, Spot folder, Func<string, bool> taken, HashSet<string> claimed)
         {
             if (!info.IsFolder)
             {
                 AddFile(info);
-                return (new FileNode(source, info, target, folder, overwrite: false), true);
+                return (new FileNode(source, info, target, folder, overwrite: false) { PartName = PartName(target.Name, taken, claimed) }, true);
             }
             var node = new FolderNode(source, info, target, isNew: true);
             await PlanChildrenAsync(node, exists: false);
@@ -294,9 +313,9 @@ public static class RemoteTransfer
                 return true;
             }
 
-            var part = node.DestFolder.Child(node.Target.Name + PartSuffix, out var problem);
+            var part = node.DestFolder.Child(node.PartName, out var problem);
             if (part is null) { Fail(node.Source.Id, problem!); return false; }
-            long before = doneBytes;
+            long before = doneBytes, copied = 0;
             bool wrote = false;
             try
             {
@@ -311,10 +330,14 @@ public static class RemoteTransfer
                     {
                         await output.WriteAsync(buffer.AsMemory(0, n), ct);
                         doneBytes += n;
+                        copied += n;
                         Report(node.Info.Name, force: false);
                         ct.ThrowIfCancellationRequested();
                     }
                 }
+                // A move removes its source only once the whole file arrived (the size the listing promised).
+                if (kind == TransferKind.Move && copied != node.Info.Size)
+                    throw new RemoteException($"Only {copied:N0} of {node.Info.Size:N0} bytes arrived, so the original was kept.");
                 if (node.Overwrite)
                 {
                     try { await node.Target.DeleteFileAsync(ct); }

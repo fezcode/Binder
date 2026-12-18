@@ -16,9 +16,12 @@ public sealed class FakeRemoteFs : IRemoteFs
     private readonly Dictionary<string, Node> nodes = new(StringComparer.Ordinal) { ["/"] = new Node { IsFolder = true } };
     private readonly Dictionary<string, List<RemoteItem>> extraListing = new(StringComparer.Ordinal);
     private readonly HashSet<string> failing = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, long> throwAfter = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (long Bytes, Func<Exception>? Make)> throwAfter = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> reportedSize = new(StringComparer.Ordinal);
 
     public string HomePath { get; set; } = "/";
+    /// <summary>Like an SFTP open with O_EXCL: creating over anything that exists fails.</summary>
+    public bool ExclusiveCreate { get; set; } = true;
     public List<string> Calls { get; } = [];
     public bool Disposed { get; private set; }
     /// <summary>Called before every read chunk (lets a test cancel mid-file).</summary>
@@ -36,7 +39,9 @@ public sealed class FakeRemoteFs : IRemoteFs
     /// <summary>A listing entry with no node behind it (hostile names like "..", "a/b").</summary>
     public FakeRemoteFs ListExtra(string folder, RemoteItem item) { (extraListing.TryGetValue(folder, out var l) ? l : extraListing[folder] = []).Add(item); return this; }
     public FakeRemoteFs FailOn(string path) { failing.Add(path); return this; }
-    public FakeRemoteFs ThrowAfterBytes(string path, long n) { throwAfter[path] = n; return this; }
+    public FakeRemoteFs ThrowAfterBytes(string path, long n, Func<Exception>? make = null) { throwAfter[path] = (n, make); return this; }
+    /// <summary>The listing reports this size whatever the content is.</summary>
+    public FakeRemoteFs ReportSize(string path, long n) { reportedSize[path] = n; return this; }
 
     public bool Exists(string path) => nodes.ContainsKey(path);
     public byte[] Data(string path) => nodes[path].Data;
@@ -64,7 +69,7 @@ public sealed class FakeRemoteFs : IRemoteFs
     {
         var n = nodes[path];
         var r = Resolve(n);
-        return new RemoteItem(Name(path), n.LinkTarget is null && n.IsFolder, n.LinkTarget is not null, r.IsFolder ? 0 : r.Data.Length, n.Modified);
+        return new RemoteItem(Name(path), n.LinkTarget is null && n.IsFolder, n.LinkTarget is not null, r.IsFolder ? 0 : reportedSize.GetValueOrDefault(path, r.Data.Length), n.Modified);
     }
 
     public Task<IReadOnlyList<RemoteItem>> ListAsync(string path, CancellationToken ct)
@@ -90,7 +95,8 @@ public sealed class FakeRemoteFs : IRemoteFs
     {
         Check("read", path);
         if (!nodes.TryGetValue(path, out var n) || Resolve(n).IsFolder) throw new RemoteMissingException($"No such file: {path}");
-        return Task.FromResult<Stream>(new ReadStream(this, path, Resolve(n).Data, throwAfter.TryGetValue(path, out var limit) ? limit : long.MaxValue));
+        var cut = throwAfter.TryGetValue(path, out var limit) ? limit : (long.MaxValue, null);
+        return Task.FromResult<Stream>(new ReadStream(this, path, Resolve(n).Data, cut.Item1, cut.Item2));
     }
 
     public Task<Stream> CreateAsync(string path, CancellationToken ct)
@@ -98,6 +104,7 @@ public sealed class FakeRemoteFs : IRemoteFs
         Check("create", path);
         if (!nodes.TryGetValue(Parent(path), out var p) || !p.IsFolder) throw new RemoteMissingException($"No such folder: {Parent(path)}");
         if (nodes.TryGetValue(path, out var existing) && existing.IsFolder) throw new RemoteException($"Is a folder: {path}");
+        if (existing is not null && ExclusiveCreate) throw new RemoteException($"Already exists: {path}");
         var node = nodes[path] = new Node();
         return Task.FromResult<Stream>(new WriteStream(node));
     }
@@ -152,12 +159,12 @@ public sealed class FakeRemoteFs : IRemoteFs
 
     public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
 
-    private sealed class ReadStream(FakeRemoteFs fs, string path, byte[] data, long limit) : MemoryStream(data, writable: false)
+    private sealed class ReadStream(FakeRemoteFs fs, string path, byte[] data, long limit, Func<Exception>? make) : MemoryStream(data, writable: false)
     {
         public override int Read(byte[] buffer, int offset, int count)
         {
             fs.OnRead?.Invoke(path, Position);
-            if (Position >= limit) throw new RemoteException($"The connection was lost reading {path}");
+            if (Position >= limit) throw make?.Invoke() ?? new RemoteException($"The connection was lost reading {path}");
             return base.Read(buffer, offset, (int)Math.Min(count, Math.Max(1, limit - Position)));
         }
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) => Task.FromResult(Read(buffer, offset, count));

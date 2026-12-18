@@ -80,6 +80,8 @@ public sealed partial class MainWindow : Window
                     case "delete": await Binder.Operations.Dialogs.ConfirmPermanentDeleteAsync(Root.XamlRoot, 4, "a"); break;
                     case "clash": await Binder.Operations.Dialogs.AskClashAsync(Root.XamlRoot, new Binder.Core.Operations.Clash(@"C:\Windows\notepad.exe", @"C:\Windows\System32\notepad.exe", false)); break;
                     case "about": await ShowAboutAsync(); break;
+                    case "servers": ShowSettings("servers"); break;
+                    case "servereditor": await ServerEditor.EditAsync(Root.XamlRoot, settings.Servers.FirstOrDefault()); break;
                     case "pattern": await SelectByPatternAsync(); break;
                     case "problems":
                         await Binder.Operations.Dialogs.ShowProblemAsync(Root.XamlRoot, Binder.Core.Operations.ProblemReport.Build(

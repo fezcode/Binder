@@ -48,6 +48,9 @@ internal static class RemoteGate
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static async Task TurnOffAsync()
     {
+        var stop = stopAll;
+        stopAll = new CancellationTokenSource();
+        stop.Cancel(); // running transfers stop (their part files are removed as they unwind)
         if (sessions is not RemoteSessions s) return;
         sessions = null;
         await s.CloseAllAsync();
@@ -73,6 +76,41 @@ internal static class RemoteGate
         if (server.StartPath is { Length: > 0 } || RemoteLocation.Parse(path) is not { } root) return path;
         var fs = await OpenAsync(root, ct);
         return (root with { Path = "/" }).Format().TrimEnd('/') + (fs.HomePath.StartsWith('/') ? fs.HomePath : "/" + fs.HomePath);
+    }
+
+    /// <summary>Signs in with a server's settings as typed (not saved yet) and returns its login folder; then disconnects.
+    /// Uses its own connection, never the shared ones.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static async Task<string> TestAsync(ServerEntry server, IRemotePrompts prompts, CancellationToken ct)
+    {
+        var connector = new SftpConnector(new KnownHosts(KnownHosts.DefaultFile));
+        var fs = await Task.Run(() => connector.OpenAsync(Binder.Core.Settings.BinderSettings.RootOf(server), server, prompts, ct), ct);
+        await using (fs) return fs.HomePath;
+    }
+
+    private static CancellationTokenSource stopAll = new();
+    private static int running;
+
+    /// <summary>Remote operations running now (turning Servers off asks first while any are).</summary>
+    public static bool Busy => Volatile.Read(ref running) > 0;
+
+    /// <summary>For a remote operation: a token that also stops when Servers are turned off; dispose when it ends.</summary>
+    public static (IDisposable Scope, CancellationToken Token) BeginOperation(CancellationToken ct)
+    {
+        Interlocked.Increment(ref running);
+        var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, stopAll.Token);
+        return (new Ended(linked), linked.Token);
+    }
+
+    private sealed class Ended(CancellationTokenSource linked) : IDisposable
+    {
+        private int done;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref done, 1) == 1) return;
+            Interlocked.Decrement(ref running);
+            linked.Dispose();
+        }
     }
 
     private sealed class Nothing : IDisposable { public void Dispose() { } }

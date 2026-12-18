@@ -40,6 +40,8 @@ internal sealed class Modal
     public bool IsClosed => closed;
     public bool CanAccept { set { if (Accept is not null) Accept.IsEnabled = value; } }
     internal XamlRoot OwnerRoot => ownerRoot;
+    /// <summary>The modal's own window, for pickers it opens (its Binder window is disabled meanwhile).</summary>
+    internal nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(window);
 
     internal Modal(XamlRoot ownerRoot, FrameworkElement header, UIElement? body, UIElement footer, double width)
     {

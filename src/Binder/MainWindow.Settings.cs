@@ -51,6 +51,7 @@ public sealed partial class MainWindow
         ],
         [
             new("network", "Network", "\uE774", "#40D0C0", "#14967F", "network connections map drive disconnect share server", w => w.NetworkPane()),
+            new("servers", "Servers", "\uE968", "#7D8CFF", "#4A55D6", "servers ssh sftp scp remote host key known_hosts", w => w.ServersPane()),
             new("terminal", "Terminal", "\uE756", "#4A4A4F", "#1C1C1E", "terminal open in terminal powershell cmd command prompt custom wt path cli command line binder command", w => w.TerminalPane()),
             new("menubar", "Menubar", "\uE700", "#FF7A6B", "#E0443A", "menubar hisashi menus hoswl", w => w.MenubarPane()),
             new("keyboard", "Keyboard", "\uE765", "#B0B0B6", "#77777D", "keyboard shortcuts keys", w => w.KeyboardPane()),
@@ -878,6 +879,82 @@ public sealed partial class MainWindow
         page.Children.Add(Note(installed
             ? $"Only your own PATH changes (no administrator rights): it gets {ShortPath(cliPath.BinFolder)}, which holds just the binder command. Terminals that are already open need restarting."
             : "This copy of Binder has no binder command beside it. Install Binder with its installer to use it."));
+        return page;
+    }
+
+    private UIElement ServersPane()
+    {
+        var page = Pane("servers", "Browse and copy files on SSH servers (SFTP).");
+        var listHost = new StackPanel { Spacing = 10 };
+
+        ToggleSwitch? toggle = null;
+        bool reverting = false;
+        toggle = Switch(settings.ServersEnabled, on =>
+        {
+            if (reverting) return;
+            _ = SetServersAsync(on);
+        });
+        async Task SetServersAsync(bool on)
+        {
+            if (!on && RemoteGate.Busy)
+            {
+                bool stop = await Binder.Operations.Dialogs.Create(Root.XamlRoot, "Stop the transfer and turn off Servers?",
+                    "A copy or move with a server is still running. Turning Servers off stops it; what was already done stays done.",
+                    glyph: "\uE7BA", danger: true, accept: "Stop and Turn Off").ShowAsync();
+                if (!stop) { reverting = true; toggle!.IsOn = true; reverting = false; return; }
+            }
+            settings.ServersEnabled = on;
+            SaveSettings();
+            if (!on) await RemoteGate.TurnOffAsync();
+            App.Current.ServersChanged();
+            FillList();
+        }
+        page.Children.Add(Group(null,
+            Row("Use servers", "When off, Binder loads no SSH code and makes no connections. Your saved servers are kept.", toggle)));
+
+        void FillList()
+        {
+            listHost.Children.Clear();
+            var rows = new List<UIElement>();
+            foreach (var server in settings.Servers.ToList())
+            {
+                var edit = PrefButton("Edit…");
+                edit.Click += async (_, _) =>
+                {
+                    if (await ServerEditor.EditAsync(Root.XamlRoot, server) is not { } changed) return;
+                    await RemoteGate.DisconnectAsync(Binder.Core.Settings.BinderSettings.RootOf(server));
+                    settings.Servers = [.. settings.Servers.Select(s => s == server ? changed : s)];
+                    SaveSettings();
+                    App.Current.ServersChanged();
+                    FillList();
+                };
+                var remove = PrefButton("Remove");
+                remove.Click += async (_, _) =>
+                {
+                    await RemoveServerAsync(server);
+                    FillList();
+                };
+                AutomationProperties.SetName(edit, $"Edit {server.Name}");
+                AutomationProperties.SetName(remove, $"Remove {server.Name}");
+                string where = $"{server.User ?? Environment.UserName}@{server.Host}" + (server.Port == 22 ? "" : $":{server.Port}") + (server.StartPath ?? "");
+                rows.Add(Row(server.Name, where, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { edit, remove } }));
+            }
+            if (rows.Count == 0) rows.Add(Row("No servers yet", "Add one to see it in the sidebar. You can also type sftp://user@host/path in the address bar.", null));
+            listHost.Children.Add(Group("Saved servers", [.. rows]));
+            var add = PrefButton("Add Server…");
+            add.Click += async (_, _) =>
+            {
+                if (await ServerEditor.EditAsync(Root.XamlRoot, null) is not { } added) return;
+                settings.Servers = [.. settings.Servers, added];
+                SaveSettings();
+                App.Current.ServersChanged();
+                FillList();
+            };
+            listHost.Children.Add(add);
+            listHost.Children.Add(Note("Binder checks each server against your known_hosts (the same file ssh uses) and signs in with your keys in ~/.ssh. Passwords and passphrases are asked every time and never saved. Links on servers are left alone: Binder never deletes, renames or replaces them."));
+        }
+        FillList();
+        page.Children.Add(listHost);
         return page;
     }
 

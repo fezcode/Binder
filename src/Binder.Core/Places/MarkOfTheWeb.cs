@@ -13,6 +13,13 @@ internal static class MarkOfTheWeb
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException) { return null; }
     }
 
+    /// <summary>Marks a file downloaded from a server as coming from the internet (zone 3), like a browser download.</summary>
+    public static void MarkDownloaded(string file, string? from)
+    {
+        try { File.WriteAllText(file + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n" + (from is null ? "" : $"HostUrl={from}\r\n")); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException) { /* FAT and the like keep no streams */ }
+    }
+
     public static void Copy(string archive, IEnumerable<string> files)
     {
         if (Read(archive) is not { } zone) return;

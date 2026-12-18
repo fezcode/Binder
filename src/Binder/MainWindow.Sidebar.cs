@@ -88,7 +88,7 @@ public sealed partial class MainWindow
         }
         else
         {
-            if (item.Icon == SidebarIcon.RemovableDrive) Add(menu, "Eject", "\uF847", () => _ = EjectAsync(item));
+            if (item.Icon == SidebarIcon.RemovableDrive) Add(menu, "Eject", "\uF847", () => _ = EjectAsync(item.Path, item.Title));
             Add(menu, "Hide from Sidebar", "", () => SetHiddenSidebarItems([.. settings.HiddenSidebarItems, item.Path]));
         }
         menu.Items.Add(new MenuFlyoutSeparator());

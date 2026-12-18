@@ -21,7 +21,7 @@ public sealed partial class MainWindow
         };
         ToolTipService.SetToolTip(eject, "Eject " + item.Title);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(eject, "Eject " + item.Title);
-        eject.Click += (_, _) => _ = EjectAsync(item);
+        eject.Click += (_, _) => _ = EjectAsync(item.Path, item.Title);
         entry.Content = null;
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -33,17 +33,19 @@ public sealed partial class MainWindow
         entry.Content = grid;
     }
 
-    private async Task EjectAsync(SidebarItem drive)
+    /// <summary>Ejects a drive (sidebar button and menu, This PC cards); the sidebar and This PC update once it's gone.</summary>
+    private async Task EjectAsync(string root, string title)
     {
         // Leave the drive first: Binder watching or showing it could keep it busy.
-        if (tree.Folder is { } shown && shown.StartsWith(drive.Path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+        if (tree.Folder is { } shown && shown.StartsWith(root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
             NavigateTo(KnownFolders.Home);
-        ShowBanner($"Ejecting {drive.Title}…");
-        if (await DriveEject.EjectAsync(drive.Path, TimeSpan.FromSeconds(8)))
+        ShowBanner($"Ejecting {title}…");
+        if (await DriveEject.EjectAsync(root, TimeSpan.FromSeconds(8)))
         {
-            ShowBanner($"{drive.Title} can be safely removed.");
+            ShowBanner($"{title} can be safely removed.");
             RebuildSidebar();
+            if (drivesShown) BuildDrivesPage();
         }
-        else ShowBanner($"{drive.Title} couldn't be ejected. Close any files open on it and try again.");
+        else ShowBanner($"{title} couldn't be ejected. Close any files open on it and try again.");
     }
 }

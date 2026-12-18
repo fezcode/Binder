@@ -10,6 +10,9 @@ public enum DriveMood { Roomy, Cozy, Snug, Full }
 /// <summary>One ready drive for the This PC page: its sizes, and the friendlier ways of saying them.</summary>
 public sealed record DriveUsage(string Root, string Title, string Kind, DriveType Type, string Format, long Total, long Free)
 {
+    /// <summary>A drive Explorer would offer to eject (<see cref="Binder.Core.Shell.DriveEject.CanEject"/>).</summary>
+    public bool Ejectable { get; init; }
+
     public long Used => Math.Max(0, Total - Free);
 
     /// <summary>0 (empty) to 1 (full); 0 for a drive that reports no size.</summary>
@@ -79,14 +82,16 @@ public sealed record DriveUsage(string Root, string Title, string Kind, DriveTyp
             try
             {
                 if (!d.IsReady) continue;
+                bool ejectable = Binder.Core.Shell.DriveEject.CanEject(d.Name);
                 string kind = d.DriveType switch
                 {
+                    DriveType.Fixed when ejectable => "External Disk",
                     DriveType.Removable => "Removable Disk",
                     DriveType.Network => "Network Drive",
                     DriveType.CDRom => "CD Drive",
                     _ => "Local Disk",
                 };
-                drives.Add(new DriveUsage(d.Name, SidebarModel.DriveTitle(d.Name, d.VolumeLabel), kind, d.DriveType, d.DriveFormat, d.TotalSize, d.AvailableFreeSpace));
+                drives.Add(new DriveUsage(d.Name, SidebarModel.DriveTitle(d.Name, d.VolumeLabel), kind, d.DriveType, d.DriveFormat, d.TotalSize, d.AvailableFreeSpace) { Ejectable = ejectable });
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }

@@ -117,7 +117,10 @@ public static class SidebarModel
             try { label = d.VolumeLabel; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
-        // Removable: USB sticks and cards, and CD/DVD drives (mounted disc images too) — the ones Explorer can eject.
-        return new DriveSpec(d.Name, label, ready, d.DriveType is DriveType.Removable or DriveType.CDRom);
+        // Removable: the ones Explorer can eject. USB sticks and cards, CD/DVD drives, and disks Windows calls fixed
+        // that are really external (USB/FireWire hard disks, mounted VHDs and disc images).
+        bool ejectable = d.DriveType is DriveType.Removable or DriveType.CDRom
+            || (ready && d.DriveType == DriveType.Fixed && Binder.Core.Shell.DriveEject.IsEjectable(d.DriveType, Binder.Core.Shell.DriveEject.BusOf(d.Name)));
+        return new DriveSpec(d.Name, label, ready, ejectable);
     }
 }

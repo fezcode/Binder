@@ -35,7 +35,7 @@ file selected: `Locations.TryLocate`, then `NavigateTo(folder, select: file)`. A
 
 This PC is a page, not a list (`MainWindow.Drives.cs`, `DriveUsage` in Core): a card per drive with a `RingGauge`
 coloured by `DriveMood`, a bar of all drives, "what the free space holds" lines and a Recycle Bin card
-(`RecycleBin.Usage`). `ShowDrivesPage` hides the list and its header while it shows; the rows are still loaded
+(`RecycleBin.Usage`). Drives Explorer can eject (`DriveEject.CanEject`: removable and CD drives, plus "fixed" disks on USB/FireWire/SD/MMC and mounted VHDs or disc images, from `IOCTL_STORAGE_QUERY_PROPERTY`'s bus type) get an Eject button and menu item on their card and in the sidebar; internal and network drives never do. To try it without hardware, mount a small ISO (`Mount-DiskImage`, IMAPI2FS can make one) and `Dismount-DiskImage` afterwards. `ShowDrivesPage` hides the list and its header while it shows; the rows are still loaded
 behind it. To look at it without input: start a `BINDER_INSTANCE` test Binder with the argument `binder:thispc`.
 
 ## Safety rules for file operations
@@ -64,10 +64,11 @@ behind it. To look at it without input: start a `BINDER_INSTANCE` test Binder wi
 - Recycle Bin restore reads Windows' own `$I` records and moves the `$R` item back via
   `IFileOperation`. Tests that recycle must `RecycleBin.PurgeAsync` in `finally`.
 - Disk-heavy and clipboard tests share the non-parallel `DiskHeavy` collection.
-- Dragging real files out starts Explorer's own kind of drag (`ShellDrag`: the shell's data object + `SHDoDragDrop`),
-  so the desktop and Explorer windows move/copy them themselves. WinUI's drag offers StorageItems, which they accept
-  and then do nothing with for a move (checked with a shell drop target: effect 0, nothing moved). Drops back on Binder
-  know the items are its own through `OutgoingDrag`. A shell drop may run the move in the background and report "none".
+- Dragging items stays WinUI's own drag (`DragItemsStarting` with `InternalFormat` + StorageItems). Starting the shell's
+  drag instead (`SHDoDragDrop` from `DragItemsStarting`, tried in 0.1.20) broke every drag: WinUI keeps the mouse, so
+  the drag loop never saw the pointer move over a target or the button go up. Check drag changes with real mouse
+  input (`mouse_event` absolute moves; `SetCursorPos` delivers almost no pointer moves and no drag ever starts).
+  Known gap: a *move* to the desktop is accepted and then not done (WinUI offers StorageItems).
 - Quick Actions > Set as Desktop Wallpaper (`Wallpaper`, one picture): writes the user's `JPEGImportQuality` = 100
   (HKCU\Control Panel\Desktop) so Windows doesn't re-save a JPEG at 85 %, then `SPI_SETDESKWALLPAPER`; the fit stays
   the user's. Tests never set the real wallpaper or that key.
@@ -216,7 +217,7 @@ its top strip and title (non-client `Caption` rects) and carries the user's wind
 (`WindowButtons.CloseOnly` / `CaptionButtons.CloseOnly`). Its size follows its content by measuring the real frame
 (`Modal.Fit`): `ResizeClient` is wrong for a collapsed title bar. Pill buttons set their own PointerOver/Pressed
 brushes; the stock hover hid the label. `Dialogs.IsOpen` also stops the window's key handler, Quick Look and
-menubar commands. Never use `ContentDialog`. A second modal on one window waits for the first. For a look without
+menubar commands. Hiding it from Alt+Tab (`IsShownInSwitchers`) goes through the taskbar and throws "Not implemented" when another program's window of class `Shell_TrayWnd` sits in front of Explorer's (Hisashi's tray stand-in): it is best-effort, the modal must still open. Never use `ContentDialog`. A second modal on one window waits for the first. For a look without
 sending keys, a `BINDER_INSTANCE` test run takes `BINDER_TEST_DIALOG=delete|clash|pattern|about` (and the operation ones above).
 
 Typing letters (`TypeAhead`, Settings > General): a repeated letter with no such name cycles to the next match;

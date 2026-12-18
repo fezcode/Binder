@@ -254,16 +254,33 @@ public sealed partial class MainWindow
         ToolTipService.SetToolTip(open, "Open");
         open.Click += (_, _) => NavigateTo(drive.Root);
 
+        // External disks, sticks, discs and mounted images: an Eject button beside Open (as in the sidebar).
+        Button? eject = null;
+        if (drive.Ejectable)
+        {
+            eject = new Button
+            {
+                Content = new FontIcon { Glyph = "\uF847", FontSize = 12 }, Width = 30, Height = 30, Padding = new Thickness(0),
+                CornerRadius = new CornerRadius(15), Background = Res("SecondaryButton"), BorderThickness = new Thickness(0),
+            };
+            AutomationProperties.SetName(eject, $"Eject {drive.Title}");
+            ToolTipService.SetToolTip(eject, "Eject");
+            eject.Click += (_, _) => _ = EjectAsync(drive.Root, drive.Title);
+        }
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right };
+        if (eject is not null) buttons.Children.Add(eject);
+        buttons.Children.Add(open);
+
         var layout = new Grid { ColumnSpacing = 18 };
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         Grid.SetColumn(text, 1);
-        Grid.SetColumn(open, 1); // over the text column's corner: only the title makes room for it
-        title.Margin = new Thickness(0, 0, 38, 0);
+        Grid.SetColumn(buttons, 1); // over the text column's corner: only the title makes room for them
+        title.Margin = new Thickness(0, 0, eject is null ? 38 : 74, 0);
         driveFirstOpen ??= open;
         layout.Children.Add(ring);
         layout.Children.Add(text);
-        layout.Children.Add(open);
+        layout.Children.Add(buttons);
 
         var card = new Border
         {
@@ -272,7 +289,7 @@ public sealed partial class MainWindow
             ScaleTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(140) },
         };
         card.SizeChanged += (_, e) => card.CenterPoint = new Vector3((float)e.NewSize.Width / 2, (float)e.NewSize.Height / 2, 0);
-        card.Tapped += (_, e) => { if (!IsInside(e.OriginalSource as DependencyObject, open)) NavigateTo(drive.Root); }; // the button opens it itself
+        card.Tapped += (_, e) => { if (!IsInside(e.OriginalSource as DependencyObject, buttons)) NavigateTo(drive.Root); }; // the buttons act themselves
         card.RightTapped += (_, e) =>
         {
             e.Handled = true;
@@ -280,6 +297,11 @@ public sealed partial class MainWindow
             Add(menu, "Open", "", () => NavigateTo(drive.Root));
             Add(menu, "Open in New Tab", "", () => OpenTab(drive.Root));
             Add(menu, "Open in New Window", "", () => App.Current.OpenWindow(drive.Root));
+            if (drive.Ejectable)
+            {
+                menu.Items.Add(new MenuFlyoutSeparator());
+                Add(menu, "Eject", "\uF847", () => _ = EjectAsync(drive.Root, drive.Title));
+            }
             menu.Items.Add(new MenuFlyoutSeparator());
             Add(menu, "Copy Path", "", () => CopyText(drive.Root));
             Add(menu, "Properties", "", () => ShowProperties(drive.Root));

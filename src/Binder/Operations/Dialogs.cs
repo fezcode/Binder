@@ -154,7 +154,11 @@ internal sealed class Modal
             window.AppWindow.SetPresenter(presenter);
             window.ExtendsContentIntoTitleBar = true;
             window.AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Collapsed;
-            window.AppWindow.IsShownInSwitchers = false;
+            // Kept out of Alt+Tab. Windows does this through the taskbar, and it fails ("Not implemented") while the
+            // taskbar is hidden or replaced (a menubar app, say): the modal must still open. Being owned, it has no
+            // taskbar button either way.
+            try { window.AppWindow.IsShownInSwitchers = false; }
+            catch (Exception ex) when (ex is NotImplementedException or System.Runtime.InteropServices.COMException) { }
             window.Title = "Binder";
             int round = 2; // DWMWCP_ROUND
             DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));

@@ -269,6 +269,10 @@ brushes; the stock hover hid the label. `Dialogs.IsOpen` also stops the window's
 menubar commands. Hiding it from Alt+Tab (`IsShownInSwitchers`) goes through the taskbar and throws "Not implemented" when another program's window of class `Shell_TrayWnd` sits in front of Explorer's (Hisashi's tray stand-in): it is best-effort, the modal must still open. Never use `ContentDialog`. A second modal on one window waits for the first. For a look without
 sending keys, a `BINDER_INSTANCE` test run takes `BINDER_TEST_DIALOG=delete|clash|pattern|about` (and the operation ones above).
 
+Sizes (`SizeFormatter`) are decimal like Finder unless Settings > General > Sizes is Binary (`BinderSettings.BinarySizes`,
+`SizeFormatter.Binary`): 1 KB = 1024 bytes, labelled KB/GB as Explorer does, free space cut (not rounded) to two decimals,
+so This PC matches Explorer. Tests pass `binary:` explicitly and never set the static.
+
 Typing letters (`TypeAhead`, Settings > General): a repeated letter with no such name cycles to the next match;
 `TypeAheadMode.FirstLetter` makes every key a first-letter jump.
 

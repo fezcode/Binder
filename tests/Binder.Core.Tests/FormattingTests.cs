@@ -32,6 +32,42 @@ public class FormattingTests
     [Fact]
     public void FreeSpace_TwoDecimals() => Assert.Equal("431,05 GB", SizeFormatter.FreeSpace(431_050_000_000, tr));
 
+    // Binary units, as File Explorer counts them (1 KB = 1024 bytes, still labelled KB/MB/GB/TB).
+    [Fact]
+    public void FreeSpace_Binary_MatchesExplorer()
+    {
+        Assert.Equal("464.00 GB", SizeFormatter.FreeSpace(498_216_206_336, gb, binary: true));
+        Assert.Equal("1.81 TB", SizeFormatter.FreeSpace(2_000_381_014_016, gb, binary: true)); // Explorer truncates: 1.819
+        Assert.Equal("17.70 GB", SizeFormatter.FreeSpace(19_005_300_000, gb, binary: true));
+        Assert.Equal("0.97 TB", SizeFormatter.FreeSpace(1_000L * 1024 * 1024 * 1024, gb, binary: true));
+    }
+
+    [Fact]
+    public void FreeSpace_Decimal_Unchanged() => Assert.Equal("2.00 TB", SizeFormatter.FreeSpace(2_000_381_014_016, gb, binary: false));
+
+    [Fact]
+    public void Size_Binary()
+    {
+        Assert.Equal("1,000 bytes", SizeFormatter.Item(1000, false, gb, binary: true));
+        Assert.Equal("24 KB", SizeFormatter.Item(24_576, false, gb, binary: true));
+        Assert.Equal("1.5 MB", SizeFormatter.Item(1_572_864, false, gb, binary: true));
+        Assert.Equal("2 GB", SizeFormatter.Item(2L * 1024 * 1024 * 1024, false, gb, binary: true));
+        Assert.Equal("--", SizeFormatter.Item(null, true, gb, binary: true));
+    }
+
+    [Fact]
+    public void BinarySizes_OffByDefault_AndSaved()
+    {
+        Assert.False(new Binder.Core.Settings.BinderSettings().BinarySizes);
+        string file = Path.Combine(Path.GetTempPath(), "binder-sizes-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            new Binder.Core.Settings.BinderSettings { BinarySizes = true }.Save(file);
+            Assert.True(Binder.Core.Settings.BinderSettings.Load(file).BinarySizes);
+        }
+        finally { File.Delete(file); }
+    }
+
     [Fact]
     public void Date_OlderShowsDayMonthYear() =>
         Assert.Equal("23 Nov 2026 at 12:56", DateFormatter.Modified(new(2026, 11, 23, 12, 56, 0), now, gb));

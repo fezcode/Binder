@@ -31,6 +31,7 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        Binder.Core.Formatting.SizeFormatter.Binary = Settings.BinarySizes;
         // Background mode keeps running with no windows; the app quits explicitly.
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
         UnhandledException += (_, e) => Log("XAML", e.Exception);
@@ -191,6 +192,13 @@ public partial class App : Application
     internal void ServersChanged()
     {
         foreach (var w in windows.ToList()) w.OnServersChanged();
+    }
+
+    /// <summary>Settings > General > Sizes changed: every window shows its sizes again in the new units.</summary>
+    internal void SizesChanged()
+    {
+        Binder.Core.Formatting.SizeFormatter.Binary = Settings.BinarySizes;
+        foreach (var w in windows.ToList()) w.Reload();
     }
 
     /// <summary>The window the user last used (where a server's sign-in questions appear).</summary>

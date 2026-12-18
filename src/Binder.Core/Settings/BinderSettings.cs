@@ -109,6 +109,8 @@ public sealed class BinderSettings
     public string? LastFolder { get; set; }
     /// <summary>A new window reopens <see cref="LastFolder"/> instead of the home folder. Off by default.</summary>
     public bool ReopenLastFolder { get; set; }
+    /// <summary>Sizes in File Explorer's units (1 KB = 1024 bytes) instead of decimal ones. Off by default.</summary>
+    public bool BinarySizes { get; set; }
 
     /// <summary>
     /// Where a window with no folder of its own opens: the last folder when <see cref="ReopenLastFolder"/> is on and

@@ -456,6 +456,8 @@ public sealed partial class MainWindow
                     SaveSettings();
                     if (tree.Folder is { } shown && !settings.HasOwnView(shown)) ApplyView(settings.View, save: false);
                 })),
+            Row("Sizes", "Decimal counts 1 KB as 1000 bytes, like a Mac and drive makers. Binary counts 1 KB as 1024 bytes, like File Explorer, so a drive shows the same numbers as there.",
+                Choice(["Decimal", "Binary, like Explorer"], settings.BinarySizes ? 1 : 0, i => { settings.BinarySizes = i == 1; SaveSettings(); App.Current.SizesChanged(); })),
             Row("Show the preview pane", "A large preview and details of the selected item on the right (Ctrl+Shift+P).",
                 Switch(settings.ShowPreviewPane, SetPreviewPane))));
         page.Children.Add(Group("Selecting",

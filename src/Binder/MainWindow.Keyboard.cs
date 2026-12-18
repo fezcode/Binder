@@ -29,7 +29,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>F5 / Refresh: reads the shown place again from scratch, keeping the selected item selected.</summary>
-    private void Reload()
+    internal void Reload()
     {
         if (tree.Folder is not { } folder) return;
         NavigateTo(folder, addToHistory: false, select: SelectedPaths().FirstOrDefault());

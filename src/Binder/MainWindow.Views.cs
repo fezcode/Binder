@@ -411,7 +411,9 @@ public sealed partial class MainWindow
                     <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Image Source="{Binding Icon}" Width="16" Height="16" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding ShortName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="13" />
+                <TextBlock Grid.Column="1" Text="{Binding ShortName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="13" Visibility="{Binding NameVisibility}" />
+                <TextBox Grid.Column="1" Visibility="{Binding RenameVisibility}" Height="22" MinHeight="22" Padding="6,1,6,0" FontSize="13"
+                         CornerRadius="6" VerticalAlignment="Center" BorderThickness="1" />
                 <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="9" Opacity="{Binding ChevronOpacity}" FontFamily="Segoe Fluent Icons" />
             </Grid>
         </DataTemplate>

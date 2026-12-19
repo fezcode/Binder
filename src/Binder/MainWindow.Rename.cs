@@ -23,6 +23,47 @@ public sealed partial class MainWindow
         ActiveList.ScrollIntoView(vm);
         renaming = vm;
         vm.IsRenaming = true; // RenameBoxLoaded focuses the box once it is visible
+        if (currentView == Binder.Core.Settings.ViewMode.Gallery) ShowGalleryRename(vm);
+        else if (currentView == Binder.Core.Settings.ViewMode.Columns) DispatcherQueue.TryEnqueue(() => WireColumnRenameBox(vm));
+    }
+
+    /// <summary>Gallery: the box under the preview takes the row and the caption steps aside.</summary>
+    private void ShowGalleryRename(RowVm vm)
+    {
+        GalleryRenameBox.DataContext = vm;
+        GalleryCaption.Visibility = Visibility.Collapsed;
+        GalleryRenameBox.Visibility = Visibility.Visible;
+        PrepareRenameBox(GalleryRenameBox);
+    }
+
+    private void HideGalleryRename()
+    {
+        if (GalleryRenameBox.Visibility != Visibility.Visible) return;
+        GalleryRenameBox.Visibility = Visibility.Collapsed;
+        GalleryRenameBox.DataContext = null;
+        GalleryCaption.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Columns: the template is loaded from text (no event wiring there), so its box is wired here, once.</summary>
+    private void WireColumnRenameBox(RowVm vm)
+    {
+        if (!vm.IsRenaming || ActiveList.ContainerFromItem(vm) is not DependencyObject container || FindTextBox(container) is not { } box) return;
+        if (box.Tag is not "wired")
+        {
+            box.Tag = "wired";
+            box.KeyDown += RenameKeyDown;
+            box.LostFocus += RenameLostFocus;
+            box.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => PrepareRenameBox(box));
+        }
+        PrepareRenameBox(box);
+    }
+
+    private static TextBox? FindTextBox(DependencyObject at)
+    {
+        if (at is TextBox box) return box;
+        for (int i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(at); i++)
+            if (FindTextBox(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(at, i)) is { } found) return found;
+        return null;
     }
 
     private void BeginRenameSelection()
@@ -65,6 +106,7 @@ public sealed partial class MainWindow
     {
         if (renaming is { } vm) vm.IsRenaming = false;
         renaming = null;
+        HideGalleryRename();
         ActiveList.Focus(FocusState.Programmatic);
     }
 
@@ -77,6 +119,7 @@ public sealed partial class MainWindow
             string newName = box.Text.Trim();
             vm.IsRenaming = false;
             renaming = null;
+            HideGalleryRename();
             if (newName.Length > 0 && newName != vm.Entry.Name) await operations.RenameAsync(vm.Entry.Path, newName);
             ActiveList.Focus(FocusState.Programmatic);
         }

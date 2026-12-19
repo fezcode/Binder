@@ -271,7 +271,7 @@ its top strip and title (non-client `Caption` rects) and carries the user's wind
 (`Modal.Fit`): `ResizeClient` is wrong for a collapsed title bar. Pill buttons set their own PointerOver/Pressed
 brushes; the stock hover hid the label. `Dialogs.IsOpen` also stops the window's key handler, Quick Look and
 menubar commands. Never use `ContentDialog`. A second modal on one window waits for the first. For a look without
-sending keys, a `BINDER_INSTANCE` test run takes `BINDER_TEST_DIALOG=delete|clash|pattern|about` (and the operation ones above).
+sending keys, a `BINDER_INSTANCE` test run takes `BINDER_TEST_DIALOG=delete|clash|pattern|about|rename` (`rename`: F2 on the first file, in `BINDER_TEST_VIEW`) (and the operation ones above).
 
 Sizes (`SizeFormatter`) are decimal like Finder unless Settings > General > Sizes is Binary (`BinderSettings.BinarySizes`,
 `SizeFormatter.Binary`): 1 KB = 1024 bytes, labelled KB/GB as Explorer does, free space cut (not rounded) to two decimals,
@@ -320,6 +320,11 @@ commit, push, tag, or GitHub release.
 
 The uninstaller's `before_uninstall` hook runs `Binder.exe --restore-explorer`, which
 quits a running Binder over the pipe and undoes "Open folders with Binder".
+
+## Urban Tasks agent key
+
+The Urban Tasks agent key lives in `D:\Workhammer\.secrets\urban-tasks-agent.key`, shared by every Workhammer project
+(there is no `.secrets` folder in this repo any more). Read it from there; never print or commit it.
 
 ## Build maintenance
 

@@ -450,10 +450,13 @@
                                 </Border>
                                 <!-- Fixed two-line height: the grid sizes every tile from the first one, so a one-line first name would clip the rest.
                                      The name's own pill (accent when selected) hugs the text inside that height. -->
-                                <Grid Height="36">
-                                    <Border Background="{x:Bind NameBackground, Mode=OneWay}" CornerRadius="5" Padding="5,1,5,2" HorizontalAlignment="Center" VerticalAlignment="Top">
+                                <Grid Height="38">
+                                    <Border Background="{x:Bind NameBackground, Mode=OneWay}" CornerRadius="5" Padding="5,1,5,2" HorizontalAlignment="Center" VerticalAlignment="Top" Visibility="{x:Bind NameVisibility, Mode=OneWay}">
                                         <TextBlock Text="{x:Bind ShortName}" ToolTipService.ToolTip="{x:Bind Entry.Name}" Foreground="{x:Bind NameBrush, Mode=OneWay}" TextAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontSize="12" LineHeight="16" LineStackingStrategy="BlockLineHeight" />
                                     </Border>
+                                    <TextBox Visibility="{x:Bind RenameVisibility, Mode=OneWay}" Height="38" MinHeight="24" Padding="4,2,4,0" FontSize="12" TextWrapping="Wrap"
+                                             CornerRadius="5" VerticalAlignment="Top" HorizontalAlignment="Stretch" TextAlignment="Center" BorderThickness="1"
+                                             KeyDown="RenameKeyDown" LostFocus="RenameLostFocus" Loaded="RenameBoxLoaded" />
                                 </Grid>
                             </StackPanel>
                         </DataTemplate>
@@ -476,6 +479,10 @@
                         <Image x:Name="GalleryImage" Stretch="Uniform" Margin="16" />
                     </Border>
                     <TextBlock x:Name="GalleryCaption" Grid.Row="1" HorizontalAlignment="Center" Foreground="{StaticResource SecondaryText}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                    <!-- The strip's tiles show no names: Gallery renames here, in place of the caption. -->
+                    <TextBox x:Name="GalleryRenameBox" Grid.Row="1" Visibility="Collapsed" Width="320" Height="26" MinHeight="26" Padding="6,2,6,0" FontSize="13"
+                             CornerRadius="6" HorizontalAlignment="Center" TextAlignment="Center" BorderThickness="1"
+                             KeyDown="RenameKeyDown" LostFocus="RenameLostFocus" />
                     <GridView x:Name="GalleryStrip" Grid.Row="2" SelectionMode="Extended" ShowsScrollingPlaceholders="False"
                               ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                               ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"

@@ -81,6 +81,12 @@ public sealed partial class MainWindow : Window
                     case "clash": await Binder.Operations.Dialogs.AskClashAsync(Root.XamlRoot, new Binder.Core.Operations.Clash(@"C:\Windows\notepad.exe", @"C:\Windows\System32\notepad.exe", false)); break;
                     case "about": await ShowAboutAsync(); break;
                     case "servers": ShowSettings("servers"); break;
+                    case "rename":
+                        // F2 on the first file, in whatever view the window opened in (the folder's view or BINDER_TEST_VIEW).
+                        if (Environment.GetEnvironmentVariable("BINDER_TEST_VIEW") is { Length: > 0 } view) ApplyView(Enum.Parse<Binder.Core.Settings.ViewMode>(view), save: false);
+                        await Task.Delay(800);
+                        if (rows.FirstOrDefault(r => !r.IsNote && !r.Entry.IsFolder) is { } first) { ActiveList.SelectedItem = first; BeginRenameSelection(); }
+                        break;
                     case "remoteedit":
                         // Opens the server file BINDER_TEST_DEST for editing, then "saves" a change to the copy 3 s later.
                         if (Environment.GetEnvironmentVariable("BINDER_TEST_DEST") is { Length: > 0 } editPath
